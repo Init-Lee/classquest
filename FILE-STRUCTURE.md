@@ -21,7 +21,7 @@ classquest/
 │   ├── teacher-console/            # 模块 4 课时 5/课时 6 教师控制台，独立挂载 /teacher/*
 │   ├── modules/                    # 独立课程模块
 │   │   ├── module-1-ai-story/
-│   │   ├── module-2-ai-comic/          # 建设中：课时 1 已开放可进入，课时 2—6 后续开放，/module/2
+│   │   ├── module-2-ai-comic/          # 建设中：课时 1 和课时 2 已开放可进入，课时 3—6 后续开放，/module/2
 │   │   ├── module-3-ai-science-station/
 │   │   └── module-4-ai-info-detective/
 │   └── shared/                     # 业务无关 UI 与纯工具

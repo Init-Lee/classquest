@@ -160,6 +160,32 @@ describe("Module2SaveCoordinator", () => {
     const coordinator = new Module2SaveCoordinator(createModule2MemoryPersistence())
     expect(() => coordinator.update(p => p)).toThrow()
   })
+
+  it("最终确认在事务成功前不发布，失败时内存保持原样", async () => {
+    const release = createDeferred()
+    let fail = false
+    const coordinator = new Module2SaveCoordinator({
+      save: async () => {
+        await release.promise
+        if (fail) throw new Error("写不进去")
+        return { revision: 3 }
+      },
+      replace: async () => ({ revision: 0 }),
+      clear: async () => undefined,
+    })
+    coordinator.hydrate(createNewModule2Portfolio())
+    const pending = coordinator.commitWhenSaved(portfolio => observe(portfolio, "完成后才发布"))
+    expect(coordinator.getCurrent()?.lesson1.sampleObservation).toBe("")
+    expect(() => coordinator.update(portfolio => observe(portfolio, "插队"))).toThrow(/正在替换/)
+    release.resolve()
+    const saved = await pending
+    expect(saved.lesson1.sampleObservation).toBe("完成后才发布")
+    expect(coordinator.getCurrent()?.lesson1.sampleObservation).toBe("完成后才发布")
+
+    fail = true
+    await expect(coordinator.commitWhenSaved(portfolio => observe(portfolio, "失败不应发布"))).rejects.toThrow("写不进去")
+    expect(coordinator.getCurrent()?.lesson1.sampleObservation).toBe("完成后才发布")
+  })
 })
 
 describe("模块 2 教师模式写入策略", () => {

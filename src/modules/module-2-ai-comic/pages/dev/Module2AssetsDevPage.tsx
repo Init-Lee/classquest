@@ -173,7 +173,7 @@ export default function Module2AssetsDevPage() {
           <CardTitle className="text-lg">[DEV] 模块二图片资产开发测试页</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 text-sm text-muted-foreground">
-          <p>夹具档案 <code>{DEV_FIXTURE_ID}</code>（来源 isTeachingSample=true），不会设为活动档案。学生上传已经进入同一个保存协调器，课时 2 的上传页面还没有开放。</p>
+          <p>夹具档案 <code>{DEV_FIXTURE_ID}</code>（来源 isTeachingSample=true），不会设为活动档案。学生上传走课时 2 第 3 关和同一个保存协调器。本页只查看准备结果。</p>
           <p>原图宽高按文件头记录；旁边的显示尺寸来自解码。方向不同也不重编码原图。</p>
           <p>
             当前 activePortfolioId：<code data-testid="active-portfolio-id">{activeId ?? "null"}</code>

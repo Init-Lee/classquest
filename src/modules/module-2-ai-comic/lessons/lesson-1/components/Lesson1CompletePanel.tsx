@@ -1,7 +1,7 @@
 /**
  * 文件说明：课时 1 完成弹窗。
- * 职责：在第 4 关保存成功后展示小说题目、四句画面、视觉词和理由；请老师一起检查三项目标，并说明阶段快照里的系统初看不是教师记录。提供保存学习包、本课阶段快照和回到模块首页。回到首页只离开本关，不清除本机档案。只宣布本课任务已保存，不给星级，也不说已经交给老师，也不开放下一课。
- * 更新触发：完成弹窗展示字段、学习目标表述、系统初看说明、学习包按钮、阶段快照按钮、回到首页或下一课提示变化时，需要同步更新本文件。
+ * 职责：在第 4 关保存成功后展示小说题目、四句画面、视觉词和理由；请老师一起检查三项目标，并说明阶段快照里的系统初看不是教师记录。提供保存学习包、本课阶段快照、进入课时 2 和回到模块首页。回到首页只离开本关，不清除本机档案。只宣布本课任务已保存，不给星级，也不说已经交给老师。
+ * 更新触发：完成弹窗展示字段、学习目标表述、系统初看说明、学习包按钮、阶段快照按钮、回到首页或进入课时 2 变化时，需要同步更新本文件。
  */
 
 import { useState } from "react"
@@ -109,7 +109,9 @@ export function Lesson1CompletePanel({
         </div>
         {isTeacherMode && <p className="text-sm text-amber-800">讲解模式不能保存学习包，避免和学生作品混在一起。</p>}
         {notice && <p role="status" className="text-sm">{notice}</p>}
-        <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">下一课待开放</p>
+        <Button type="button" variant="outline" className="h-auto max-w-full whitespace-normal" onClick={() => navigate("/module/2/lesson/2")}>
+          进入课时 2
+        </Button>
       </DialogContent>
     </Dialog>
   )

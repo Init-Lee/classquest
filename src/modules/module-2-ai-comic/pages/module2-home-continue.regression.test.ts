@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 首页续学按钮回归测试。
- * 职责：锁定还没开始、课时 1 进行中、课时 1 已完成三种主按钮，并确认地址停在课时 1，不进入课时 2。伪造的完成标记不能当成已完成。
- * 更新触发：首页主按钮文案、续学关卡或课时 1 完成口径变化时，需要同步更新本文件。
+ * 职责：锁定还没开始、课时 1 进行中、课时 1 完成后开始课时 2、课时 2 进行中和完成后的主按钮。伪造的完成标记不能当成已完成。
+ * 更新触发：首页主按钮文案、续学关卡或课时完成口径变化时，需要同步更新本文件。
  */
 
 import { describe, expect, it } from "vitest"
@@ -22,6 +22,7 @@ import {
   type Module2Portfolio,
   type SourceImportDraft,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import { initializeModule2Lesson2 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-update"
 import { resolveModule2HomeContinue } from "@/modules/module-2-ai-comic/pages/module2-home-continue"
 
 const NOW = "2026-10-25T10:00:00.000Z"
@@ -89,14 +90,14 @@ describe("模块 2 首页续学", () => {
     expect(entry.path).not.toContain("/lesson/2")
   })
 
-  it("课时 1 已完成时查看第 4 关，伪造的完成标记仍然是开始", () => {
+  it("课时 1 已完成时开始课时 2，伪造的完成标记仍然是开始课时 1", () => {
     let portfolio = throughStoryboard()
     portfolio = setModule2VisualWords(portfolio, ["冷暖对比", "清晰线条"], NOW)
     portfolio = setModule2VisualReason(portfolio, "我想让读者看清灯光的变化。", NOW)
     portfolio = unwrap(confirmModule2VisualDirection(portfolio, NOW))
     expect(resolveModule2HomeContinue(portfolio)).toEqual({
-      label: "查看课时 1",
-      path: "/module/2/lesson/1/step/4",
+      label: "开始课时 2",
+      path: "/module/2/lesson/2",
       hint: null,
     })
 
@@ -104,5 +105,19 @@ describe("模块 2 首页续学", () => {
     forged.lesson1 = { ...forged.lesson1, step: 4, completed: true, step4Completed: true, completedAt: NOW }
     expect(resolveModule2HomeContinue(forged).label).toBe("开始课时 1")
     expect(resolveModule2HomeContinue(forged).path).toBe("/module/2/lesson/1/step/1")
+  })
+
+  it("课时 2 刚开始时继续学习进入第 1 关", () => {
+    let portfolio = throughStoryboard()
+    portfolio = setModule2VisualWords(portfolio, ["冷暖对比", "清晰线条"], NOW)
+    portfolio = setModule2VisualReason(portfolio, "我想让读者看清灯光的变化。", NOW)
+    portfolio = unwrap(confirmModule2VisualDirection(portfolio, NOW))
+    const started = initializeModule2Lesson2(portfolio, NOW)
+    if (!started.ok) throw new Error(started.reason)
+    expect(resolveModule2HomeContinue(started.portfolio)).toEqual({
+      label: "继续学习",
+      path: "/module/2/lesson/2/step/1",
+      hint: "当前在课时 2 第 1 关",
+    })
   })
 })

@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 课时 2 的初始化、修改语义和派生标记。
  * 职责：只在首次进入且课时 1 真实完成时复制视觉方向；之后本课单独修改。改角色、视觉词或色值会清相关确认，但保留图片和历史提示词。小说或四句的真变化不在这里悄悄改写 context。
- * 更新触发：课时 2 初始化、失效表、复核动作或完成时间规则变化时，需要同步更新本文件、lesson2-selectors.ts 与回归测试。
+ * 更新触发：课时 2 初始化、教师讲解样例接入、失效表、复核动作或完成时间规则变化时，需要同步更新本文件、lesson2-selectors.ts 与回归测试。
  */
 
 import { syncModule2Lesson1Flags } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
@@ -19,14 +19,18 @@ import {
   snapshotModule2Lesson2Storyboard,
   storyboardSnapshotsEqual,
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-selectors"
-import type {
-  Lesson2Appearance,
-  Lesson2Character,
-  Lesson2PaletteColor,
-  Lesson2ReferenceReview,
-  Lesson2State,
-  Module2Lesson2StepId,
-  Module2Portfolio,
+import {
+  createEmptyStudentIdentity,
+  createModule2Id,
+  MODULE2_FOUR_PARTS,
+  type FourPart,
+  type Lesson2Appearance,
+  type Lesson2Character,
+  type Lesson2PaletteColor,
+  type Lesson2ReferenceReview,
+  type Lesson2State,
+  type Module2Lesson2StepId,
+  type Module2Portfolio,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import {
   decodeModule2Portfolio,
@@ -129,23 +133,12 @@ function cloneInitial(portfolio: Module2Portfolio): Lesson2State["initialVisualD
   }
 }
 
-/** 首次进入才复制课时 1 视觉方向。已有 lesson2 时返回原对象。 */
-export function initializeModule2Lesson2(portfolio: Module2Portfolio, now: string): Module2Lesson2UpdateResult {
-  if (portfolio.lesson2) return { ok: true, outcome: "already-started", portfolio }
-  if (!canStartModule2Lesson2(portfolio) || !portfolio.sourceSnapshot || portfolio.storyboard.confirmedAt === null) {
-    return fail("请先完成课时 1，再开始课时 2。")
-  }
-  const words = normalizeModule2Lesson2List(portfolio.visualDirection.words)
-  if (
-    words.length < 2
-    || words.length > 3
-    || normalizeModule2Lesson2Text(portfolio.visualDirection.reason) === ""
-    || portfolio.visualDirection.confirmedAt === null
-  ) {
-    return fail("课时 1 的视觉方向还不能作为本课起点。")
-  }
+/** 学生首次进入和教师讲解样例共用这一份初值。调用前必须已经有来源。 */
+function createInitialLesson2State(portfolio: Module2Portfolio, now: string): Lesson2State | null {
+  const source = portfolio.sourceSnapshot
+  if (!source) return null
   const initialVisualDirection = cloneInitial(portfolio)
-  const lesson2: Lesson2State = {
+  return {
     contentVersion: 1,
     startedAt: now,
     step: 1,
@@ -153,7 +146,7 @@ export function initializeModule2Lesson2(portfolio: Module2Portfolio, now: strin
     completedAt: null,
     initialVisualDirection,
     context: {
-      sourceSnapshotId: portfolio.sourceSnapshot.id,
+      sourceSnapshotId: source.id,
       storyboardSnapshot: snapshotModule2Lesson2Storyboard(portfolio),
     },
     character: { label: "", traits: [], supportingNote: "", confirmedAt: null },
@@ -169,7 +162,113 @@ export function initializeModule2Lesson2(portfolio: Module2Portfolio, now: strin
     sharedConfirmation: null,
     reviewNeeded: { source: false, storyboard: false, reference: false },
   }
+}
+
+function visualDirectionCanStartLesson2(portfolio: Module2Portfolio): boolean {
+  const words = normalizeModule2Lesson2List(portfolio.visualDirection.words)
+  return words.length >= 2
+    && words.length <= 3
+    && normalizeModule2Lesson2Text(portfolio.visualDirection.reason) !== ""
+    && portfolio.visualDirection.confirmedAt !== null
+}
+
+/** 首次进入才复制课时 1 视觉方向。已有 lesson2 时返回原对象。 */
+export function initializeModule2Lesson2(portfolio: Module2Portfolio, now: string): Module2Lesson2UpdateResult {
+  if (portfolio.lesson2) return { ok: true, outcome: "already-started", portfolio }
+  if (!canStartModule2Lesson2(portfolio) || !portfolio.sourceSnapshot || portfolio.storyboard.confirmedAt === null) {
+    return fail("请先完成课时 1，再开始课时 2。")
+  }
+  if (!visualDirectionCanStartLesson2(portfolio)) return fail("课时 1 的视觉方向还不能作为本课起点。")
+  const lesson2 = createInitialLesson2State(portfolio, now)
+  if (!lesson2) return fail("请先完成课时 1，再开始课时 2。")
   return { ok: true, outcome: "initialized", portfolio: syncModule2Lesson2Flags({ ...portfolio, lesson2 }) }
+}
+
+export interface Module2TeachingDemoSeed {
+  storyTitle: string
+  novelParts: Record<FourPart, string>
+  sceneSentences: Record<FourPart, string>
+  words: string[]
+  reason: string
+  referenceStyleId: string | null
+}
+
+/**
+ * 只给教师内存演示用。写入教学样例正文和一份未完成的课时 2。
+ * 已有课时 2 时不重建。样例正文有空项时拒绝，调用方不得自己编一句补上。
+ * 身份留空，课时 1 不会因此变成学生已完成。
+ */
+export function applyModule2Lesson2TeachingDemo(
+  portfolio: Module2Portfolio,
+  seed: Module2TeachingDemoSeed,
+  now: string,
+): Module2Lesson2UpdateResult {
+  if (portfolio.lesson2) return { ok: true, outcome: "already-started", portfolio }
+  if (portfolio.sourceSnapshot && !portfolio.sourceSnapshot.isTeachingSample) {
+    return fail("当前作品已有学生小说，不能改成讲解样例。")
+  }
+  const storyTitle = normalizeModule2Lesson2Text(seed.storyTitle)
+  const novelParts = {} as Record<FourPart, string>
+  const sceneSentences = {} as Record<FourPart, string>
+  for (const part of MODULE2_FOUR_PARTS) {
+    const novel = normalizeModule2Lesson2Text(seed.novelParts[part] ?? "")
+    const scene = normalizeModule2Lesson2Text(seed.sceneSentences[part] ?? "")
+    if (!novel || !scene) return fail("讲解样例正文不完整，不能补写。")
+    novelParts[part] = seed.novelParts[part]
+    sceneSentences[part] = seed.sceneSentences[part]
+  }
+  const words = normalizeModule2Lesson2List(seed.words)
+  const reason = seed.reason
+  if (!storyTitle || words.length < 2 || words.length > 3 || normalizeModule2Lesson2Text(reason) === "") {
+    return fail("讲解样例正文不完整，不能补写。")
+  }
+  if (seed.referenceStyleId !== null && seed.referenceStyleId.length > LIMITS.styleId) {
+    return fail("讲解样例正文不完整，不能补写。")
+  }
+  const sourceId = createModule2Id("m2src")
+  const student = createEmptyStudentIdentity()
+  const staged = syncModule2Lesson1Flags({
+    ...portfolio,
+    student,
+    sourceSnapshot: {
+      id: sourceId,
+      origin: "manual",
+      filename: null,
+      sourceFileSha256: null,
+      importedAt: now,
+      studentConfirmedAt: now,
+      sourceConfirmedAt: null,
+      student,
+      storyTitle: seed.storyTitle,
+      parts: { ...novelParts },
+      isTeachingSample: true,
+      importNote: "教师讲解样例，不是学生作品。",
+    },
+    sourceImportDraft: null,
+    storyboard: {
+      sourceSnapshotId: sourceId,
+      frames: {
+        opening: { sceneSentence: sceneSentences.opening },
+        development: { sceneSentence: sceneSentences.development },
+        turn: { sceneSentence: sceneSentences.turn },
+        ending: { sceneSentence: sceneSentences.ending },
+      },
+      confirmedAt: now,
+    },
+    visualDirection: {
+      words: [...words],
+      reason,
+      referenceStyleId: seed.referenceStyleId,
+      confirmedAt: now,
+    },
+  }, now)
+  const lesson2 = createInitialLesson2State(staged, now)
+  if (!lesson2) return fail("讲解样例正文不完整，不能补写。")
+  const published = syncModule2Lesson2Flags({ ...staged, lesson2 })
+  if (published.lesson1.completed || published.student.studentName !== "") {
+    return fail("讲解样例不能写成学生已完成。")
+  }
+  return { ok: true, outcome: "initialized", portfolio: published }
 }
 
 function withCharacter(

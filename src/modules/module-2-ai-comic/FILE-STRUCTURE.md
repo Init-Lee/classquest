@@ -94,7 +94,7 @@ module-2-ai-comic/
 │   │   ├── lesson1-step2-visit.ts       # 本机记下已打开第 2 关，供第 1 关只读；不写入档案
 │   │   ├── lesson1-step2-visit.regression.test.ts # 第 2 关本机记号按档案分开
 │   │   ├── lesson1-commit.ts            # 确认动作等待本机保存完成
-│   │   ├── Lesson1CompletePanel.tsx     # 完成弹窗：三项目标、系统初看说明、保存学习包、阶段快照、下一课待开放；回到首页不改档案
+│   │   ├── Lesson1CompletePanel.tsx     # 完成弹窗：三项目标、系统初看说明、保存学习包、阶段快照、进入课时 2；回到首页不改档案
 │   │   ├── OriginalWorkPanel.tsx        # 已确认原作；窄屏在下，宽屏在右
 │   │   ├── SampleComicBoard.tsx         # 四格整页、单格对照；一次修改图文始终可见（宽屏左图右文，窄屏上图下文）
 │   │   ├── SampleResponsibilityCard.tsx # 第 2 关三步短段、已有教学图与折叠 AARON；右侧竖标签滑出，默认收起，开合不落盘
@@ -111,9 +111,32 @@ module-2-ai-comic/
 │   ├── copy.ts                              # 给学生看的固定说明，不含小说正文
 │   ├── guards.ts                            # 关卡门禁：调用 lesson1-update 的真实门禁，教师全开
 │   └── routes.tsx                           # 四关、最近一关、门禁；旧练习地址回到第 1 关
+├── lessons/lesson-2/
+│   ├── components/
+│   │   ├── lesson2-chrome.tsx           # 关卡标题；进入下一关前等待保存完成
+│   │   ├── Lesson2KnowledgePanel.tsx    # 第 1 关「怎样写特征」；默认收起，开合不落盘
+│   │   ├── StoryReferencePanel.tsx      # 原作和四句分镜，只读可折叠
+│   │   ├── CharacterTraitsForm.tsx      # 称呼、3—5 行特征、可选配角说明
+│   │   ├── PaletteEditor.tsx            # 色卡 3—5 格，选色和颜色名
+│   │   ├── PromptDraftEditor.tsx        # 可编辑提示词草稿、复制、覆盖前确认
+│   │   ├── ReferenceVersionList.tsx     # 版本预览、实际宽高、改选；不自动选中
+│   │   ├── CommonSettingsSummary.tsx    # 第 4 关只读汇总和共同/可变说明
+│   │   └── Lesson2CompletePanel.tsx     # 完成窗：已保存、三项目标文字、保存学习包、下一课待开放；本批无阶段快照
+│   ├── steps/
+│   │   ├── Step1Character.tsx           # 角色外观；仅在小说或四句变化时显示复核条
+│   │   ├── Step2Style.tsx               # 视觉词、色卡和一个选择理由
+│   │   ├── Step3Reference.tsx           # 外部生成、上传核对、选图和三项自查
+│   │   └── Step4Shared.tsx              # 汇总确认；事务成功后才打开完成窗
+│   ├── config.ts                            # 四关标题与路径
+│   ├── copy.ts                              # 给学生看的固定说明，不含小说正文
+│   ├── guards.ts                            # 调用 lesson2-selectors 的真实门禁；教师可浏览
+│   ├── prompt-draft.ts                      # 中性提示词草稿模板
+│   ├── teacher-sample.ts                    # 读取《关灯这件事》；失败不编造正文
+│   ├── lesson2-page.regression.test.ts      # 草稿、门禁和讲解样例
+│   └── routes.tsx                           # 四关、只初始化一次、教师样例；不放阶段快照
 ├── pages/
-│   ├── Module2HomePage.tsx                  # 模块首页；中间主按钮按课时 1 进度续学
-│   ├── module2-home-continue.ts             # 首页主按钮文案与课时 1 关卡地址
+│   ├── Module2HomePage.tsx                  # 模块首页；课时 1 完成后可开始课时 2
+│   ├── module2-home-continue.ts             # 首页主按钮：开始课时 2、继续学习或查看课时 2
 │   ├── module2-home-continue.regression.test.ts
 │   └── dev/Module2AssetsDevPage.tsx         # 仅开发环境：图片资产测试页（独立夹具档案，不切换活动档案）
 ├── module.config.ts                         # 平台配置（id/slug/basePath/status/lessonCount）
@@ -131,7 +154,8 @@ module-2-ai-comic/
 
 按后续阶段新增，创建时同步更新本文件：
 
-- 课时 2—6 的关卡页面。课时 1 不再使用占位页。`features/source-import/` 的解析和确认函数由第 1 关直接调用。
+- 课时 3—6 的关卡页面。课时 2 的阶段快照（离线参考图、系统初看和下载按钮）还没做。
+- `features/source-import/` 的解析和确认函数由课时 1 第 1 关直接调用。
 
 ## 依赖方向
 
@@ -159,8 +183,10 @@ domains          → constants；不依赖 app / pages / lessons / features / in
 | `/module/2` | 模块首页 |
 | `/module/2/lesson/1/step/1—4` | 课时 1 四关。改编样例只在第 2 关；进入第 2 关仍须本人小说已确认且不是教学样例 |
 | `/module/2/lesson/1/practice` | 已收掉。直连回到第 1 关 `/module/2/lesson/1/step/1` |
+| `/module/2/lesson/2` | 课时 2 入口，进入最近可访问的一关 |
+| `/module/2/lesson/2/step/1—4` | 课时 2 四关。初次进入要求课时 1 真实完成；教师可浏览。本批没有阶段快照 |
 | `/module/2/dev/assets` | 仅开发环境：图片资产测试页；生产构建不注册 |
-| `/module/2/lesson/2—6/*` | 未开放，回到 `/module/2` |
+| `/module/2/lesson/3—6/*` | 未开放，回到 `/module/2` |
 | `/module/2/comic` | 预留给「我的漫画」，当前未开放，回到 `/module/2` |
 | 其他未知地址 | 回到 `/module/2` |
 

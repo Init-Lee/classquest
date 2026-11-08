@@ -2,7 +2,7 @@
  * 文件说明：模块 2 学习档案 Provider。
  * 职责：从本机数据库读取活动档案、学生首次进入课时 1 时按需创建空草稿档案；通过保存协调器提供乐观更新、串行保存、flush、重试、原子替换和已准备图片的提交，并发布 saveState；
  *       教师讲解模式使用独立内存档案、内存图片和内存缩略图，不碰数据库。替换学生档案一律 no-op。退出或重置时释放演示图片。
- * 更新触发：模块 2 状态容器字段、仓库边界、图片提交、首次建档策略、保存状态展示、导入替换、清除当前档案或教师模式隔离规则变化时，需要同步更新本文件。
+ * 更新触发：模块 2 状态容器字段、仓库边界、图片提交、课时 2 最终确认的发布时机、首次建档策略、保存状态展示、导入替换、清除当前档案或教师模式隔离规则变化时，需要同步更新本文件。
  */
 /* eslint-disable react-refresh/only-export-components */
 
@@ -16,6 +16,7 @@ import type {
 import {
   createNewModule2Portfolio,
   type ImageSlot,
+  type AssetId,
   type Module2Portfolio,
   type Module2StoredAsset,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
@@ -41,6 +42,10 @@ interface Module2ContextValue {
   isTeacherMode: boolean
   updatePortfolio: (updater: (current: Module2Portfolio) => Module2Portfolio) => Module2Portfolio
   flushPortfolio: () => Promise<Module2Portfolio>
+  /** 事务成功后才发布。课时 2 最终确认用它，失败时不要提前当成已完成。 */
+  commitWhenSaved: (updater: (current: Module2Portfolio) => Module2Portfolio) => Promise<Module2Portfolio>
+  /** 读取当前学生或教师会话自己的图片，不跨到另一边的库。 */
+  readReferenceAsset: (assetId: AssetId) => Promise<Module2StoredAsset | null>
   retrySave: () => void
   ensureStudentPortfolio: () => Promise<Module2Portfolio | null>
   /** 阶段 C 导入学习包使用；教师模式下 no-op 返回 false。 */
@@ -151,6 +156,15 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
     return latest
   }, [coordinator, getTeacherCoordinator, isTeacherMode])
 
+  const commitWhenSaved = useCallback(async (updater: (current: Module2Portfolio) => Module2Portfolio) => {
+    const teacher = isTeacherMode
+    const target = teacher ? getTeacherCoordinator() : coordinator
+    const saved = await target.commitWhenSaved(updater)
+    if (teacher) setDemoPortfolio(target.getCurrent())
+    else setPortfolio(target.getCurrent())
+    return saved
+  }, [coordinator, getTeacherCoordinator, isTeacherMode])
+
   const retrySave = useCallback(() => {
     if (isTeacherMode) return
     void coordinator.retry().then(() => setPortfolio(coordinator.getCurrent()))
@@ -194,6 +208,10 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
   const activeCoordinator = useCallback(() => {
     return isTeacherMode ? getTeacherCoordinator() : coordinator
   }, [coordinator, getTeacherCoordinator, isTeacherMode])
+
+  const readReferenceAsset = useCallback((assetId: AssetId) => {
+    return activeCoordinator().readAsset(assetId)
+  }, [activeCoordinator])
 
   const captureReferenceImageUpload = useCallback((input: { prompt: string; slot?: ImageSlot; note?: string; toolLabel?: string }) => {
     const target = activeCoordinator()
@@ -268,6 +286,8 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
       isTeacherMode,
       updatePortfolio,
       flushPortfolio,
+      commitWhenSaved,
+      readReferenceAsset,
       retrySave,
       ensureStudentPortfolio,
       replaceStudentPortfolio,

@@ -1,6 +1,6 @@
 /**
  * 文件说明：模块 2 骨架与门禁回归测试。
- * 职责：验证六课时注册表的两种访问条件、顶部进度状态、课时 1 关卡门禁（按真实 gate 放行、教师全开）、四关进度状态、教师口令、开发测试页只在开发环境注册、第 1 关不再挂练习页，以及模块不 import 其他模块业务代码。
+ * 职责：验证六课时注册表的两种访问条件、顶部进度状态、课时 1 关卡门禁（按真实 gate 放行、教师全开）、四关进度状态、教师口令、开发测试页只在开发环境注册、第 1 关不再挂练习页，以及模块不 import 其他模块业务代码。课时 2 已开放，课时 3—6 仍待开发。
  * 更新触发：模块 2 课时开放范围、访问规则、关卡门禁、进度状态、教师口令、练习入口或模块边界规则变化时，需要同步更新本文件。
  */
 
@@ -21,6 +21,7 @@ import {
 import { buildModule2InnerStepItems } from "@/modules/module-2-ai-comic/features/progress-ui/inner-step-progress-state"
 import { verifyModule2TeacherPassphrase } from "@/modules/module-2-ai-comic/constants/teacher-passphrase"
 import { setModule2SceneSentence } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
+import { initializeModule2Lesson2 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-update"
 import { createNewModule2Portfolio, type Module2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
 const NOW = "2026-10-25T10:00:00.000Z"
@@ -52,10 +53,11 @@ function lesson1StepOneOnly(): Module2Portfolio {
 }
 
 describe("模块 2 六课时注册表", () => {
-  it("固定六课时，只有课时 1 已开放", () => {
+  it("固定六课时，课时 1 和课时 2 已开放", () => {
     expect(MODULE2_LESSON_REGISTRY.map(lesson => lesson.id)).toEqual([1, 2, 3, 4, 5, 6])
-    expect(MODULE2_LESSON_REGISTRY.filter(lesson => lesson.available).map(lesson => lesson.id)).toEqual([1])
+    expect(MODULE2_LESSON_REGISTRY.filter(lesson => lesson.available).map(lesson => lesson.id)).toEqual([1, 2])
     expect(MODULE2_LESSON_REGISTRY[0].title).toBe("小说怎样变成漫画")
+    expect(MODULE2_LESSON_REGISTRY[1].path).toBe("/module/2/lesson/2")
     expect(MODULE2_LESSON_REGISTRY[5].title).toBe("完成我的漫画")
   })
 
@@ -64,31 +66,47 @@ describe("模块 2 六课时注册表", () => {
   })
 
   it("“已开放”与“前一课已完成”是两个独立条件", () => {
-    expect(isModule2LessonAvailable(2)).toBe(false)
+    expect(isModule2LessonAvailable(2)).toBe(true)
+    expect(isModule2LessonAvailable(3)).toBe(false)
     expect(isModule2PreviousLessonComplete(lesson1Done(), 2)).toBe(true)
-    expect(canAccessModule2Lesson(lesson1Done(), 2)).toBe(false)
+    expect(canAccessModule2Lesson(null, 2)).toBe(false)
+    expect(canAccessModule2Lesson(lesson1Done(), 2)).toBe(true)
+    expect(canAccessModule2Lesson(lesson1Done(), 3)).toBe(false)
   })
 
-  it("教师模式不能越过“未开放”，也不能进入不存在的课时", () => {
-    for (const lessonId of [2, 3, 4, 5, 6, 7, 0]) {
+  it("教师模式可以进入课时 2，不能越过尚未开放的课时 3—6", () => {
+    expect(canAccessModule2Lesson(null, 1, true)).toBe(true)
+    expect(canAccessModule2Lesson(null, 2, true)).toBe(true)
+    for (const lessonId of [3, 4, 5, 6, 7, 0]) {
       expect(canAccessModule2Lesson(null, lessonId, true)).toBe(false)
     }
-    expect(canAccessModule2Lesson(null, 1, true)).toBe(true)
   })
 })
 
 describe("模块 2 顶部课时进度", () => {
-  it("无档案时课时 1 可进入课时入口，课时 2—6 显示待开发且不可点击", () => {
+  it("无档案时课时 1 可进入，课时 2 未解锁，课时 3—6 显示待开发", () => {
     const items = buildModule2TopProgressItems(null, 0)
     expect(items[0]).toMatchObject({ status: "available", target: "/module/2/lesson/1/step/1", clickable: true })
-    expect(items.slice(1).every(item => item.status === "upcoming" && item.statusLabel === "待开发" && !item.clickable && item.target === null)).toBe(true)
+    expect(items[1]).toMatchObject({ status: "locked", statusLabel: "未解锁", clickable: false, target: null })
+    expect(items.slice(2).every(item => item.status === "upcoming" && item.statusLabel === "待开发" && !item.clickable && item.target === null)).toBe(true)
   })
 
-  it("处于课时 1 时标为当前；完成课时 1 后课时 2 仍是待开发而非可进入", () => {
+  it("完成课时 1 后课时 2 可进入，课时 3—6 仍是待开发", () => {
     expect(buildModule2TopProgressItems(null, 1)[0].status).toBe("current")
     const items = buildModule2TopProgressItems(lesson1Done(), 1)
     expect(items[0]).toMatchObject({ status: "completed", clickable: true })
-    expect(items[1]).toMatchObject({ status: "upcoming", clickable: false })
+    expect(items[1]).toMatchObject({ status: "available", statusLabel: "可进入", clickable: true, target: "/module/2/lesson/2" })
+    expect(items.slice(2).every(item => item.status === "upcoming" && item.statusLabel === "待开发" && !item.clickable)).toBe(true)
+  })
+
+  it("课时 2 已经开始后，课时 1 改四句也不会把课时 2 锁住", () => {
+    const started = initializeModule2Lesson2(lesson1Done(), NOW)
+    if (!started.ok) throw new Error(started.reason)
+    const changed = setModule2SceneSentence(started.portfolio, "turn", "", NOW)
+    expect(changed.lesson1.completed).toBe(false)
+    expect(canAccessModule2Lesson(changed, 2)).toBe(true)
+    expect(buildModule2TopProgressItems(changed, 2)[1].clickable).toBe(true)
+    expect(buildModule2TopProgressItems(changed, 2)[2].status).toBe("upcoming")
   })
 })
 

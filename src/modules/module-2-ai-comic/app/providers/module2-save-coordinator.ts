@@ -3,7 +3,8 @@
  * 职责：同步合并函数式乐观更新、串行写入（合并连续保存，只写最新内存态）、flush、代次失效（替换 / 新建 / 清除 / 换来源后旧排队保存作废），并对外发布 saveState（idle / saving / saved / error）；
  *       图片提交走同一条队列：准备完成后核对代次、档案和来源，再用最新内存档案合并新版本。已进入事务的短提交先完成，再允许切换上下文。
  *       “saved” 只在持久化 Promise（即数据库事务完成）resolve 后才发布，失败时保留内存输入。清除当前档案不改保存状态条文案。
- * 更新触发：模块 2 保存队列、图片提交、flush、替换 / 新建 / 清除 / 换来源语义、saveState 状态机或错误传播变化时，需要同步更新本文件与协调器回归测试。
+ *       课时 2 最终确认走 commitWhenSaved：事务成功后才发布完成状态。
+ * 更新触发：模块 2 保存队列、图片提交、最终确认的发布时机、flush、替换 / 新建 / 清除 / 换来源语义、saveState 状态机或错误传播变化时，需要同步更新本文件与协调器回归测试。
  */
 
 import { IMAGE_PRESETS } from "@/modules/module-2-ai-comic/constants/resource-limits"
@@ -162,6 +163,38 @@ export class Module2SaveCoordinator {
     this.imageWork.push(tracked)
   }
 
+  /**
+   * 先写入数据库，成功后才把这份档案发布为当前内存态。
+   * 课时 2 最终确认用它：失败或还在写入时，首页仍看到确认前的档案。
+   * 写入期间暂时锁住其他修改，避免把完成状态和更新的草稿缠在一起。
+   */
+  async commitWhenSaved(updater: Module2PortfolioUpdater): Promise<Module2Portfolio> {
+    if (this.mutationLocked) throw new Error("学习记录正在替换，请稍后重试。")
+    if (!this.current) throw new Error("当前没有可更新的模块二学习记录。")
+    const base = this.current
+    const drafted = updater(base)
+    if (drafted === base) return base
+    const snapshot: Module2Portfolio = { ...drafted, updatedAt: new Date().toISOString() }
+    this.mutationLocked = true
+    const generation = this.generation
+    try {
+      await this.enqueue(async () => {
+        if (generation !== this.generation || !this.current || this.current.id !== base.id) {
+          throw new Error("作品已切换，这次确认没有保存。")
+        }
+        const result = await this.persistence.save(snapshot)
+        if (generation !== this.generation || !this.current || this.current.id !== snapshot.id) {
+          throw new Error("作品已切换，这次确认没有保存。")
+        }
+        this.current = { ...snapshot, revision: result.revision }
+      })
+      if (!this.current) throw new Error("这次确认没有保存。")
+      return this.current
+    } finally {
+      this.mutationLocked = false
+    }
+  }
+
   /** 乐观更新：立即合并到内存并排队保存；连续更新只保留一次待写入，写入时取最新内存态。 */
   update(updater: Module2PortfolioUpdater): Module2Portfolio {
     if (this.mutationLocked) throw new Error("学习记录正在替换，请稍后重试。")
@@ -254,6 +287,11 @@ export class Module2SaveCoordinator {
   /** 释放教师内存里的 Blob 和登记过的 objectURL。学生仓库的 release 是空操作。 */
   releaseHeldImages(): void {
     this.persistence.assets.release?.()
+  }
+
+  /** 读取当前模式自己的图片。页面不要直接打开学生数据库。 */
+  readAsset(assetId: AssetId): Promise<Module2StoredAsset | null> {
+    return this.persistence.assets.getAsset(assetId)
   }
 
   /**
