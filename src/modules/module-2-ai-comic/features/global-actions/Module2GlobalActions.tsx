@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 顶栏全局学习包操作。
  * 职责：学生模式在同一行提供小号的保存学习包、导入学习包和重置。导入前预览身份、小说、进度和图片数量，确认后才替换本机作品。重置前确认，确认后只清除模块二当前档案。教师讲解模式不显示这三颗，也不执行导入或重置。
- * 更新触发：学习包导出顺序、导入预览、覆盖提示、重置确认文案、教师模式按钮规则或给学生看的文案变化时，需要同步更新本文件。
+ * 更新触发：学习包导出顺序、导入预览、点击或拖入读文件、覆盖提示、重置确认文案、教师模式按钮规则或给学生看的文案变化时，需要同步更新本文件。
  */
 
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react"
@@ -29,6 +29,7 @@ import { explainNonZipLearningPackage, interpretCqpack } from "@/modules/module-
 import { prepareModule2LearningPackage } from "@/modules/module-2-ai-comic/features/learning-package/prepare-learning-package"
 import { unzipWithPackWorker, zipWithPackWorker } from "@/modules/module-2-ai-comic/features/learning-package/pack-client"
 import { downloadCqpack } from "@/modules/module-2-ai-comic/features/learning-package/download-cqpack"
+import { takeChosenImportFiles } from "@/modules/module-2-ai-comic/features/global-actions/take-chosen-import-files"
 import type { Module2Portfolio, Module2StoredAsset } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
 interface PendingImport {
@@ -183,17 +184,16 @@ export function Module2GlobalActions() {
   }
 
   const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files
-    event.target.value = ""
-    if (!files || files.length === 0 || busy || isTeacherMode) return
-    if (files.length > 1) {
+    const selected = takeChosenImportFiles(event.target)
+    if (selected.length === 0 || busy || isTeacherMode) return
+    if (selected.length > 1) {
       setPending(null)
       setImportDone(null)
       setImportError("请一次放入一个学习包。当前作品未改变")
       setImportDetail("")
       return
     }
-    await readImportFile(files[0])
+    await readImportFile(selected[0])
   }
 
   const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
