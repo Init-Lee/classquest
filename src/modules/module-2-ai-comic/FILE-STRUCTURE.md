@@ -6,7 +6,7 @@
 
 # FILE-STRUCTURE — Module 2
 
-## 当前结构（阶段 D：课时一四关与教师样例；课时 2 已有档案领域函数，页面未开放）
+## 当前结构（阶段 D：课时一四关与教师样例；课时 2 已有档案领域函数和图片提交，页面未开放）
 
 ```text
 module-2-ai-comic/
@@ -18,9 +18,10 @@ module-2-ai-comic/
 │   │   └── module2-top-progress-state.ts    # 顶部进度纯函数状态
 │   ├── providers/
 │   │   ├── Module2Provider.tsx              # 学生档案加载／自动创建、保存状态、清除当前档案、教师模式
-│   │   ├── module2-save-coordinator.ts      # 保存协调器：合并保存、事务完成后才报“已保存”、替换时加锁
+│   │   ├── module2-save-coordinator.ts      # 唯一保存协调器：文字、图片提交、导入、重置同一队列；图片带代次
 │   │   ├── module2-save-coordinator.regression.test.ts
-│   │   └── module2-teacher-mode.ts          # 教师模式内存持久化；教师模式下导入／重置不生效
+│   │   ├── module2-image-save.regression.test.ts # A11–A17：文字不丢、旧任务失效、教师隔离、缩略图可重建
+│   │   └── module2-teacher-mode.ts          # 教师模式内存档案、内存图片和缩略图；退出释放；导入／重置不写学生库
 │   └── lesson-registry.ts                   # 六课时注册表与访问规则纯函数（课时 1 完成看真实门禁）
 ├── constants/
 │   ├── class-options.ts                     # 班级／座号选项（与模块一口径一致，独立维护）
@@ -37,7 +38,8 @@ module-2-ai-comic/
 │   ├── lesson2-selectors.ts                 # 课时 2 快照比较与 G1—G4，不相信 completed
 │   ├── lesson2-update.ts                    # 课时 2 只初始化一次、变更失效、复核和读回重算
 │   ├── lesson2-update.regression.test.ts    # A01—A10：迁移、独立视觉方向、门禁与往返
-│   └── image-versions.ts                    # 档案内图片版本与资产清单的纯函数追加；课时 2 上传必须带生成上下文
+│   ├── image-versions.ts                    # 档案内图片版本与资产清单的纯函数追加；课时 2 上传必须带生成上下文
+│   └── image-submit.ts                      # 已准备图片的提交参数，以及给学生看的四句图片短句
 ├── infra/persistence/
 │   ├── indexeddb/
 │   │   ├── connection.ts                    # 数据库 classquest-module2-v1 与四个 store 的定义、连接
@@ -50,8 +52,9 @@ module-2-ai-comic/
 │   └── persistence.regression.test.ts       # 基于 fake-indexeddb 的仓库测试
 ├── features/
 │   ├── assets/
-│   │   ├── asset-service.ts                 # 图片入库主流程：识别→检查→解码→主图／缩略图→去重保存
-│   │   ├── image-sniff.ts                   # 按魔数识别 MIME、读文件头尺寸与透明标记、上限检查
+│   │   ├── asset-service.ts                 # 事务外准备图片：识别、文件头尺寸、解码显示尺寸、主图／缩略图；不重编码原图
+│   │   ├── upload-reference-image.ts        # 先准备图片，再把结果交给保存协调器的提交接口
+│   │   ├── image-sniff.ts                   # 按魔数识别 MIME、读文件头尺寸、JPEG 方向和上限检查
 │   │   ├── image-plan.ts                    # 主图／缩略图尺寸与格式规划
 │   │   ├── image-canvas.ts                  # 解码（按 EXIF 方向）、透明检测、canvas 输出
 │   │   ├── sha256.ts                        # SHA-256（crypto.subtle 优先，纯 JS 兜底）

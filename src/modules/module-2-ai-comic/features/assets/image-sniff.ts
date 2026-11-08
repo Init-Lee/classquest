@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 图片格式与尺寸的文件头识别（纯函数）。
- * 职责：只按文件内容魔数识别 PNG/JPEG/WebP（不看后缀与浏览器给的类型），对常见不支持格式给出明确提示；在解码前从文件头读取宽高与是否可能含透明，并检查统一资源限额。
- * 更新触发：支持的图片格式、限额检查规则或提示文案变化时，需要同步更新本文件与回归测试。
+ * 职责：只按文件内容魔数识别 PNG/JPEG/WebP（不看后缀与浏览器给的类型），对常见不支持格式给出明确提示；在解码前从文件头读取宽高与是否可能含透明，读取 JPEG 的 EXIF 方向，并检查统一资源限额。
+ * 更新触发：支持的图片格式、EXIF 方向与文件头尺寸的对应规则、限额检查规则或提示文案变化时，需要同步更新本文件与回归测试。
  */
 
 import type { Module2ImageMime } from "@/modules/module-2-ai-comic/domains/portfolio/types"
@@ -132,6 +132,111 @@ export function readImageHeader(bytes: Uint8Array, mime: Module2ImageMime): Imag
   const info = mime === "image/png" ? readPngHeader(bytes) : mime === "image/jpeg" ? readJpegHeader(bytes) : readWebpHeader(bytes)
   if (!info || info.width <= 0 || info.height <= 0) return null
   return info
+}
+
+/**
+ * 读取 JPEG EXIF Orientation（1–8）。没有 EXIF、不是 JPEG、或方向值不在 1–8 时返回 null。
+ * 只读标记，不改字节。
+ */
+export function readJpegExifOrientation(bytes: Uint8Array): number | null {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null
+  let offset = 2
+  while (offset + 4 <= bytes.length) {
+    if (bytes[offset] !== 0xff) return null
+    const marker = bytes[offset + 1]
+    if (marker === 0xff) {
+      offset += 1
+      continue
+    }
+    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      offset += 2
+      continue
+    }
+    const length = u16be(bytes, offset + 2)
+    if (length < 2 || offset + 2 + length > bytes.length) return null
+    if (marker === 0xe1) {
+      const orientation = orientationInExif(bytes.subarray(offset + 4, offset + 2 + length))
+      if (orientation) return orientation
+    }
+    if (marker === 0xda || marker === 0xd9) return null
+    offset += 2 + length
+  }
+  return null
+}
+
+function orientationInExif(segment: Uint8Array): number | null {
+  if (ascii(segment, 0, 6) !== "Exif\0\0" || segment.length < 14) return null
+  const endian = ascii(segment, 6, 2)
+  const little = endian === "II"
+  if (!little && endian !== "MM") return null
+  const u16 = (offset: number) => (little ? segment[offset] | (segment[offset + 1] << 8) : u16be(segment, offset))
+  const u32 = (offset: number) => (little
+    ? (segment[offset] | (segment[offset + 1] << 8) | (segment[offset + 2] << 16) | (segment[offset + 3] << 24)) >>> 0
+    : u32be(segment, offset))
+  if (u16(8) !== 42) return null
+  let entry = 6 + u32(10)
+  if (entry + 2 > segment.length) return null
+  const count = u16(entry)
+  entry += 2
+  for (let index = 0; index < count; index += 1) {
+    const cursor = entry + index * 12
+    if (cursor + 12 > segment.length) return null
+    if (u16(cursor) !== 0x0112) continue
+    if (u16(cursor + 2) !== 3 || u32(cursor + 4) < 1) return null
+    const value = u16(cursor + 8)
+    return value >= 1 && value <= 8 ? value : null
+  }
+  return null
+}
+
+export interface ReconciledImageSize {
+  ok: true
+  /** 写回资产和清单时用的文件头宽高。 */
+  encodedWidth: number
+  encodedHeight: number
+  /** 记录里原来是旋转后的显示尺寸，已规范成文件头尺寸。字节不变。 */
+  normalized: boolean
+}
+
+/** 记录尺寸与文件头、EXIF、解码结果对不上时的原因。调用方不要把这段直接给学生看。 */
+export interface RejectedImageSize {
+  ok: false
+  reason: "mismatch" | "undecoded"
+}
+
+/**
+ * v2 的宽高是文件头尺寸。旧记录若把 JPEG 方向 5–8 的显示宽高写进了宽高字段，
+ * 且解码结果与这对显示尺寸一致，才允许规范成文件头尺寸。没有 EXIF 证据的对调仍然拒绝。
+ * 不重新编码原图。
+ */
+export function reconcileRecordedImageSize(input: {
+  headerWidth: number
+  headerHeight: number
+  recordedWidth: number
+  recordedHeight: number
+  orientation: number | null
+  decodedWidth: number | null
+  decodedHeight: number | null
+}): ReconciledImageSize | RejectedImageSize {
+  const { headerWidth, headerHeight, recordedWidth, recordedHeight, orientation } = input
+  const swaps = orientation !== null && orientation >= 5 && orientation <= 8
+  const encodedMatches = recordedWidth === headerWidth && recordedHeight === headerHeight
+  const recordedIsDisplay = recordedWidth === headerHeight && recordedHeight === headerWidth && headerWidth !== headerHeight
+  const decoded = input.decodedWidth === null || input.decodedHeight === null
+    ? null
+    : { width: input.decodedWidth, height: input.decodedHeight }
+  const decodedIsEncoded = decoded === null || (decoded.width === headerWidth && decoded.height === headerHeight)
+  const decodedIsDisplay = decoded !== null && decoded.width === headerHeight && decoded.height === headerWidth
+
+  if (encodedMatches) {
+    if (decodedIsEncoded) return { ok: true, encodedWidth: headerWidth, encodedHeight: headerHeight, normalized: false }
+    if (swaps && decodedIsDisplay) return { ok: true, encodedWidth: headerWidth, encodedHeight: headerHeight, normalized: false }
+    return { ok: false, reason: "undecoded" }
+  }
+  if (recordedIsDisplay && swaps && (decoded === null || (decoded.width === recordedWidth && decoded.height === recordedHeight))) {
+    return { ok: true, encodedWidth: headerWidth, encodedHeight: headerHeight, normalized: true }
+  }
+  return { ok: false, reason: "mismatch" }
 }
 
 /** 检查字节数与像素限额；返回学生可读的提示，未超限返回 null。 */

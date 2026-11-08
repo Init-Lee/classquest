@@ -1,9 +1,10 @@
 /**
  * 文件说明：模块 2 图片版本与资产库存的纯函数修改。
- * 职责：把新的图片版本连同其原图、主图、参考图资产编号加入档案库存（去重，不只保留选中图），供图片资产服务在写库前构造完整档案。
- * 更新触发：图片版本字段、库存去重规则、版本来源或版本编号唯一性规则变化时，需要同步更新本文件与回归测试。
+ * 职责：把新的图片版本连同其原图、主图、参考图资产编号加入档案库存（去重，不只保留选中图）；并在点击上传时抄下当时的来源、分镜和设定。
+ * 更新触发：图片版本字段、库存去重规则、版本来源、生成上下文的抄录规则或版本编号唯一性规则变化时，需要同步更新本文件与回归测试。
  */
 
+import { snapshotModule2Lesson2Settings, snapshotModule2Lesson2Storyboard } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-selectors"
 import type {
   AssetId,
   ImageVersion,
@@ -15,6 +16,21 @@ export interface AddImageVersionResult {
   portfolio: Module2Portfolio
   /** 本次真正新增到库存的资产编号（已在库存中的不计入）。 */
   addedAssetIds: AssetId[]
+}
+
+/**
+ * 点击上传时抄下当前来源、四句和课时 2 设定。
+ * 还没有来源时返回 null。课时 2 还没开始时，设定用空壳，不能写成旧版本。
+ */
+export function captureModule2Lesson2UploadContext(portfolio: Module2Portfolio): Lesson2GenerationContext | null {
+  const sourceSnapshotId = portfolio.sourceSnapshot?.id
+  if (!sourceSnapshotId) return null
+  const empty = createModule2ImageGenerationContext(sourceSnapshotId)
+  return {
+    sourceSnapshotId,
+    storyboardSnapshot: snapshotModule2Lesson2Storyboard(portfolio),
+    settingsSnapshot: portfolio.lesson2 ? snapshotModule2Lesson2Settings(portfolio.lesson2) : empty.settingsSnapshot,
+  }
 }
 
 /** 给必须携带的生成上下文一个空语义壳。调用方仍要填入真实来源编号，不能拿它冒充旧版本。 */

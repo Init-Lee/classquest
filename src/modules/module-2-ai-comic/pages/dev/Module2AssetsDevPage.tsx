@@ -1,8 +1,8 @@
 /**
  * 文件说明：模块 2 图片资产开发测试页（仅开发环境，路由 /module/2/dev/assets）。
- * 职责：在独立的“开发夹具档案”（来源标为教学样例、不设为活动档案）上验证图片资产服务：选图上传 → 显示主图 / 原图尺寸与字节数及是否去重 → 刷新后从本机库重建预览 → 列出全部版本；
- *       不切换、不写入学生活动档案。开发页允许出现技术词。
- * 更新触发：图片资产服务接口、开发夹具档案结构或开发验收项（M09/M18）变化时，需要同步更新本文件；生产构建不得包含本页。
+ * 职责：在独立的“开发夹具档案”（来源标为教学样例、不设为活动档案）上验证图片准备结果：文件头尺寸、解码显示尺寸、主图是否缩小、去重；刷新后从本机库重建预览。
+ *       不切换、不写入学生活动档案。学生上传走保存协调器，本页只证明准备规则。开发页允许出现技术词。课时 2 学生上传页还没有。
+ * 更新触发：图片准备结果、文件头尺寸与显示尺寸的展示、开发夹具档案结构或开发验收项变化时，需要同步更新本文件；生产构建不得包含本页。
  */
 
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -147,7 +147,8 @@ export default function Module2AssetsDevPage() {
         setLogs(prev => [{
           file: file.name,
           ok: true,
-          text: `已保存（revision ${result.portfolio.revision}）。原图 ${describe(prepared.original)}；主图 ${prepared.mainIsOriginal ? "= 原图（未缩小，共用一份）" : describe(prepared.main)}；`
+          text: `已保存（revision ${result.portfolio.revision}）。原图文件头 ${prepared.original.width}×${prepared.original.height}；解码显示 ${prepared.displayWidth}×${prepared.displayHeight}；`
+            + `主图 ${prepared.mainIsOriginal ? "= 原图（未缩小，共用一份，不因方向重编码）" : describe(prepared.main)}；`
             + `缩略图 ${prepared.thumbnail.width}×${prepared.thumbnail.height}；新写入 ${result.writtenAssetIds.length} 个资产，去重复用 ${result.reusedAssetIds.length} 个`,
         }, ...prev])
       } catch (cause) {
@@ -172,7 +173,8 @@ export default function Module2AssetsDevPage() {
           <CardTitle className="text-lg">[DEV] 模块二图片资产开发测试页</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 text-sm text-muted-foreground">
-          <p>夹具档案 <code>{DEV_FIXTURE_ID}</code>（来源 isTeachingSample=true），不会设为活动档案。</p>
+          <p>夹具档案 <code>{DEV_FIXTURE_ID}</code>（来源 isTeachingSample=true），不会设为活动档案。学生上传已经进入同一个保存协调器，课时 2 的上传页面还没有开放。</p>
+          <p>原图宽高按文件头记录；旁边的显示尺寸来自解码。方向不同也不重编码原图。</p>
           <p>
             当前 activePortfolioId：<code data-testid="active-portfolio-id">{activeId ?? "null"}</code>
             {activePortfolio && <>（学生档案 revision {activePortfolio.revision}）</>}

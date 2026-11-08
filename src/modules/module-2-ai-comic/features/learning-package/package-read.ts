@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 学习包读入后的校验。
- * 职责：核对清单、档案、图片摘要、格式、尺寸和引用；按真实字段重算课时门禁。缩略图不在包内，不因此拒绝。主图或原图缺失则拒绝。
- * 更新触发：清单字段、图片校验、门禁重算或“不能导入”的提示变化时，需要同步更新本文件。
+ * 职责：核对清单、档案、图片摘要、格式、尺寸和引用；按真实字段重算课时门禁。缩略图不在包内，不因此拒绝。主图或原图缺失则拒绝。宽高按文件头记录，JPEG 方向 5–8 的旧显示尺寸只在 EXIF 和解码都对得上时规范回来，不改原图字节。
+ * 更新触发：清单字段、图片校验、EXIF 尺寸规则、门禁重算或“不能导入”的提示变化时，需要同步更新本文件。
  */
 
 import { RESOURCE_LIMITS } from "@/modules/module-2-ai-comic/constants/resource-limits"
@@ -14,7 +14,7 @@ import {
   type Module2StoredAsset,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import { sha256Hex } from "@/modules/module-2-ai-comic/features/assets/sha256"
-import { checkImageLimits, readImageHeader, sniffImageMime } from "@/modules/module-2-ai-comic/features/assets/image-sniff"
+import { checkImageLimits, readImageHeader, readJpegExifOrientation, reconcileRecordedImageSize, sniffImageMime } from "@/modules/module-2-ai-comic/features/assets/image-sniff"
 import { decodeImageBitmap } from "@/modules/module-2-ai-comic/features/assets/image-canvas"
 import {
   CQPACK_PACKAGE_TYPE,
@@ -157,25 +157,38 @@ async function verifyImage(asset: CqpackManifestAsset, bytes: Uint8Array): Promi
   if (!sniffed.ok || sniffed.mime !== asset.mime) fail("corrupt", LEARNING_PACKAGE_MESSAGES.incomplete, "图片格式和内容对不上")
   const header = readImageHeader(bytes, sniffed.mime)
   if (!header) fail("corrupt", LEARNING_PACKAGE_MESSAGES.incomplete, "图片无法打开")
-  if (header.width !== asset.width || header.height !== asset.height) {
-    fail("corrupt", LEARNING_PACKAGE_MESSAGES.incomplete, "图片尺寸和记录不一致")
-  }
-  const limit = checkImageLimits(bytes.byteLength, header.width, header.height)
-  if (limit) fail("too-large", LEARNING_PACKAGE_MESSAGES.tooBig, limit)
-  if (typeof createImageBitmap !== "function") return
-  try {
-    const bitmap = await decodeImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: sniffed.mime }))
+  const headerLimit = checkImageLimits(bytes.byteLength, header.width, header.height)
+  if (headerLimit) fail("too-large", LEARNING_PACKAGE_MESSAGES.tooBig, headerLimit)
+  let decodedWidth: number | null = null
+  let decodedHeight: number | null = null
+  if (typeof createImageBitmap === "function") {
     try {
-      const same = bitmap.width === header.width && bitmap.height === header.height
-      const swapped = bitmap.width === header.height && bitmap.height === header.width
-      if (!same && !swapped) fail("corrupt", LEARNING_PACKAGE_MESSAGES.incomplete, "图片打开后的尺寸对不上")
-    } finally {
-      bitmap.close()
+      const bitmap = await decodeImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: sniffed.mime }))
+      try {
+        decodedWidth = bitmap.width
+        decodedHeight = bitmap.height
+      } finally {
+        bitmap.close()
+      }
+    } catch (error) {
+      if (error instanceof CqpackError) throw error
+      fail("corrupt", LEARNING_PACKAGE_MESSAGES.incomplete, "图片无法打开")
     }
-  } catch (error) {
-    if (error instanceof CqpackError) throw error
-    fail("corrupt", LEARNING_PACKAGE_MESSAGES.incomplete, "图片无法打开")
+    const decodedLimit = checkImageLimits(bytes.byteLength, decodedWidth ?? 0, decodedHeight ?? 0)
+    if (decodedLimit) fail("too-large", LEARNING_PACKAGE_MESSAGES.tooBig, decodedLimit)
   }
+  const reconciled = reconcileRecordedImageSize({
+    headerWidth: header.width,
+    headerHeight: header.height,
+    recordedWidth: asset.width,
+    recordedHeight: asset.height,
+    orientation: sniffed.mime === "image/jpeg" ? readJpegExifOrientation(bytes) : null,
+    decodedWidth,
+    decodedHeight,
+  })
+  if (!reconciled.ok) fail("corrupt", LEARNING_PACKAGE_MESSAGES.incomplete, "图片尺寸和记录不一致")
+  asset.width = reconciled.encodedWidth
+  asset.height = reconciled.encodedHeight
 }
 
 function sameSet(left: string[], right: string[]): boolean {

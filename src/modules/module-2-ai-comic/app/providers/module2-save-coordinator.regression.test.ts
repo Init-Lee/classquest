@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from "vitest"
-import { Module2SaveCoordinator, type Module2PersistenceBoundary, type Module2SaveStatus } from "./module2-save-coordinator"
+import { Module2SaveCoordinator, type Module2SaveStatus } from "./module2-save-coordinator"
 import { createModule2MemoryPersistence, runModule2StudentArchiveMutation } from "./module2-teacher-mode"
 import { createNewModule2Portfolio, type Module2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
@@ -26,7 +26,7 @@ describe("Module2SaveCoordinator", () => {
     const persisted: string[] = []
     const statuses: Module2SaveStatus["state"][] = []
     let revision = 0
-    const boundary: Module2PersistenceBoundary = {
+    const boundary = {
       save: async (p) => { await release.promise; persisted.push(p.lesson1.sampleObservation); return { revision: (revision += 1) } },
       replace: async () => ({ revision: 0 }),
       clear: async () => undefined,
@@ -80,7 +80,7 @@ describe("Module2SaveCoordinator", () => {
     const releaseFirst = createDeferred()
     const events: string[] = []
     let count = 0
-    const boundary: Module2PersistenceBoundary = {
+    const boundary = {
       save: async (p) => {
         count += 1
         events.push(`save:${p.student.studentName}`)
@@ -120,7 +120,7 @@ describe("Module2SaveCoordinator", () => {
     const releaseFirst = createDeferred()
     const events: string[] = []
     let count = 0
-    const boundary: Module2PersistenceBoundary = {
+    const boundary = {
       save: async () => {
         count += 1
         events.push("save")

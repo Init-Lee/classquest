@@ -1,11 +1,34 @@
 /**
  * 文件说明：模块 2 本地优先保存协调器。
- * 职责：同步合并函数式乐观更新、串行写入（合并连续保存，只写最新内存态）、flush、代次失效（替换 / 新建 / 清除后旧排队保存作废），并对外发布 saveState（idle / saving / saved / error）；
+ * 职责：同步合并函数式乐观更新、串行写入（合并连续保存，只写最新内存态）、flush、代次失效（替换 / 新建 / 清除 / 换来源后旧排队保存作废），并对外发布 saveState（idle / saving / saved / error）；
+ *       图片提交走同一条队列：准备完成后核对代次、档案和来源，再用最新内存档案合并新版本。已进入事务的短提交先完成，再允许切换上下文。
  *       “saved” 只在持久化 Promise（即数据库事务完成）resolve 后才发布，失败时保留内存输入。清除当前档案不改保存状态条文案。
- * 更新触发：模块 2 保存队列、flush、替换 / 新建 / 清除语义、saveState 状态机或错误传播变化时，需要同步更新本文件与协调器回归测试。
+ * 更新触发：模块 2 保存队列、图片提交、flush、替换 / 新建 / 清除 / 换来源语义、saveState 状态机或错误传播变化时，需要同步更新本文件与协调器回归测试。
  */
 
-import type { Module2Portfolio, Module2StoredAsset } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import { IMAGE_PRESETS } from "@/modules/module-2-ai-comic/constants/resource-limits"
+import { addModule2ImageVersion, buildModule2Lesson2ImageVersion } from "@/modules/module-2-ai-comic/domains/portfolio/image-versions"
+import {
+  MODULE2_IMAGE_STUDENT_MESSAGES,
+  module2ImageResult,
+  type Module2ImageSession,
+  type Module2ImageSubmitResult,
+  type Module2ImageUploadCapture,
+  type PreparedModule2Image,
+} from "@/modules/module-2-ai-comic/domains/portfolio/image-submit"
+import {
+  createModule2Id,
+  type AssetId,
+  type Module2Portfolio,
+  type Module2StoredAsset,
+} from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import type { Module2ImageAssetAccess } from "@/modules/module-2-ai-comic/infra/persistence/repositories/asset.repository"
+
+export interface Module2ImageCommitResult {
+  revision: number
+  writtenAssetIds: AssetId[]
+  reusedAssetIds: AssetId[]
+}
 
 export interface Module2PersistenceBoundary {
   /** 保存档案并设为活动档案；resolve 代表事务已完成，返回落盘后的 revision。 */
@@ -14,6 +37,21 @@ export interface Module2PersistenceBoundary {
   replace: (portfolio: Module2Portfolio, assets: Module2StoredAsset[]) => Promise<{ revision: number }>
   /** 删除模块二数据库里的当前活动档案。失败时不得把内存档案清空。 */
   clear: () => Promise<void>
+  /** 原图、主图、版本和库存在同一事务提交。activate 为 false 时不改活动档案指针。 */
+  commitImage: (
+    portfolio: Module2Portfolio,
+    assets: Module2StoredAsset[],
+    options?: { activate?: boolean },
+  ) => Promise<Module2ImageCommitResult>
+  /** 缩略图和预览读取。教师模式传内存实现，不要传学生仓库。 */
+  assets: Module2ImageAssetAccess
+}
+
+const EMPTY_IMAGE_ASSETS: Module2ImageAssetAccess = {
+  getAsset: async () => null,
+  getThumbnail: async () => null,
+  putThumbnail: async () => undefined,
+  release: () => undefined,
 }
 
 export type Module2SaveState = "idle" | "saving" | "saved" | "error"
@@ -25,27 +63,47 @@ export interface Module2SaveStatus {
 
 type Module2PortfolioUpdater = (current: Module2Portfolio) => Module2Portfolio
 
+interface SucceededImageOperation {
+  versionId: string
+  portfolioId: string
+  generation: number
+  imageEpoch: number
+}
+
 export class Module2SaveCoordinator {
   private readonly persistence: Module2PersistenceBoundary
   private readonly onStatus: (status: Module2SaveStatus) => void
+  private readonly session: Module2ImageSession
   private current: Module2Portfolio | null = null
   private generation = 0
+  private imageEpoch = 0
   private queue: Promise<void> = Promise.resolve()
   private pendingTasks = 0
   private saveQueued = false
   private lastError: Error | null = null
   private mutationLocked = false
+  private imageCommitActive = 0
+  private imageCommitWait: Promise<void> = Promise.resolve()
+  private readonly imageWork: Promise<unknown>[] = []
+  private readonly inflightByOperation = new Map<string, Promise<Module2ImageSubmitResult>>()
+  private readonly doneByOperation = new Map<string, SucceededImageOperation>()
 
   constructor(
-    persistence: Module2PersistenceBoundary,
+    persistence: Omit<Module2PersistenceBoundary, "commitImage" | "assets"> & Partial<Pick<Module2PersistenceBoundary, "commitImage" | "assets">>,
     onStatus: (status: Module2SaveStatus) => void = () => undefined,
+    options: { session?: Module2ImageSession } = {},
   ) {
-    this.persistence = persistence
+    this.persistence = {
+      ...persistence,
+      commitImage: persistence.commitImage ?? (async () => { throw new Error("未配置图片提交") }),
+      assets: persistence.assets ?? EMPTY_IMAGE_ASSETS,
+    }
     this.onStatus = onStatus
+    this.session = options.session ?? "student"
   }
 
   hydrate(portfolio: Module2Portfolio | null): void {
-    this.generation += 1
+    this.bumpContext()
     this.current = portfolio
     this.lastError = null
     this.saveQueued = false
@@ -56,6 +114,54 @@ export class Module2SaveCoordinator {
     return this.current
   }
 
+  getGeneration(): number {
+    return this.generation
+  }
+
+  getImageEpoch(): number {
+    return this.imageEpoch
+  }
+
+  /** 点击上传时抄下代次、档案和会话。准备图片仍在这条调用之外进行。 */
+  createImageCapture(
+    input: Omit<Module2ImageUploadCapture, "operationId" | "portfolioId" | "generation" | "imageEpoch" | "session">,
+  ): Module2ImageUploadCapture {
+    if (!this.current) throw new Error("当前没有可更新的模块二学习记录。")
+    const context = input.lesson2Context
+    return {
+      ...input,
+      prompt: input.prompt,
+      referenceAssetIds: [...input.referenceAssetIds],
+      lesson2Context: {
+        sourceSnapshotId: context.sourceSnapshotId,
+        storyboardSnapshot: { ...context.storyboardSnapshot },
+        settingsSnapshot: {
+          ...context.settingsSnapshot,
+          traits: [...context.settingsSnapshot.traits],
+          visualWords: [...context.settingsSnapshot.visualWords],
+          paletteHexes: [...context.settingsSnapshot.paletteHexes],
+        },
+      },
+      operationId: createModule2Id("m2op"),
+      portfolioId: this.current.id,
+      generation: this.generation,
+      imageEpoch: this.imageEpoch,
+      session: this.session,
+    }
+  }
+
+  /**
+   * 登记尚在准备或提交中的图片任务。导出会先等这些任务结束，再读队列。
+   * 必须在任务开始 await 之前登记，避免导出插进准备和提交之间。
+   */
+  trackImageWork(work: Promise<unknown>): void {
+    const tracked = work.finally(() => {
+      const index = this.imageWork.indexOf(tracked)
+      if (index >= 0) this.imageWork.splice(index, 1)
+    })
+    this.imageWork.push(tracked)
+  }
+
   /** 乐观更新：立即合并到内存并排队保存；连续更新只保留一次待写入，写入时取最新内存态。 */
   update(updater: Module2PortfolioUpdater): Module2Portfolio {
     if (this.mutationLocked) throw new Error("学习记录正在替换，请稍后重试。")
@@ -63,6 +169,10 @@ export class Module2SaveCoordinator {
     const updated = updater(this.current)
     if (updated === this.current) return this.current
     const next = { ...updated, updatedAt: new Date().toISOString() }
+    if ((next.sourceSnapshot?.id ?? null) !== (this.current.sourceSnapshot?.id ?? null)) {
+      this.bumpContext()
+      this.saveQueued = false
+    }
     this.current = next
     this.scheduleSave()
     return next
@@ -74,9 +184,12 @@ export class Module2SaveCoordinator {
     return this.scheduleSave()
   }
 
-  /** 等待全部排队写入完成；任一写入失败即抛出，不把旧数据冒充最新。 */
+  /** 等待准备中的图片和全部排队写入完成；任一文字写入失败即抛出，不把旧数据冒充最新。 */
   async flush(): Promise<Module2Portfolio> {
     if (this.mutationLocked) throw new Error("学习记录正在替换，请稍后重试。")
+    while (this.imageWork.length > 0) {
+      await Promise.allSettled([...this.imageWork])
+    }
     await this.queue
     if (this.lastError) throw this.lastError
     if (!this.current) throw new Error("当前没有可保存的模块二学习记录。")
@@ -87,7 +200,7 @@ export class Module2SaveCoordinator {
   async replace(portfolio: Module2Portfolio, assets: Module2StoredAsset[] = []): Promise<Module2Portfolio> {
     if (this.mutationLocked) throw new Error("学习记录操作正在进行，请稍后重试。")
     this.mutationLocked = true
-    this.generation += 1
+    this.bumpContext()
     this.saveQueued = false
     const generation = this.generation
     try {
@@ -110,7 +223,7 @@ export class Module2SaveCoordinator {
   async clear(): Promise<void> {
     if (this.mutationLocked) throw new Error("学习记录操作正在进行，请稍后重试。")
     this.mutationLocked = true
-    this.generation += 1
+    this.bumpContext()
     this.saveQueued = false
     const generation = this.generation
     try {
@@ -125,6 +238,145 @@ export class Module2SaveCoordinator {
     } finally {
       this.mutationLocked = false
     }
+  }
+
+  /**
+   * 切教师模式或重置演示前调用：已经进入事务的图片提交先写完，尚未开始的旧命令作废。
+   * 不抬高文字保存代次，避免把学生还没落盘的文字丢掉。
+   */
+  async finishOpenImageCommitThenInvalidate(): Promise<void> {
+    const pending = this.imageCommitActive > 0 ? this.imageCommitWait : null
+    this.imageEpoch += 1
+    this.doneByOperation.clear()
+    if (pending) await pending
+  }
+
+  /** 释放教师内存里的 Blob 和登记过的 objectURL。学生仓库的 release 是空操作。 */
+  releaseHeldImages(): void {
+    this.persistence.assets.release?.()
+  }
+
+  /**
+   * 提交一张已经准备好的图片。同一 operationId 成功后再次调用不会再新增版本。
+   * 文字保存状态不受这次失败影响。
+   */
+  submitPreparedImage(prepared: PreparedModule2Image, capture: Module2ImageUploadCapture): Promise<Module2ImageSubmitResult> {
+    const inflight = this.inflightByOperation.get(capture.operationId)
+    if (inflight) return inflight
+    const replay = this.replaySucceeded(capture)
+    if (replay) return Promise.resolve(replay)
+    let result = module2ImageResult("failed", capture.operationId, MODULE2_IMAGE_STUDENT_MESSAGES.saveFailed)
+    const promise = this.enqueue(async () => {
+      result = await this.runImageCommand(prepared, capture)
+    }, false).then(() => result)
+    this.inflightByOperation.set(capture.operationId, promise)
+    void promise.finally(() => {
+      if (this.inflightByOperation.get(capture.operationId) === promise) this.inflightByOperation.delete(capture.operationId)
+    })
+    return promise
+  }
+
+  private replaySucceeded(capture: Module2ImageUploadCapture): Module2ImageSubmitResult | null {
+    const done = this.doneByOperation.get(capture.operationId)
+    if (!done) return null
+    if (done.portfolioId !== capture.portfolioId || done.generation !== this.generation || done.imageEpoch !== this.imageEpoch) return null
+    if (!this.current || this.current.id !== done.portfolioId) return null
+    if (!this.current.imageVersions.some(version => version.id === done.versionId)) return null
+    return module2ImageResult("saved", capture.operationId, "", this.current, done.versionId)
+  }
+
+  private async runImageCommand(
+    prepared: PreparedModule2Image,
+    capture: Module2ImageUploadCapture,
+  ): Promise<Module2ImageSubmitResult> {
+    const cancelled = module2ImageResult("cancelled", capture.operationId, MODULE2_IMAGE_STUDENT_MESSAGES.contextSwitched)
+    if (!this.contextStillMatches(capture)) return cancelled
+    const replay = this.replaySucceeded(capture)
+    if (replay) return replay
+    const latest = this.current
+    if (!latest) return cancelled
+    const now = new Date().toISOString()
+    const version = buildModule2Lesson2ImageVersion({
+      id: createModule2Id("m2v"),
+      slot: capture.slot,
+      sourceSnapshotId: capture.sourceSnapshotId,
+      mainAssetId: prepared.main.assetId,
+      originalAssetId: prepared.original.assetId,
+      prompt: capture.prompt,
+      referenceAssetIds: [...capture.referenceAssetIds],
+      createdAt: now,
+      toolLabel: capture.toolLabel,
+      note: capture.note,
+      lesson2Context: capture.lesson2Context,
+    })
+    const added = addModule2ImageVersion(latest, version)
+    const snapshot: Module2Portfolio = { ...added.portfolio, updatedAt: now }
+    const addedIds = new Set(added.addedAssetIds)
+    this.current = snapshot
+    const assets = prepared.mainIsOriginal ? [prepared.original] : [prepared.original, prepared.main]
+    try {
+      const saved = await this.enterImageCommit(() => this.persistence.commitImage(snapshot, assets, { activate: capture.activate }))
+      if (this.current?.id === snapshot.id) this.current = { ...this.current, revision: saved.revision }
+      this.doneByOperation.set(capture.operationId, {
+        versionId: version.id,
+        portfolioId: snapshot.id,
+        generation: capture.generation,
+        imageEpoch: capture.imageEpoch,
+      })
+      await this.cacheThumbnail(prepared)
+      return module2ImageResult("saved", capture.operationId, "", this.current, version.id)
+    } catch (error) {
+      console.error("[module2 persistence] image commit failed", error)
+      if (this.current?.id === snapshot.id) {
+        this.current = {
+          ...this.current,
+          imageVersions: this.current.imageVersions.filter(item => item.id !== version.id),
+          assetIds: this.current.assetIds.filter(id => !addedIds.has(id)),
+        }
+      }
+      return module2ImageResult("failed", capture.operationId, MODULE2_IMAGE_STUDENT_MESSAGES.saveFailed, this.current)
+    }
+  }
+
+  private contextStillMatches(capture: Module2ImageUploadCapture): boolean {
+    if (capture.session !== this.session) return false
+    if (capture.generation !== this.generation || capture.imageEpoch !== this.imageEpoch) return false
+    if (!this.current || this.current.id !== capture.portfolioId) return false
+    return (this.current.sourceSnapshot?.id ?? null) === capture.sourceSnapshotId
+  }
+
+  private async enterImageCommit<T>(task: () => Promise<T>): Promise<T> {
+    this.imageCommitActive += 1
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    this.imageCommitWait = gate
+    try {
+      return await task()
+    } finally {
+      this.imageCommitActive -= 1
+      release()
+    }
+  }
+
+  private async cacheThumbnail(prepared: PreparedModule2Image): Promise<void> {
+    try {
+      await this.persistence.assets.putThumbnail({
+        assetId: prepared.main.assetId,
+        presetVersion: IMAGE_PRESETS.thumbnailPresetVersion,
+        blob: prepared.thumbnail.blob,
+        width: prepared.thumbnail.width,
+        height: prepared.thumbnail.height,
+        createdAt: new Date().toISOString(),
+      })
+    } catch (error) {
+      console.warn("[module2 assets] 缩略图缓存写入失败，稍后会重建", error)
+    }
+  }
+
+  private bumpContext(): void {
+    this.generation += 1
+    this.imageEpoch += 1
+    this.doneByOperation.clear()
   }
 
   private scheduleSave(): Promise<void> {

@@ -1,19 +1,26 @@
 /**
  * 文件说明：模块 2 学习档案 Provider。
- * 职责：从本机数据库读取活动档案、学生首次进入课时 1 时按需创建空草稿档案；通过保存协调器提供乐观更新、串行保存、flush、重试与原子替换，并发布 saveState；
- *       教师讲解模式使用独立内存档案与内存 persistence，不碰数据库，替换学生档案一律 no-op。
- * 更新触发：模块 2 状态容器字段、仓库边界、首次建档策略、保存状态展示、导入替换、清除当前档案或教师模式隔离规则变化时，需要同步更新本文件。
+ * 职责：从本机数据库读取活动档案、学生首次进入课时 1 时按需创建空草稿档案；通过保存协调器提供乐观更新、串行保存、flush、重试、原子替换和已准备图片的提交，并发布 saveState；
+ *       教师讲解模式使用独立内存档案、内存图片和内存缩略图，不碰数据库。替换学生档案一律 no-op。退出或重置时释放演示图片。
+ * 更新触发：模块 2 状态容器字段、仓库边界、图片提交、首次建档策略、保存状态展示、导入替换、清除当前档案或教师模式隔离规则变化时，需要同步更新本文件。
  */
 /* eslint-disable react-refresh/only-export-components */
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
+import { captureModule2Lesson2UploadContext } from "@/modules/module-2-ai-comic/domains/portfolio/image-versions"
+import type {
+  Module2ImageSubmitResult,
+  Module2ImageUploadCapture,
+  PreparedModule2Image,
+} from "@/modules/module-2-ai-comic/domains/portfolio/image-submit"
 import {
   createNewModule2Portfolio,
+  type ImageSlot,
   type Module2Portfolio,
   type Module2StoredAsset,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import { readModule2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-update"
-import { module2PortfolioRepository } from "@/modules/module-2-ai-comic/infra/persistence/module2-persistence"
+import { module2AssetRepository, module2PortfolioRepository } from "@/modules/module-2-ai-comic/infra/persistence/module2-persistence"
 import {
   Module2SaveCoordinator,
   type Module2PersistenceBoundary,
@@ -40,6 +47,12 @@ interface Module2ContextValue {
   replaceStudentPortfolio: (portfolio: Module2Portfolio, assets: Module2StoredAsset[]) => Promise<boolean>
   /** 只清除模块二当前档案；教师模式下 no-op 返回 false，不写数据库。 */
   clearStudentPortfolio: () => Promise<boolean>
+  /** 点击上传时抄下当前档案、代次、来源、设定和学生核实过的提示词。 */
+  captureReferenceImageUpload: (input: { prompt: string; slot?: ImageSlot; note?: string; toolLabel?: string }) => { ok: true; capture: Module2ImageUploadCapture } | { ok: false; message: string }
+  /** 提交一张已经准备好的图片。页面不要自己写数据库。 */
+  submitPreparedReferenceImage: (prepared: PreparedModule2Image, capture: Module2ImageUploadCapture) => Promise<Module2ImageSubmitResult>
+  /** 图片还在准备时登记，保存学习包会等它进入队列后再读快照。 */
+  trackReferenceImageWork: (work: Promise<unknown>) => void
   enterTeacherMode: () => void
   exitTeacherMode: () => void
   resetTeacherMode: () => void
@@ -53,6 +66,13 @@ const studentPersistence: Module2PersistenceBoundary = {
   save: portfolio => module2PortfolioRepository.savePortfolio(portfolio),
   replace: (portfolio, assets) => module2PortfolioRepository.replaceAtomically(portfolio, assets),
   clear: () => module2PortfolioRepository.clearActivePortfolio(),
+  commitImage: (portfolio, assets, options) => module2PortfolioRepository.saveImageVersion(portfolio, assets, { activate: options?.activate ?? true }),
+  assets: {
+    getAsset: assetId => module2AssetRepository.getAsset(assetId),
+    getThumbnail: (assetId, presetVersion) => module2AssetRepository.getThumbnail(assetId, presetVersion),
+    putThumbnail: record => module2AssetRepository.putThumbnail(record),
+    release: () => undefined,
+  },
 }
 
 /** 教师演示档案：空草稿，不预置任何完成标记，演示不等于学生完成。 */
@@ -81,7 +101,7 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
 
   const getTeacherCoordinator = useCallback(() => {
     if (!teacherCoordinatorRef.current) {
-      teacherCoordinatorRef.current = new Module2SaveCoordinator(createModule2MemoryPersistence())
+      teacherCoordinatorRef.current = new Module2SaveCoordinator(createModule2MemoryPersistence(), () => undefined, { session: "teacher" })
     }
     return teacherCoordinatorRef.current
   }, [])
@@ -171,23 +191,72 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
     })
   }, [coordinator, isTeacherMode])
 
+  const activeCoordinator = useCallback(() => {
+    return isTeacherMode ? getTeacherCoordinator() : coordinator
+  }, [coordinator, getTeacherCoordinator, isTeacherMode])
+
+  const captureReferenceImageUpload = useCallback((input: { prompt: string; slot?: ImageSlot; note?: string; toolLabel?: string }) => {
+    const target = activeCoordinator()
+    const current = target.getCurrent()
+    const lesson2Context = current ? captureModule2Lesson2UploadContext(current) : null
+    if (!current || !lesson2Context) {
+      return { ok: false as const, message: "请先确认这一课的小说，再选择图片。" }
+    }
+    return {
+      ok: true as const,
+      capture: target.createImageCapture({
+        prompt: input.prompt,
+        slot: input.slot ?? "character-reference",
+        note: input.note ?? "",
+        toolLabel: input.toolLabel ?? "",
+        referenceAssetIds: [],
+        activate: true,
+        sourceSnapshotId: lesson2Context.sourceSnapshotId,
+        lesson2Context,
+      }),
+    }
+  }, [activeCoordinator])
+
+  const submitPreparedReferenceImage = useCallback(async (prepared: PreparedModule2Image, capture: Module2ImageUploadCapture) => {
+    const teacher = capture.session === "teacher"
+    const target = teacher ? getTeacherCoordinator() : coordinator
+    const result = await target.submitPreparedImage(prepared, capture)
+    if (teacher) setDemoPortfolio(target.getCurrent())
+    else setPortfolio(target.getCurrent())
+    return result.portfolio ? result : { ...result, portfolio: target.getCurrent() }
+  }, [coordinator, getTeacherCoordinator])
+
+  const trackReferenceImageWork = useCallback((work: Promise<unknown>) => {
+    activeCoordinator().trackImageWork(work)
+  }, [activeCoordinator])
+
   const enterTeacherMode = useCallback(() => {
-    const demo = createTeacherDemoPortfolio()
-    getTeacherCoordinator().hydrate(demo)
-    setDemoPortfolio(demo)
-    setIsTeacherMode(true)
-  }, [getTeacherCoordinator])
+    void (async () => {
+      await coordinator.finishOpenImageCommitThenInvalidate()
+      const demo = createTeacherDemoPortfolio()
+      const teacher = getTeacherCoordinator()
+      teacher.releaseHeldImages()
+      teacher.hydrate(demo)
+      setDemoPortfolio(demo)
+      setIsTeacherMode(true)
+    })()
+  }, [coordinator, getTeacherCoordinator])
 
   const exitTeacherMode = useCallback(() => {
+    teacherCoordinatorRef.current?.releaseHeldImages()
+    teacherCoordinatorRef.current = null
     setIsTeacherMode(false)
     setDemoPortfolio(null)
-    teacherCoordinatorRef.current = null
   }, [])
 
   const resetTeacherMode = useCallback(() => {
-    const demo = createTeacherDemoPortfolio()
-    getTeacherCoordinator().hydrate(demo)
-    setDemoPortfolio(demo)
+    const teacher = getTeacherCoordinator()
+    void teacher.finishOpenImageCommitThenInvalidate().then(() => {
+      teacher.releaseHeldImages()
+      const demo = createTeacherDemoPortfolio()
+      teacher.hydrate(demo)
+      setDemoPortfolio(demo)
+    })
   }, [getTeacherCoordinator])
 
   return (
@@ -203,6 +272,9 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
       ensureStudentPortfolio,
       replaceStudentPortfolio,
       clearStudentPortfolio,
+      captureReferenceImageUpload,
+      submitPreparedReferenceImage,
+      trackReferenceImageWork,
       enterTeacherMode,
       exitTeacherMode,
       resetTeacherMode,

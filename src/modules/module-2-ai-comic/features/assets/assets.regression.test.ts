@@ -1,12 +1,13 @@
 /**
  * 文件说明：模块 2 图片资产纯逻辑回归测试。
- * 职责：锁定 SHA-256 纯 JS 兜底的标准测试向量（并与 crypto.subtle 交叉核对）、按魔数识别 PNG/JPEG/WebP 与拒绝改后缀的非图片、解码前读取文件头尺寸、限额判断、主图 / 缩略图尺寸规划、串行队列与版本库存去重。
- * 更新触发：sha256.ts、image-sniff.ts、image-plan.ts、serial-queue.ts、image-versions.ts 或 RESOURCE_LIMITS / IMAGE_PRESETS 变化时，需要同步更新本文件；canvas 相关逻辑只能在浏览器手动验证。
+ * 职责：锁定 SHA-256 纯 JS 兜底的标准测试向量（并与 crypto.subtle 交叉核对）、按魔数识别 PNG/JPEG/WebP 与拒绝改后缀的非图片、解码前读取文件头尺寸、EXIF 方向与显示尺寸的对应、限额判断、主图 / 缩略图尺寸规划、串行队列与版本库存去重。
+ * 更新触发：sha256.ts、image-sniff.ts、image-plan.ts、serial-queue.ts、image-versions.ts、准备图片的尺寸规则或 RESOURCE_LIMITS / IMAGE_PRESETS 变化时，需要同步更新本文件；真实画布编码仍在浏览器里核对。
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { sha256Hex, sha256HexFallback } from "./sha256"
-import { checkImageLimits, readImageHeader, sniffImageMime } from "./image-sniff"
+import { checkImageLimits, readImageHeader, readJpegExifOrientation, reconcileRecordedImageSize, sniffImageMime } from "./image-sniff"
+import { Module2ImageError, prepareModule2Image } from "./asset-service"
 import { computeScaledSize, planMainImage, planThumbnail } from "./image-plan"
 import { createLimitedRunner } from "./serial-queue"
 import { addModule2ImageVersion } from "@/modules/module-2-ai-comic/domains/portfolio/image-versions"
@@ -192,5 +193,81 @@ describe("图片版本入库存", () => {
     expect(second.addedAssetIds).toEqual([])
     expect(second.portfolio.assetIds).toEqual([asset])
     expect(() => addModule2ImageVersion(second.portfolio, v1)).toThrow()
+  })
+})
+
+function jpegWithOrientation(width: number, height: number, orientation: number): Uint8Array {
+  const exif = [
+    0xff, 0xe1, 0x00, 0x1e,
+    ...Array.from(text("Exif")), 0, 0,
+    0x49, 0x49, 0x2a, 0x00,
+    0x08, 0x00, 0x00, 0x00,
+    0x01, 0x00,
+    0x12, 0x01,
+    0x03, 0x00,
+    0x01, 0x00, 0x00, 0x00,
+    orientation, 0x00, 0x00, 0x00,
+  ]
+  return Uint8Array.from([
+    0xff, 0xd8,
+    ...exif,
+    0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1,
+  ])
+}
+
+describe("EXIF 方向与文件头尺寸", () => {
+  it("方向 6 时文件头仍是编码宽高，显示尺寸取解码结果，原图字节不重编码", async () => {
+    const bytes = jpegWithOrientation(4, 2, 6)
+    expect(readJpegExifOrientation(bytes)).toBe(6)
+    expect(readImageHeader(bytes, "image/jpeg")).toEqual({ width: 4, height: 2, mayHaveAlpha: false })
+    let rendered = 0
+    const prepared = await prepareModule2Image(new Blob([bytes], { type: "image/jpeg" }), "2026-11-08T00:00:00.000Z", {
+      decode: async () => ({ width: 2, height: 4, close() {} }),
+      hasAlpha: () => false,
+      render: async () => {
+        rendered += 1
+        return new Blob([Uint8Array.from([1, 2, 3])], { type: "image/jpeg" })
+      },
+    })
+    expect(prepared.original.width).toBe(4)
+    expect(prepared.original.height).toBe(2)
+    expect(prepared.displayWidth).toBe(2)
+    expect(prepared.displayHeight).toBe(4)
+    expect(prepared.mainIsOriginal).toBe(true)
+    expect(new Uint8Array(await prepared.original.blob.arrayBuffer())).toEqual(bytes)
+    expect(rendered).toBe(1)
+  })
+
+  it("文件头超限在解码前拒绝；解码尺寸超限也拒绝", async () => {
+    let decoded = 0
+    const huge = jpegWithOrientation(9000, 10, 1)
+    await expect(prepareModule2Image(new Blob([huge]), "2026-11-08T00:00:00.000Z", {
+      decode: async () => { decoded += 1; return { width: 1, height: 1, close() {} } },
+    })).rejects.toBeInstanceOf(Module2ImageError)
+    expect(decoded).toBe(0)
+
+    const small = jpegWithOrientation(100, 80, 1)
+    await expect(prepareModule2Image(new Blob([small]), "2026-11-08T00:00:00.000Z", {
+      decode: async () => ({ width: 9000, height: 9000, close() {} }),
+      hasAlpha: () => false,
+      render: async () => new Blob([Uint8Array.from([1])], { type: "image/jpeg" }),
+    })).rejects.toThrow(/尺寸太大/)
+  })
+
+  it("只有 JPEG 方向 5–8 且解码一致时，才接受对调过的旧记录", () => {
+    expect(readJpegExifOrientation(jpegHeader(4, 2))).toBeNull()
+    expect(reconcileRecordedImageSize({
+      headerWidth: 4, headerHeight: 2, recordedWidth: 2, recordedHeight: 4, orientation: null, decodedWidth: 2, decodedHeight: 4,
+    }).ok).toBe(false)
+    const swapped = reconcileRecordedImageSize({
+      headerWidth: 4, headerHeight: 2, recordedWidth: 2, recordedHeight: 4, orientation: 6, decodedWidth: 2, decodedHeight: 4,
+    })
+    expect(swapped).toEqual({ ok: true, encodedWidth: 4, encodedHeight: 2, normalized: true })
+    expect(reconcileRecordedImageSize({
+      headerWidth: 4, headerHeight: 2, recordedWidth: 4, recordedHeight: 2, orientation: 6, decodedWidth: 2, decodedHeight: 4,
+    })).toEqual({ ok: true, encodedWidth: 4, encodedHeight: 2, normalized: false })
+    expect(reconcileRecordedImageSize({
+      headerWidth: 4, headerHeight: 2, recordedWidth: 2, recordedHeight: 4, orientation: 6, decodedWidth: 4, decodedHeight: 2,
+    }).ok).toBe(false)
   })
 })

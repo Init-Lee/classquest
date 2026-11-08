@@ -1,7 +1,8 @@
 /**
  * 文件说明：模块 2 图片资产读取与缩略图缓存仓库。
  * 职责：按 assetId 读取持久资产 Blob（用于刷新后重建预览 URL），以及读写 thumbnailCache（键为 assetId + presetVersion，可删可重建，不进学习包）。
- * 更新触发：资产读取方式、缩略图缓存键或缓存记录字段变化时，需要同步更新本文件。
+ *       Module2ImageAssetAccess 是学生仓库和教师内存图库共用的最小读写面，调用方不要把内存表断言成这个类。
+ * 更新触发：资产读取方式、缩略图缓存键、缓存记录字段或最小读写面变化时，需要同步更新本文件。
  *
  * 写入持久资产只能走 portfolio.repository 的 saveImageVersion / replaceAtomically，保证与档案库存同事务提交。
  */
@@ -21,6 +22,15 @@ export interface Module2ThumbnailRecord {
   width: number
   height: number
   createdAt: string
+}
+
+/** 学生仓库和教师内存图库都实现这组方法。release、rememberObjectUrl 只在需要回收预览时提供。 */
+export interface Module2ImageAssetAccess {
+  getAsset(assetId: AssetId): Promise<Module2StoredAsset | null>
+  getThumbnail(assetId: AssetId, presetVersion: number): Promise<Module2ThumbnailRecord | null>
+  putThumbnail(record: Module2ThumbnailRecord): Promise<void>
+  rememberObjectUrl?(url: string): void
+  release?(): void
 }
 
 export class Module2AssetRepository {
