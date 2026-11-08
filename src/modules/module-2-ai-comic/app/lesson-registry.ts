@@ -8,7 +8,7 @@
  * 当前阶段不注册该路由，也不渲染入口。
  */
 
-import type { Module2LessonId, Module2PortfolioV1 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import type { Module2LessonId, Module2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import { computeModule2Lesson1Gates } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
 
 export interface Module2LessonEntry {
@@ -17,10 +17,10 @@ export interface Module2LessonEntry {
   subtitle: string
   path: string
   available: boolean
-  isComplete: (portfolio: Module2PortfolioV1 | null) => boolean
+  isComplete: (portfolio: Module2Portfolio | null) => boolean
 }
 
-/** 课时二至六尚未建立任何数据字段，完成判定恒为 false，开放时再按真实字段实现。 */
+/** 课时二档案字段已有，页面未开放，完成判定暂不接入；课时三至六仍无数据字段。开放前完成判定恒为 false。 */
 const notYetTracked = () => false
 
 export const MODULE2_LESSON_REGISTRY: Module2LessonEntry[] = [
@@ -43,7 +43,7 @@ export function isModule2LessonAvailable(lessonId: number): boolean {
 
 /** 条件二：前一课是否已完成。课时一没有前置课，视为满足；不要求先登记身份。 */
 export function isModule2PreviousLessonComplete(
-  portfolio: Module2PortfolioV1 | null,
+  portfolio: Module2Portfolio | null,
   lessonId: number,
 ): boolean {
   if (lessonId === 1) return true
@@ -53,7 +53,7 @@ export function isModule2PreviousLessonComplete(
 
 /** 访问规则：必须已开放；教师讲解模式可越过“前一课已完成”，但不能进入未开放课时。 */
 export function canAccessModule2Lesson(
-  portfolio: Module2PortfolioV1 | null,
+  portfolio: Module2Portfolio | null,
   lessonId: number,
   isTeacherMode = false,
 ): boolean {

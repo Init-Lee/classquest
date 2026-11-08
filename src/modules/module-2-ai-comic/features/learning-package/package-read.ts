@@ -5,15 +5,14 @@
  */
 
 import { RESOURCE_LIMITS } from "@/modules/module-2-ai-comic/constants/resource-limits"
-import { syncModule2Lesson1Flags } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
+import { readModule2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-update"
 import {
   MODULE2_MODULE_ID,
   MODULE2_SUPPORTED_IMAGE_MIMES,
   type Module2ImageMime,
-  type Module2PortfolioV1,
+  type Module2Portfolio,
   type Module2StoredAsset,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
-import { validateModule2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/validate"
 import { sha256Hex } from "@/modules/module-2-ai-comic/features/assets/sha256"
 import { checkImageLimits, readImageHeader, sniffImageMime } from "@/modules/module-2-ai-comic/features/assets/image-sniff"
 import { decodeImageBitmap } from "@/modules/module-2-ai-comic/features/assets/image-canvas"
@@ -35,7 +34,7 @@ import { unzipCqpack, type UnzipLimits } from "@/modules/module-2-ai-comic/featu
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/
 
 export interface ReadLearningPackage {
-  portfolio: Module2PortfolioV1
+  portfolio: Module2Portfolio
   assets: Module2StoredAsset[]
   preview: LearningPackagePreview
   exportedAt: string
@@ -215,7 +214,7 @@ export async function interpretCqpack(
     if (error instanceof CqpackError) throw error
     fail("corrupt", LEARNING_PACKAGE_MESSAGES.incomplete, "档案无法读取")
   }
-  const validated = validateModule2Portfolio(portfolioRaw)
+  const validated = readModule2Portfolio(portfolioRaw)
   if (!validated.ok) {
     const future = validated.reason === "future-version"
     fail(future ? "future" : "corrupt", future ? LEARNING_PACKAGE_MESSAGES.future : LEARNING_PACKAGE_MESSAGES.incomplete, validated.message)
@@ -250,11 +249,10 @@ export async function interpretCqpack(
       createdAt: restoredAt,
     })
   }
-  const repaired = syncModule2Lesson1Flags(portfolio, portfolio.updatedAt)
   return {
-    portfolio: repaired,
+    portfolio,
     assets,
-    preview: describeLearningPackage(repaired),
+    preview: describeLearningPackage(portfolio),
     exportedAt: manifest.exportedAt,
   }
 }

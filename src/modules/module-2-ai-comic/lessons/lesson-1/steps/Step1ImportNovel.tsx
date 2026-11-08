@@ -28,7 +28,7 @@ import {
 import {
   MODULE2_FOUR_PARTS,
   createModule2Id,
-  type Module2PortfolioV1,
+  type Module2Portfolio,
   type SourceImportDraft,
   type SourceSnapshot,
   type StudentIdentity,
@@ -104,7 +104,7 @@ function sameFill(fill: FillForm, source: SourceSnapshot, student: StudentIdenti
     && sameIdentity(formToIdentity(fill), student)
 }
 
-function switchImpact(portfolio: Module2PortfolioV1): string[] {
+function switchImpact(portfolio: Module2Portfolio): string[] {
   const title = portfolio.sourceSnapshot?.storyTitle.trim() || "原来的小说"
   const lines = [`当前已接入的《${title}》会留在记录里，确认后改用这一篇。`]
   const hasScenes = MODULE2_FOUR_PARTS.some(part => portfolio.storyboard.frames[part].sceneSentence.trim() !== "")

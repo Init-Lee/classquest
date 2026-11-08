@@ -19,7 +19,7 @@ import {
 import {
   createNewModule2Portfolio,
   MODULE2_FOUR_PARTS,
-  type Module2PortfolioV1,
+  type Module2Portfolio,
   type SourceImportDraft,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import { resolveModule2HomeContinue } from "@/modules/module-2-ai-comic/pages/module2-home-continue"
@@ -42,12 +42,12 @@ function draft(): SourceImportDraft {
   }
 }
 
-function unwrap(result: { ok: true; portfolio: Module2PortfolioV1 } | { ok: false; reason: string }): Module2PortfolioV1 {
+function unwrap(result: { ok: true; portfolio: Module2Portfolio } | { ok: false; reason: string }): Module2Portfolio {
   if (!result.ok) throw new Error(result.reason)
   return result.portfolio
 }
 
-function throughStoryboard(): Module2PortfolioV1 {
+function throughStoryboard(): Module2Portfolio {
   const confirmed = confirmModule2SourceImportDraft(saveModule2SourceImportDraft(createNewModule2Portfolio(undefined, NOW), draft()), {
     snapshotId: "src-1",
     student: STUDENT,

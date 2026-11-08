@@ -9,7 +9,7 @@ import {
   computeModule2Lesson1Gates,
   getModule2Lesson1FurthestStep,
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
-import type { Module2PortfolioV1 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import type { Module2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
 export const MODULE2_LESSON1_ENTRY_PATH = "/module/2/lesson/1/step/1"
 
@@ -19,7 +19,7 @@ export function isValidModule2Lesson1Step(stepId: number): boolean {
 
 /** 只按已保存字段与确认状态放行，不读取档案中的 completed 标记。 */
 export function canEnterModule2Lesson1Step(
-  portfolio: Module2PortfolioV1 | null,
+  portfolio: Module2Portfolio | null,
   stepId: number,
   isTeacherMode = false,
 ): boolean {
@@ -29,7 +29,7 @@ export function canEnterModule2Lesson1Step(
 }
 
 /** 四关进度条的“已完成”标记，同样只按真实 gate 计算。 */
-export function isModule2Lesson1StepComplete(portfolio: Module2PortfolioV1 | null, stepId: number): boolean {
+export function isModule2Lesson1StepComplete(portfolio: Module2Portfolio | null, stepId: number): boolean {
   const gates = computeModule2Lesson1Gates(portfolio)
   if (stepId === 1) return gates.step1
   if (stepId === 2) return gates.step2
@@ -46,7 +46,7 @@ export function getModule2Lesson1GuardReason(stepId: number): string {
 }
 
 export function getModule2Lesson1RouteRedirect(
-  portfolio: Module2PortfolioV1 | null,
+  portfolio: Module2Portfolio | null,
   stepId: number,
   isTeacherMode = false,
 ): string | null {

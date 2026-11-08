@@ -4,13 +4,13 @@
  * 更新触发：确认后的保存等待或失败返回方式变化时，需要同步更新本文件。
  */
 
-import type { Module2PortfolioV1 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import type { Module2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
 /** 先改档案，再等保存完成。返回非空字符串表示没有成功，调用方不要宣布完成。 */
 export async function commitLesson1Change(
-  updatePortfolio: (updater: (current: Module2PortfolioV1) => Module2PortfolioV1) => Module2PortfolioV1,
-  flushPortfolio: () => Promise<Module2PortfolioV1>,
-  updater: (current: Module2PortfolioV1) => { portfolio: Module2PortfolioV1; error: string },
+  updatePortfolio: (updater: (current: Module2Portfolio) => Module2Portfolio) => Module2Portfolio,
+  flushPortfolio: () => Promise<Module2Portfolio>,
+  updater: (current: Module2Portfolio) => { portfolio: Module2Portfolio; error: string },
 ): Promise<string | null> {
   let error = ""
   updatePortfolio((current) => {

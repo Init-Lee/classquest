@@ -10,7 +10,7 @@ import {
   MODULE2_FOUR_PARTS,
   type FourPart,
   type Module2Lesson1StepId,
-  type Module2PortfolioV1,
+  type Module2Portfolio,
   type SourceImportDraft,
   type SourceSnapshot,
   type StudentIdentity,
@@ -25,11 +25,11 @@ export interface Module2Lesson1Gates {
 }
 
 export type Module2Lesson1UpdateResult =
-  | { ok: true; portfolio: Module2PortfolioV1 }
+  | { ok: true; portfolio: Module2Portfolio }
   | { ok: false; reason: string }
 
 export type Module2ConfirmSourceResult =
-  | { ok: true; outcome: "confirmed" | "switched" | "same-source"; portfolio: Module2PortfolioV1 }
+  | { ok: true; outcome: "confirmed" | "switched" | "same-source"; portfolio: Module2Portfolio }
   | { ok: false; reason: string }
 
 /* ---------------- gate 重算 ---------------- */
@@ -62,7 +62,7 @@ export function normalizeModule2VisualWords(words: string[]): string[] {
  * - 第 4 关：2—3 个去重后非空的视觉词、理由非空、已确认且无待核对标记。
  * 每关都以前一关为前提；本课完成 = 第 4 关。
  */
-export function computeModule2Lesson1Gates(portfolio: Module2PortfolioV1 | null): Module2Lesson1Gates {
+export function computeModule2Lesson1Gates(portfolio: Module2Portfolio | null): Module2Lesson1Gates {
   if (!portfolio) return { step1: false, step2: false, step3: false, step4: false, completed: false }
   const { sourceSnapshot: source, lesson1, storyboard, visualDirection } = portfolio
 
@@ -91,7 +91,7 @@ export function computeModule2Lesson1Gates(portfolio: Module2PortfolioV1 | null)
 }
 
 /** 学生可进入的最远一关：第 1 关始终可进，之后按前一关 gate 放行。 */
-export function getModule2Lesson1FurthestStep(portfolio: Module2PortfolioV1 | null): Module2Lesson1StepId {
+export function getModule2Lesson1FurthestStep(portfolio: Module2Portfolio | null): Module2Lesson1StepId {
   const gates = computeModule2Lesson1Gates(portfolio)
   if (gates.step3) return 4
   if (gates.step2) return 3
@@ -101,10 +101,10 @@ export function getModule2Lesson1FurthestStep(portfolio: Module2PortfolioV1 | nu
 
 /** 记下最近停下的关，供刷新后回到这一关。超出当前可进入范围时收回，不能靠这个字段放行。 */
 export function rememberModule2Lesson1Step(
-  portfolio: Module2PortfolioV1,
+  portfolio: Module2Portfolio,
   step: Module2Lesson1StepId,
   now: string,
-): Module2PortfolioV1 {
+): Module2Portfolio {
   const furthest = getModule2Lesson1FurthestStep(portfolio)
   const bounded: Module2Lesson1StepId = step > furthest ? furthest : step
   if (portfolio.lesson1.step === bounded) return portfolio
@@ -114,22 +114,44 @@ export function rememberModule2Lesson1Step(
   }, now)
 }
 
-/** 把派生完成标记写回档案（只是缓存，读取时仍以 gate 为准）；完成时间只在首次完成时写入，失效即清空。 */
-export function syncModule2Lesson1Flags(portfolio: Module2PortfolioV1, now: string): Module2PortfolioV1 {
+/**
+ * 把派生完成标记写回档案（只是缓存，读取时仍以 gate 为准）。
+ * 交互里的首次完成可以写入 now；读回和迁移必须传 stampCompletedAt: false，缺时间保持 null。
+ */
+export function syncModule2Lesson1Flags(
+  portfolio: Module2Portfolio,
+  now: string,
+  options: { stampCompletedAt?: boolean } = {},
+): Module2Portfolio {
   const gates = computeModule2Lesson1Gates(portfolio)
   const furthest = getModule2Lesson1FurthestStep(portfolio)
   const lesson1 = portfolio.lesson1
+  const step = lesson1.step > furthest ? furthest : lesson1.step
+  const completedAt = gates.completed
+    ? (options.stampCompletedAt === false ? lesson1.completedAt : lesson1.completedAt ?? now)
+    : null
+  if (
+    lesson1.step === step
+    && lesson1.step1Completed === gates.step1
+    && lesson1.step2Completed === gates.step2
+    && lesson1.step3Completed === gates.step3
+    && lesson1.step4Completed === gates.step4
+    && lesson1.completed === gates.completed
+    && lesson1.completedAt === completedAt
+  ) {
+    return portfolio
+  }
   return {
     ...portfolio,
     lesson1: {
       ...lesson1,
-      step: lesson1.step > furthest ? furthest : lesson1.step,
+      step,
       step1Completed: gates.step1,
       step2Completed: gates.step2,
       step3Completed: gates.step3,
       step4Completed: gates.step4,
       completed: gates.completed,
-      completedAt: gates.completed ? lesson1.completedAt ?? now : null,
+      completedAt,
     },
   }
 }
@@ -137,7 +159,7 @@ export function syncModule2Lesson1Flags(portfolio: Module2PortfolioV1, now: stri
 /* ---------------- 第 1 关：候选与确认 ---------------- */
 
 /** 保存或替换候选草稿；不触碰已确认来源、档案身份与完成态。是否提示“替换候选”由界面负责。 */
-export function saveModule2SourceImportDraft(portfolio: Module2PortfolioV1, draft: SourceImportDraft): Module2PortfolioV1 {
+export function saveModule2SourceImportDraft(portfolio: Module2Portfolio, draft: SourceImportDraft): Module2Portfolio {
   return {
     ...portfolio,
     sourceImportDraft: { ...draft, student: { ...draft.student }, parts: { ...draft.parts } },
@@ -145,7 +167,7 @@ export function saveModule2SourceImportDraft(portfolio: Module2PortfolioV1, draf
 }
 
 /** 取消候选：只清空 sourceImportDraft，已确认原作与学习记录不变。 */
-export function cancelModule2SourceImportDraft(portfolio: Module2PortfolioV1): Module2PortfolioV1 {
+export function cancelModule2SourceImportDraft(portfolio: Module2Portfolio): Module2Portfolio {
   if (portfolio.sourceImportDraft === null) return portfolio
   return { ...portfolio, sourceImportDraft: null }
 }
@@ -169,7 +191,7 @@ export function isSameModule2Source(
  * - 观察记录不因换小说删除。
  */
 export function confirmModule2SourceImportDraft(
-  portfolio: Module2PortfolioV1,
+  portfolio: Module2Portfolio,
   options: { snapshotId: string; student: StudentIdentity; now: string },
 ): Module2ConfirmSourceResult {
   const draft = portfolio.sourceImportDraft
@@ -191,7 +213,7 @@ export function confirmModule2SourceImportDraft(
     id: options.snapshotId,
     studentConfirmedAt: options.now,
   }
-  let next: Module2PortfolioV1 = {
+  let next: Module2Portfolio = {
     ...portfolio,
     student,
     sourceSnapshot: snapshot,
@@ -211,12 +233,12 @@ export function confirmModule2SourceImportDraft(
 
 /* ---------------- 第 2 关：样例观察 ---------------- */
 
-export function markModule2SampleViewed(portfolio: Module2PortfolioV1, now: string): Module2PortfolioV1 {
+export function markModule2SampleViewed(portfolio: Module2Portfolio, now: string): Module2Portfolio {
   if (portfolio.lesson1.sampleViewed) return portfolio
   return syncModule2Lesson1Flags({ ...portfolio, lesson1: { ...portfolio.lesson1, sampleViewed: true } }, now)
 }
 
-export function setModule2SampleObservation(portfolio: Module2PortfolioV1, observation: string, now: string): Module2PortfolioV1 {
+export function setModule2SampleObservation(portfolio: Module2Portfolio, observation: string, now: string): Module2Portfolio {
   if (portfolio.lesson1.sampleObservation === observation) return portfolio
   return syncModule2Lesson1Flags({ ...portfolio, lesson1: { ...portfolio.lesson1, sampleObservation: observation } }, now)
 }
@@ -225,11 +247,11 @@ export function setModule2SampleObservation(portfolio: Module2PortfolioV1, obser
 
 /** 任意改写或清空一句：清除选景确认；视觉方向保留文本但标为待核对并清除其确认时间。 */
 export function setModule2SceneSentence(
-  portfolio: Module2PortfolioV1,
+  portfolio: Module2Portfolio,
   part: FourPart,
   sentence: string,
   now: string,
-): Module2PortfolioV1 {
+): Module2Portfolio {
   if (portfolio.storyboard.frames[part].sceneSentence === sentence) return portfolio
   return syncModule2Lesson1Flags({
     ...portfolio,
@@ -243,7 +265,7 @@ export function setModule2SceneSentence(
   }, now)
 }
 
-export function confirmModule2Storyboard(portfolio: Module2PortfolioV1, now: string): Module2Lesson1UpdateResult {
+export function confirmModule2Storyboard(portfolio: Module2Portfolio, now: string): Module2Lesson1UpdateResult {
   const gates = computeModule2Lesson1Gates(portfolio)
   if (!gates.step2 || !portfolio.sourceSnapshot) return { ok: false, reason: "请先完成前两关。" }
   if (!MODULE2_FOUR_PARTS.every(part => portfolio.storyboard.frames[part].sceneSentence.trim() !== "")) {
@@ -262,10 +284,10 @@ export function confirmModule2Storyboard(portfolio: Module2PortfolioV1, now: str
 /* ---------------- 第 4 关：视觉方向 ---------------- */
 
 function invalidateVisualDirection(
-  portfolio: Module2PortfolioV1,
-  patch: Partial<Module2PortfolioV1["visualDirection"]>,
+  portfolio: Module2Portfolio,
+  patch: Partial<Module2Portfolio["visualDirection"]>,
   now: string,
-): Module2PortfolioV1 {
+): Module2Portfolio {
   return syncModule2Lesson1Flags({
     ...portfolio,
     visualDirection: { ...portfolio.visualDirection, ...patch, confirmedAt: null },
@@ -273,24 +295,24 @@ function invalidateVisualDirection(
 }
 
 /** 任意增删改视觉词都清除视觉确认，不只在变为空时失效。 */
-export function setModule2VisualWords(portfolio: Module2PortfolioV1, words: string[], now: string): Module2PortfolioV1 {
+export function setModule2VisualWords(portfolio: Module2Portfolio, words: string[], now: string): Module2Portfolio {
   const current = portfolio.visualDirection.words
   if (current.length === words.length && current.every((word, index) => word === words[index])) return portfolio
   return invalidateVisualDirection(portfolio, { words: [...words] }, now)
 }
 
-export function setModule2VisualReason(portfolio: Module2PortfolioV1, reason: string, now: string): Module2PortfolioV1 {
+export function setModule2VisualReason(portfolio: Module2Portfolio, reason: string, now: string): Module2Portfolio {
   if (portfolio.visualDirection.reason === reason) return portfolio
   return invalidateVisualDirection(portfolio, { reason }, now)
 }
 
 /** 参考风格属于学生确认的视觉方向，改动同样需要重新确认。 */
-export function setModule2ReferenceStyle(portfolio: Module2PortfolioV1, styleId: string | null, now: string): Module2PortfolioV1 {
+export function setModule2ReferenceStyle(portfolio: Module2Portfolio, styleId: string | null, now: string): Module2Portfolio {
   if (portfolio.visualDirection.referenceStyleId === styleId) return portfolio
   return invalidateVisualDirection(portfolio, { referenceStyleId: styleId }, now)
 }
 
-export function confirmModule2VisualDirection(portfolio: Module2PortfolioV1, now: string): Module2Lesson1UpdateResult {
+export function confirmModule2VisualDirection(portfolio: Module2Portfolio, now: string): Module2Lesson1UpdateResult {
   if (!computeModule2Lesson1Gates(portfolio).step3) return { ok: false, reason: "请先确认四个画面。" }
   const words = normalizeModule2VisualWords(portfolio.visualDirection.words)
   if (words.length < 2 || words.length > 3) return { ok: false, reason: "请选择 2—3 个不同的视觉词。" }

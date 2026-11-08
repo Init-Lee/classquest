@@ -5,13 +5,13 @@
  */
 
 import { saveModule2SourceImportDraft } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
-import type { Module2PortfolioV1 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import type { Module2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import type { NovelParseResult } from "@/modules/module-2-ai-comic/features/source-import/novel-types"
 
 export interface NovelStageResult {
   /** false 表示档案对象保持调用前的那一份。 */
   applied: boolean
-  portfolio: Module2PortfolioV1
+  portfolio: Module2Portfolio
   message: string
 }
 
@@ -19,7 +19,7 @@ export interface NovelStageResult {
  * 候选写入 sourceImportDraft。已确认的原作、档案身份和完成状态都不动。
  * 拒绝结果不产生新档案。
  */
-export function stageNovelCandidate(portfolio: Module2PortfolioV1, result: NovelParseResult): NovelStageResult {
+export function stageNovelCandidate(portfolio: Module2Portfolio, result: NovelParseResult): NovelStageResult {
   if (result.kind === "rejected") {
     return { applied: false, portfolio, message: result.message }
   }

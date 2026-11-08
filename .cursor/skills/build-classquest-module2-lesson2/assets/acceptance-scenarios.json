@@ -1,0 +1,146 @@
+{
+  "purpose": "实施验收场景，不是已运行的测试报告",
+  "baseFixture": "legacy-v1-completed.json",
+  "cases": [
+    {
+      "id": "A01",
+      "scenario": "合法v1本机记录/学习包升级",
+      "expected": "原字段/历史/库存不丢，lesson2:null，迁移不改revision、不自动完成",
+      "status": "not-run",
+      "verification": "automated-regression"
+    },
+    {
+      "id": "A02",
+      "scenario": "v1损坏、未来v3、坏引用",
+      "expected": "拒绝且当前数据不变，不用默认值修补损坏",
+      "status": "not-run",
+      "verification": "automated-regression"
+    },
+    {
+      "id": "A03",
+      "scenario": "v2保存→读取→导出→导入",
+      "expected": "本课所有字段/语义确认/版本/资产不丢，白名单不漏字段",
+      "status": "not-run",
+      "verification": "automated-regression"
+    },
+    {
+      "id": "A04",
+      "scenario": "首次复制视觉方向，再改本课",
+      "expected": "根visualDirection、lesson1确认/完成态深比较不变，无共享引用",
+      "status": "not-run",
+      "verification": "automated-regression"
+    },
+    {
+      "id": "A05",
+      "scenario": "再次进入、刷新、导入，或课时1后来改视觉词",
+      "expected": "不重初始化/覆盖本课；已开始本课不因课时1纯视觉改动被锁住",
+      "status": "not-run",
+      "verification": "automated-regression"
+    },
+    {
+      "id": "A06",
+      "scenario": "角色/风格/配色真正变化",
+      "expected": "图片/旧prompt保留，核对与最终确认失效；可重新核对旧图续用",
+      "status": "not-run",
+      "verification": "automated-regression"
+    },
+    {
+      "id": "A07",
+      "scenario": "仅改理由、色名、promptDraft或自动保存revision",
+      "expected": "不篡改旧实际prompt；不无故使图片过期；必要确认按变更表清除",
+      "status": "not-run",
+      "verification": "automated-regression"
+    },
+    {
+      "id": "A08",
+      "scenario": "小说/分镜变更、相同小说重导入",
+      "expected": "真变更需明确复核，同内容不额外失效；旧来源图经当前复核可复用",
+      "status": "not-run",
+      "verification": "automated-regression"
+    },
+    {
+      "id": "A09",
+      "scenario": "字段为空、重复视觉词/颜色、少于或超过数量、伪造completed",
+      "expected": "真实门禁重算，不能绕过；合法未完成草稿可保存",
+      "status": "not-run",
+      "verification": "automated-regression"
+    },
+    {
+      "id": "A10",
+      "scenario": "选图指向wrong slot、缺版本/资产、不匹配review",
+      "expected": "不得完成或导出假完整快照",
+      "status": "not-run",
+      "verification": "automated-regression"
+    },
+    {
+      "id": "A11",
+      "scenario": "图片准备期间连续改文字",
+      "expected": "最后输入和新图片都保留，revision单调，内存/磁盘一致",
+      "status": "not-run",
+      "verification": "automated-regression-and-browser"
+    },
+    {
+      "id": "A12",
+      "scenario": "上传期间导入、重置、换来源、切教师模式",
+      "expected": "旧任务不写到新上下文、不复活旧档案",
+      "status": "not-run",
+      "verification": "automated-regression-and-browser"
+    },
+    {
+      "id": "A13",
+      "scenario": "原子提交配额错误/中断及重试",
+      "expected": "无半版本/半库存，旧数据保留，重试成功只新增一次",
+      "status": "not-run",
+      "verification": "automated-regression"
+    },
+    {
+      "id": "A14",
+      "scenario": "同图两次使用/多个未选版本",
+      "expected": "二进制去重、版本历史保留，包含全部已保存资产",
+      "status": "not-run",
+      "verification": "automated-regression"
+    },
+    {
+      "id": "A15",
+      "scenario": "上传处理中点保存学习包",
+      "expected": "等待或明确取消，不能悄悄生成漏图/旧文字包",
+      "status": "not-run",
+      "verification": "automated-regression-and-browser"
+    },
+    {
+      "id": "A16",
+      "scenario": "teacher上传/预览/快照/退出",
+      "expected": "学生store及activePortfolioId完全不变，内存URL被释放",
+      "status": "not-run",
+      "verification": "automated-regression-and-browser"
+    },
+    {
+      "id": "A17",
+      "scenario": "删thumbnailCache再刷新",
+      "expected": "从主图恢复；主图不丢，不依赖旧objectURL",
+      "status": "not-run",
+      "verification": "automated-regression-and-browser"
+    },
+    {
+      "id": "A18",
+      "scenario": "快照含HTML标签/脚本样文本、超长prompt",
+      "expected": "转义、无脚本执行，离线显示图和中文，无跨版本数据",
+      "status": "not-run",
+      "verification": "automated-regression-and-browser"
+    },
+    {
+      "id": "A19",
+      "scenario": "系统初看",
+      "expected": "无成绩/自动√×，共同与可变理解项仍需教师判断",
+      "status": "not-run",
+      "verification": "automated-regression"
+    },
+    {
+      "id": "A20",
+      "scenario": "课时1/2路由、续学、完成弹窗",
+      "expected": "正确进入2，3—6和漫画页仍关闭，教师也不能越过available",
+      "status": "not-run",
+      "verification": "automated-regression-and-browser"
+    }
+  ]
+}

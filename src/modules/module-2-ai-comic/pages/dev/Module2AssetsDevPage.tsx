@@ -12,9 +12,10 @@ import { useModule2State } from "@/modules/module-2-ai-comic/app/providers/Modul
 import {
   createEmptyStudentIdentity,
   createNewModule2Portfolio,
-  type Module2PortfolioV1,
+  type Module2Portfolio,
   type Module2StoredAsset,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import { createModule2ImageGenerationContext } from "@/modules/module-2-ai-comic/domains/portfolio/image-versions"
 import {
   cacheModule2Thumbnail,
   getModule2ThumbnailUrl,
@@ -44,7 +45,7 @@ interface VersionRow {
   original: Module2StoredAsset | null
 }
 
-function createDevFixture(): Module2PortfolioV1 {
+function createDevFixture(): Module2Portfolio {
   const now = new Date().toISOString()
   const base = createNewModule2Portfolio(createEmptyStudentIdentity(), now)
   return {
@@ -78,7 +79,7 @@ function describe(asset: Module2StoredAsset | null): string {
 
 export default function Module2AssetsDevPage() {
   const { isTeacherMode, portfolio: activePortfolio } = useModule2State()
-  const [fixture, setFixture] = useState<Module2PortfolioV1 | null>(null)
+  const [fixture, setFixture] = useState<Module2Portfolio | null>(null)
   const [rows, setRows] = useState<VersionRow[]>([])
   const [logs, setLogs] = useState<UploadLog[]>([])
   const [busy, setBusy] = useState(false)
@@ -86,7 +87,7 @@ export default function Module2AssetsDevPage() {
   const [activeId, setActiveId] = useState<string | null>(null)
   const urlsRef = useRef<string[]>([])
 
-  const refresh = useCallback(async (current: Module2PortfolioV1) => {
+  const refresh = useCallback(async (current: Module2Portfolio) => {
     const next: VersionRow[] = []
     const urls: string[] = []
     for (const version of current.imageVersions) {
@@ -139,6 +140,7 @@ export default function Module2AssetsDevPage() {
           slot: "other",
           sourceSnapshotId: DEV_SOURCE_ID,
           note: file.name,
+          lesson2Context: createModule2ImageGenerationContext(DEV_SOURCE_ID),
         }, { activate: false })
         current = result.portfolio
         await cacheModule2Thumbnail(module2AssetRepository, prepared.main.assetId, prepared.thumbnail)

@@ -8,7 +8,7 @@ import {
   canAccessModule2Lesson,
   MODULE2_LESSON_REGISTRY,
 } from "@/modules/module-2-ai-comic/app/lesson-registry"
-import type { Module2PortfolioV1 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import type { Module2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
 /** upcoming = 本站尚未开放（显示「待开发」，与课卡一致）；locked = 已开放但前一课未完成。 */
 export type Module2TopLessonStatus = "completed" | "current" | "available" | "locked" | "upcoming"
@@ -33,7 +33,7 @@ const STATUS_LABELS: Record<Module2TopLessonStatus, string> = {
 }
 
 export function buildModule2TopProgressItems(
-  portfolio: Module2PortfolioV1 | null,
+  portfolio: Module2Portfolio | null,
   currentLessonId: number,
   isTeacherMode = false,
 ): Module2TopProgressItem[] {

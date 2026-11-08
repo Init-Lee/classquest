@@ -9,7 +9,7 @@ import { IDBFactory } from "fake-indexeddb"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createModule2DbProvider } from "@/modules/module-2-ai-comic/infra/persistence/indexeddb/connection"
 import { Module2PortfolioRepository } from "@/modules/module-2-ai-comic/infra/persistence/repositories/portfolio.repository"
-import { createNewModule2Portfolio, type Module2PortfolioV1, type Module2StoredAsset } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import { createNewModule2Portfolio, type Module2Portfolio, type Module2StoredAsset } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import { sha256Hex } from "@/modules/module-2-ai-comic/features/assets/sha256"
 import { createManualNovelDraft } from "@/modules/module-2-ai-comic/features/source-import/novel-draft"
 import {
@@ -39,7 +39,7 @@ function utf8(value: string): Uint8Array {
   return new TextEncoder().encode(value)
 }
 
-function snapshotOf(portfolio: Module2PortfolioV1, assets: Module2StoredAsset[] = [], missingAssetIds: string[] = []) {
+function snapshotOf(portfolio: Module2Portfolio, assets: Module2StoredAsset[] = [], missingAssetIds: string[] = []) {
   return {
     revision: portfolio.revision,
     portfolio,
@@ -83,7 +83,7 @@ describe("学习包文件名与体积", () => {
 describe("学习包打包与校验", () => {
   it("空图片、未填身份、未确认候选可以往返，并重算完成标记", async () => {
     const base = createNewModule2Portfolio(undefined, NOW)
-    const portfolio: Module2PortfolioV1 = {
+    const portfolio: Module2Portfolio = {
       ...base,
       revision: 1,
       sourceImportDraft: createManualNovelDraft({
@@ -120,7 +120,7 @@ describe("学习包打包与校验", () => {
   it("图片原样打包且只存一份，JSON 与图片压缩方式不同", async () => {
     const asset = await pngAsset()
     const base = createNewModule2Portfolio({ clazz: "初一（1）班", studentName: "王芳", classSeatCode: "0101" }, NOW)
-    const unique: Module2PortfolioV1 = { ...base, revision: 3, assetIds: [asset.assetId] }
+    const unique: Module2Portfolio = { ...base, revision: 3, assetIds: [asset.assetId] }
     const packed = await prepareModule2LearningPackage({
       flush: async () => unique,
       readSnapshot: async () => snapshotOf(unique, [asset]),

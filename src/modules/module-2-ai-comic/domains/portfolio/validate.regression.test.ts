@@ -6,13 +6,13 @@
 
 import { describe, expect, it } from "vitest"
 import { validateModule2Portfolio } from "./validate"
-import { createNewModule2Portfolio, type ImageVersion, type Module2PortfolioV1 } from "./types"
+import { createNewModule2Portfolio, type ImageVersion, type Module2Portfolio } from "./types"
 
 const NOW = "2026-10-25T10:00:00.000Z"
 const ASSET_A = `sha256:${"a".repeat(64)}`
 const ASSET_B = `sha256:${"b".repeat(64)}`
 
-function withSource(): Module2PortfolioV1 {
+function withSource(): Module2Portfolio {
   return {
     ...createNewModule2Portfolio(undefined, NOW),
     sourceSnapshot: {
@@ -44,11 +44,24 @@ function version(id: string, overrides: Partial<ImageVersion> = {}): ImageVersio
     createdAt: NOW,
     toolLabel: "",
     note: "",
+    recordOrigin: "lesson2-upload",
+    lesson2Context: {
+      sourceSnapshotId: "src-1",
+      storyboardSnapshot: { opening: "", development: "", turn: "", ending: "" },
+      settingsSnapshot: {
+        characterLabel: "",
+        traits: [],
+        visualWords: [],
+        paletteHexes: [],
+        referenceStyleId: null,
+        supportingNote: "",
+      },
+    },
     ...overrides,
   }
 }
 
-function withImages(): Module2PortfolioV1 {
+function withImages(): Module2Portfolio {
   return {
     ...withSource(),
     assetIds: [ASSET_A, ASSET_B],
@@ -160,14 +173,14 @@ describe("validateModule2Portfolio：拒绝", () => {
     expect(validateModule2Portfolio([]).ok).toBe(false)
   })
 
-  it("未知未来 schemaVersion 拒绝并说明原因；缺失或非 1 版本也拒绝", () => {
-    const future = { ...(roundTrip(createNewModule2Portfolio()) as object), schemaVersion: 2, futureField: { x: 1 } }
+  it("未知未来 schemaVersion 拒绝并说明原因；缺失或非 1、2 版本也拒绝", () => {
+    const future = { ...(roundTrip(createNewModule2Portfolio()) as object), schemaVersion: 3, futureField: { x: 1 } }
     const result = validateModule2Portfolio(future)
     expect(result.ok).toBe(false)
     if (!result.ok) {
       expect(result.reason).toBe("future-version")
       expect(result.message).toContain("更新版本")
-      expect(result.message).toContain("2")
+      expect(result.message).toContain("3")
     }
     const zero = validateModule2Portfolio({ ...(roundTrip(createNewModule2Portfolio()) as object), schemaVersion: 0 })
     expect(!zero.ok && zero.reason).toBe("invalid")

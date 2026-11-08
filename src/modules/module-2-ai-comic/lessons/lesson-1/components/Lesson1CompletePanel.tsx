@@ -22,7 +22,7 @@ import { zipWithPackWorker } from "@/modules/module-2-ai-comic/features/learning
 import { downloadCqpack } from "@/modules/module-2-ai-comic/features/learning-package/download-cqpack"
 import { Lesson1StageSnapshotButton } from "@/modules/module-2-ai-comic/features/global-actions/Lesson1StageSnapshotButton"
 import { LESSON1_GOALS, LESSON1_PARTS } from "@/modules/module-2-ai-comic/lessons/lesson-1/copy"
-import type { Module2PortfolioV1 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import type { Module2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
 export function Lesson1CompletePanel({
   open,
@@ -31,7 +31,7 @@ export function Lesson1CompletePanel({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  portfolio: Module2PortfolioV1
+  portfolio: Module2Portfolio
 }) {
   const navigate = useNavigate()
   const { isTeacherMode, flushPortfolio, saveStatus } = useModule2State()

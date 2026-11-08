@@ -16,7 +16,7 @@ import { addModule2ImageVersion } from "@/modules/module-2-ai-comic/domains/port
 import {
   createNewModule2Portfolio,
   type ImageVersion,
-  type Module2PortfolioV1,
+  type Module2Portfolio,
   type Module2StoredAsset,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import { sha256Hex } from "@/modules/module-2-ai-comic/features/assets/sha256"
@@ -40,7 +40,7 @@ async function makeAsset(seed: number, length = 32): Promise<Module2StoredAsset>
   return { assetId: `sha256:${sha256}`, blob: new Blob([bytes], { type: "image/png" }), mime: "image/png", byteLength: length, width: 4, height: 4, sha256, createdAt: NOW }
 }
 
-function portfolioWithSource(name = "甲"): Module2PortfolioV1 {
+function portfolioWithSource(name = "甲"): Module2Portfolio {
   return {
     ...createNewModule2Portfolio({ clazz: "初一（1）班", studentName: name, classSeatCode: "0101" }, NOW),
     sourceSnapshot: {
@@ -51,10 +51,18 @@ function portfolioWithSource(name = "甲"): Module2PortfolioV1 {
   }
 }
 
-function withVersion(portfolio: Module2PortfolioV1, id: string, main: Module2StoredAsset, original = main): Module2PortfolioV1 {
+function withVersion(portfolio: Module2Portfolio, id: string, main: Module2StoredAsset, original = main): Module2Portfolio {
   const version: ImageVersion = {
     id, slot: "other", sourceSnapshotId: "src-1", mainAssetId: main.assetId, originalAssetId: original.assetId,
     prompt: "", referenceAssetIds: [], createdAt: NOW, toolLabel: "", note: "",
+    recordOrigin: "lesson2-upload",
+    lesson2Context: {
+      sourceSnapshotId: "src-1",
+      storyboardSnapshot: { opening: "", development: "", turn: "", ending: "" },
+      settingsSnapshot: {
+        characterLabel: "", traits: [], visualWords: [], paletteHexes: [], referenceStyleId: null, supportingNote: "",
+      },
+    },
   }
   return addModule2ImageVersion(portfolio, version).portfolio
 }
@@ -98,7 +106,7 @@ describe("档案保存与活动指针", () => {
     const { repo } = setup()
     const p = createNewModule2Portfolio(undefined, NOW)
     await repo.savePortfolio(p)
-    const broken = { ...p, schemaVersion: 2 } as unknown as Module2PortfolioV1
+    const broken = { ...p, schemaVersion: 3 } as unknown as Module2Portfolio
     await expect(repo.savePortfolio(broken)).rejects.toMatchObject({ kind: "invalid" })
     expect((await repo.getActivePortfolio())?.revision).toBe(1)
   })

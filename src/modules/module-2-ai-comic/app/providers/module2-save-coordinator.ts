@@ -5,13 +5,13 @@
  * 更新触发：模块 2 保存队列、flush、替换 / 新建 / 清除语义、saveState 状态机或错误传播变化时，需要同步更新本文件与协调器回归测试。
  */
 
-import type { Module2PortfolioV1, Module2StoredAsset } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import type { Module2Portfolio, Module2StoredAsset } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
 export interface Module2PersistenceBoundary {
   /** 保存档案并设为活动档案；resolve 代表事务已完成，返回落盘后的 revision。 */
-  save: (portfolio: Module2PortfolioV1) => Promise<{ revision: number }>
+  save: (portfolio: Module2Portfolio) => Promise<{ revision: number }>
   /** 原子替换活动档案（导入 / 新建），资产与档案同事务提交；resolve 代表事务已完成。 */
-  replace: (portfolio: Module2PortfolioV1, assets: Module2StoredAsset[]) => Promise<{ revision: number }>
+  replace: (portfolio: Module2Portfolio, assets: Module2StoredAsset[]) => Promise<{ revision: number }>
   /** 删除模块二数据库里的当前活动档案。失败时不得把内存档案清空。 */
   clear: () => Promise<void>
 }
@@ -23,12 +23,12 @@ export interface Module2SaveStatus {
   error: Error | null
 }
 
-type Module2PortfolioUpdater = (current: Module2PortfolioV1) => Module2PortfolioV1
+type Module2PortfolioUpdater = (current: Module2Portfolio) => Module2Portfolio
 
 export class Module2SaveCoordinator {
   private readonly persistence: Module2PersistenceBoundary
   private readonly onStatus: (status: Module2SaveStatus) => void
-  private current: Module2PortfolioV1 | null = null
+  private current: Module2Portfolio | null = null
   private generation = 0
   private queue: Promise<void> = Promise.resolve()
   private pendingTasks = 0
@@ -44,7 +44,7 @@ export class Module2SaveCoordinator {
     this.onStatus = onStatus
   }
 
-  hydrate(portfolio: Module2PortfolioV1 | null): void {
+  hydrate(portfolio: Module2Portfolio | null): void {
     this.generation += 1
     this.current = portfolio
     this.lastError = null
@@ -52,12 +52,12 @@ export class Module2SaveCoordinator {
     this.onStatus({ state: "idle", error: null })
   }
 
-  getCurrent(): Module2PortfolioV1 | null {
+  getCurrent(): Module2Portfolio | null {
     return this.current
   }
 
   /** 乐观更新：立即合并到内存并排队保存；连续更新只保留一次待写入，写入时取最新内存态。 */
-  update(updater: Module2PortfolioUpdater): Module2PortfolioV1 {
+  update(updater: Module2PortfolioUpdater): Module2Portfolio {
     if (this.mutationLocked) throw new Error("学习记录正在替换，请稍后重试。")
     if (!this.current) throw new Error("当前没有可更新的模块二学习记录。")
     const updated = updater(this.current)
@@ -75,7 +75,7 @@ export class Module2SaveCoordinator {
   }
 
   /** 等待全部排队写入完成；任一写入失败即抛出，不把旧数据冒充最新。 */
-  async flush(): Promise<Module2PortfolioV1> {
+  async flush(): Promise<Module2Portfolio> {
     if (this.mutationLocked) throw new Error("学习记录正在替换，请稍后重试。")
     await this.queue
     if (this.lastError) throw this.lastError
@@ -84,7 +84,7 @@ export class Module2SaveCoordinator {
   }
 
   /** 原子替换（新建空草稿或导入）：使旧排队保存失效，事务成功后才切换内存态；失败保持原档案。 */
-  async replace(portfolio: Module2PortfolioV1, assets: Module2StoredAsset[] = []): Promise<Module2PortfolioV1> {
+  async replace(portfolio: Module2Portfolio, assets: Module2StoredAsset[] = []): Promise<Module2Portfolio> {
     if (this.mutationLocked) throw new Error("学习记录操作正在进行，请稍后重试。")
     this.mutationLocked = true
     this.generation += 1

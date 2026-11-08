@@ -6,7 +6,7 @@
 
 # FILE-STRUCTURE — Module 2
 
-## 当前结构（阶段 D：课时一四关与教师样例；门户已可进入，课时 2—6 未开放）
+## 当前结构（阶段 D：课时一四关与教师样例；课时 2 已有档案领域函数，页面未开放）
 
 ```text
 module-2-ai-comic/
@@ -28,12 +28,16 @@ module-2-ai-comic/
 │   ├── resource-limits.ts                   # RESOURCE_LIMITS 与 IMAGE_PRESETS（初始值，待机房验证）
 │   └── teacher-passphrase.ts                # 模块内独立课堂口令校验
 ├── domains/portfolio/
-│   ├── types.ts                             # 数据契约 v1 与 createNewModule2Portfolio
-│   ├── validate.ts                          # 运行时校验：结构合法性、引用一致性、未来版本拒绝
+│   ├── types.ts                             # 数据契约：保留 v1 输入形状，当前档案为 v2
+│   ├── validate.ts                          # v1 / v2 分开校验、统一解码；高于 2 的版本拒绝
 │   ├── validate.regression.test.ts
-│   ├── lesson1-update.ts                    # 课时 1 修改语义、失效规则与四关门禁（唯一门禁实现）
+│   ├── migrate.ts                           # 合法 v1 纯迁移为 v2：lesson2 为空，旧图标记 legacy-v1
+│   ├── lesson1-update.ts                    # 课时 1 修改语义、失效规则与四关门禁
 │   ├── lesson1-update.regression.test.ts
-│   └── image-versions.ts                    # 档案内图片版本与资产清单的纯函数追加
+│   ├── lesson2-selectors.ts                 # 课时 2 快照比较与 G1—G4，不相信 completed
+│   ├── lesson2-update.ts                    # 课时 2 只初始化一次、变更失效、复核和读回重算
+│   ├── lesson2-update.regression.test.ts    # A01—A10：迁移、独立视觉方向、门禁与往返
+│   └── image-versions.ts                    # 档案内图片版本与资产清单的纯函数追加；课时 2 上传必须带生成上下文
 ├── infra/persistence/
 │   ├── indexeddb/
 │   │   ├── connection.ts                    # 数据库 classquest-module2-v1 与四个 store 的定义、连接
@@ -138,7 +142,7 @@ domains          → constants；不依赖 app / pages / lessons / features / in
 ```
 
 - 上述方向约束生产代码；`*.regression.test.ts` 为组装测试场景可引用其他层。
-- 门禁、档案仓库、保存状态组件各只有一套实现（`lesson1-update.ts`、`portfolio.repository.ts`、`Module2SaveStatus.tsx`），不要再新增平行实现。
+- 课时 1 门禁只在 `lesson1-update.ts`，课时 2 门禁只在 `lesson2-selectors.ts`。档案仓库和保存状态组件仍各只有一套（`portfolio.repository.ts`、`Module2SaveStatus.tsx`），不要再新增平行实现。
 - IndexedDB 事务内不 await 异步工作（哈希、解码、字节比较都在事务外完成）。
 - `pages/dev/` 只能通过 `import.meta.env.DEV` 条件懒加载注册，不能被生产代码静态 import；它只能读写自己的夹具档案。
 

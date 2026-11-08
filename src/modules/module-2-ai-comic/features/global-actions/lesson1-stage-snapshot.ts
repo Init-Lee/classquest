@@ -7,7 +7,7 @@
 import {
   MODULE2_FOUR_PARTS,
   type FourPart,
-  type Module2PortfolioV1,
+  type Module2Portfolio,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import {
   previewModule2Lesson1SystemLook,
@@ -106,7 +106,7 @@ export function getModule2LessonCardSnapshotButton(
   return { visible: true, enabled: true, hint: "" }
 }
 
-function identitySection(portfolio: Module2PortfolioV1, now: Date): string {
+function identitySection(portfolio: Module2Portfolio, now: Date): string {
   const { clazz, studentName, classSeatCode } = portfolio.student
   return `<section>
       <h2>身份</h2>
@@ -119,7 +119,7 @@ function identitySection(portfolio: Module2PortfolioV1, now: Date): string {
     </section>`
 }
 
-function storySection(portfolio: Module2PortfolioV1): string {
+function storySection(portfolio: Module2Portfolio): string {
   const title = portfolio.sourceSnapshot?.storyTitle ?? ""
   const frames = MODULE2_FOUR_PARTS.map(part => {
     const sentence = portfolio.storyboard.frames[part].sceneSentence
@@ -155,7 +155,7 @@ function systemLookCell(look: Module2Lesson1SystemLook): string {
 }
 
 /** 教师记录单元格保持空白。档位和事实说明只来自系统初看纯函数，这里不改写、不打勾。 */
-function teacherSection(portfolio: Module2PortfolioV1): string {
+function teacherSection(portfolio: Module2Portfolio): string {
   const preview = previewModule2Lesson1SystemLook(portfolio)
   const rows = [
     { item: TEACHER_QUICK_CHECK[0], look: preview.task },
@@ -183,7 +183,7 @@ function teacherSection(portfolio: Module2PortfolioV1): string {
 }
 
 /** 生成独立 HTML。全部学生字段先转义，页内不引用教师样例图。 */
-export function buildModule2Lesson1StageSnapshotHtml(portfolio: Module2PortfolioV1, now = new Date()): string {
+export function buildModule2Lesson1StageSnapshotHtml(portfolio: Module2Portfolio, now = new Date()): string {
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -262,7 +262,7 @@ export function buildModule2Lesson1StageSnapshotHtml(portfolio: Module2Portfolio
 }
 
 /** 只触发浏览器下载。不读取、不写入学生本机数据库。 */
-export function downloadModule2Lesson1StageSnapshot(portfolio: Module2PortfolioV1, now = new Date()): void {
+export function downloadModule2Lesson1StageSnapshot(portfolio: Module2Portfolio, now = new Date()): void {
   const html = buildModule2Lesson1StageSnapshotHtml(portfolio, now)
   const filename = buildModule2Lesson1StageSnapshotFilename(portfolio.student.studentName, now)
   const blob = new Blob([html], { type: "text/html;charset=utf-8" })

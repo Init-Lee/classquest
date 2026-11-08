@@ -21,12 +21,12 @@ import {
 import { buildModule2InnerStepItems } from "@/modules/module-2-ai-comic/features/progress-ui/inner-step-progress-state"
 import { verifyModule2TeacherPassphrase } from "@/modules/module-2-ai-comic/constants/teacher-passphrase"
 import { setModule2SceneSentence } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
-import { createNewModule2Portfolio, type Module2PortfolioV1 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import { createNewModule2Portfolio, type Module2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
 const NOW = "2026-10-25T10:00:00.000Z"
 
 /** 真实确认来源、观察、四句与视觉方向的课时一完成档案（不靠 completed 标记）。 */
-function lesson1Done(): Module2PortfolioV1 {
+function lesson1Done(): Module2Portfolio {
   const base = createNewModule2Portfolio({ clazz: "初一（2）班", studentName: "王芳", classSeatCode: "0205" }, NOW)
   const parts = { opening: "起", development: "承", turn: "转", ending: "合" }
   return {
@@ -46,7 +46,7 @@ function lesson1Done(): Module2PortfolioV1 {
   }
 }
 
-function lesson1StepOneOnly(): Module2PortfolioV1 {
+function lesson1StepOneOnly(): Module2Portfolio {
   const done = lesson1Done()
   return { ...done, lesson1: { ...done.lesson1, sampleViewed: false } }
 }

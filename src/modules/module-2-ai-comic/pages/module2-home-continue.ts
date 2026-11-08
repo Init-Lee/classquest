@@ -10,7 +10,7 @@ import {
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
 import {
   MODULE2_FOUR_PARTS,
-  type Module2PortfolioV1,
+  type Module2Portfolio,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
 export interface Module2HomeContinue {
@@ -25,7 +25,7 @@ function lesson1StepPath(step: number): string {
 }
 
 /** 第 1 关有没有留下真实内容。空草稿和只改过完成标记都不算开始。 */
-function hasModule2Lesson1Started(portfolio: Module2PortfolioV1): boolean {
+function hasModule2Lesson1Started(portfolio: Module2Portfolio): boolean {
   if (getModule2Lesson1FurthestStep(portfolio) > 1) return true
   if (portfolio.sourceSnapshot || portfolio.sourceImportDraft || portfolio.sourceHistory.length > 0) return true
   if (portfolio.lesson1.sampleViewed || portfolio.lesson1.sampleObservation.trim() !== "") return true
@@ -38,7 +38,7 @@ function hasModule2Lesson1Started(portfolio: Module2PortfolioV1): boolean {
 }
 
 /** 首页中间主按钮。课时 2—6 未开放，这里的地址只落在课时 1。 */
-export function resolveModule2HomeContinue(portfolio: Module2PortfolioV1 | null): Module2HomeContinue {
+export function resolveModule2HomeContinue(portfolio: Module2Portfolio | null): Module2HomeContinue {
   if (computeModule2Lesson1Gates(portfolio).completed) {
     return { label: "查看课时 1", path: lesson1StepPath(4), hint: null }
   }

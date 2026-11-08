@@ -9,7 +9,7 @@ import { useNavigate } from "react-router-dom"
 import { Button } from "@/shared/ui/button"
 import { useModule2State } from "@/modules/module-2-ai-comic/app/providers/Module2Provider"
 import { rememberModule2Lesson1Step } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
-import type { Module2Lesson1StepId, Module2PortfolioV1 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import type { Module2Lesson1StepId, Module2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
 export function Lesson1StepHeader({
   step,
@@ -43,7 +43,7 @@ export function Lesson1ContinueButton({
   label: string
   hint?: string
   /** 跳转前的额外写入。返回非空 error 时留在当前关，不保存这次确认，也不进入下一关。 */
-  prepare?: (current: Module2PortfolioV1, now: string) => { portfolio: Module2PortfolioV1; error: string }
+  prepare?: (current: Module2Portfolio, now: string) => { portfolio: Module2Portfolio; error: string }
 }) {
   const navigate = useNavigate()
   const { updatePortfolio, flushPortfolio } = useModule2State()

@@ -25,7 +25,7 @@ import {
 import {
   createNewModule2Portfolio,
   MODULE2_FOUR_PARTS,
-  type Module2PortfolioV1,
+  type Module2Portfolio,
   type SourceImportDraft,
 } from "./types"
 import { MODULE2_LESSON_REGISTRY } from "@/modules/module-2-ai-comic/app/lesson-registry"
@@ -50,7 +50,7 @@ function draft(overrides: Partial<SourceImportDraft> = {}): SourceImportDraft {
   }
 }
 
-function confirmDraft(portfolio: Module2PortfolioV1, candidate: SourceImportDraft, snapshotId: string) {
+function confirmDraft(portfolio: Module2Portfolio, candidate: SourceImportDraft, snapshotId: string) {
   const result = confirmModule2SourceImportDraft(saveModule2SourceImportDraft(portfolio, candidate), {
     snapshotId,
     student: STUDENT,
@@ -60,12 +60,12 @@ function confirmDraft(portfolio: Module2PortfolioV1, candidate: SourceImportDraf
   return result
 }
 
-function unwrap(result: { ok: true; portfolio: Module2PortfolioV1 } | { ok: false; reason: string }): Module2PortfolioV1 {
+function unwrap(result: { ok: true; portfolio: Module2Portfolio } | { ok: false; reason: string }): Module2Portfolio {
   if (!result.ok) throw new Error(result.reason)
   return result.portfolio
 }
 
-function completedPortfolio(): Module2PortfolioV1 {
+function completedPortfolio(): Module2Portfolio {
   let p = confirmDraft(createNewModule2Portfolio(undefined, NOW), draft(), "src-1").portfolio
   p = markModule2SampleViewed(p, NOW)
   p = setModule2SampleObservation(p, "作者删掉了旁枝情节，让读者看清主角的变化。", NOW)

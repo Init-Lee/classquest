@@ -174,7 +174,18 @@ describe("图片版本入库存", () => {
   it("原图与主图相同只登记一次，已在库存中的资产不重复登记", () => {
     const asset = `sha256:${"a".repeat(64)}`
     const base = createNewModule2Portfolio()
-    const v1 = { id: "v1", slot: "other" as const, sourceSnapshotId: "s", mainAssetId: asset, originalAssetId: asset, prompt: "", referenceAssetIds: [asset], createdAt: base.createdAt, toolLabel: "", note: "" }
+    const v1 = {
+      id: "v1", slot: "other" as const, sourceSnapshotId: "s", mainAssetId: asset, originalAssetId: asset,
+      prompt: "", referenceAssetIds: [asset], createdAt: base.createdAt, toolLabel: "", note: "",
+      recordOrigin: "lesson2-upload" as const,
+      lesson2Context: {
+        sourceSnapshotId: "s",
+        storyboardSnapshot: { opening: "", development: "", turn: "", ending: "" },
+        settingsSnapshot: {
+          characterLabel: "", traits: [], visualWords: [], paletteHexes: [], referenceStyleId: null, supportingNote: "",
+        },
+      },
+    }
     const first = addModule2ImageVersion(base, v1)
     expect(first.portfolio.assetIds).toEqual([asset])
     const second = addModule2ImageVersion(first.portfolio, { ...v1, id: "v2" })

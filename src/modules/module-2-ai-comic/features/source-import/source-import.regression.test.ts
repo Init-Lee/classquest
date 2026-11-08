@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { buildModule1StoryHtml } from "@/modules/module-1-ai-story/features/story/module1-story-export"
 import type { Module1Lesson6ConfirmedEdition, Module1StudentProfile } from "@/modules/module-1-ai-story/domains/portfolio/types"
 import { confirmModule2SourceImportDraft } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
-import { createNewModule2Portfolio, type Module2PortfolioV1 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import { createNewModule2Portfolio, type Module2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import { createManualNovelDraft, editNovelDraft } from "@/modules/module-2-ai-comic/features/source-import/novel-draft"
 import { parseNovelSource } from "@/modules/module-2-ai-comic/features/source-import/parse-novel"
 import { stageNovelCandidate } from "@/modules/module-2-ai-comic/features/source-import/stage-novel"
@@ -224,7 +224,7 @@ describe("错误入口与候选接入", () => {
 
   it("拒绝结果不改档案；候选只写入待核对草稿", async () => {
     const current = createNewModule2Portfolio({ clazz: "初一（1）班", studentName: "王芳", classSeatCode: "0101" }, IMPORTED)
-    const confirmed: Module2PortfolioV1 = {
+    const confirmed: Module2Portfolio = {
       ...current,
       sourceSnapshot: {
         id: "src-old",

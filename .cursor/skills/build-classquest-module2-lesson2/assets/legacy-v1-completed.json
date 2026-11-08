@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 1,
+  "id": "m2p-fixture-legacy-complete",
+  "moduleId": "module-2-ai-comic",
+  "revision": 12,
+  "createdAt": "2026-10-27T07:00:00.000Z",
+  "updatedAt": "2026-10-27T07:00:00.000Z",
+  "student": {
+    "clazz": "初一（1）班",
+    "studentName": "测试学生甲（虚构）",
+    "classSeatCode": "0101"
+  },
+  "sourceSnapshot": {
+    "id": "m2src-fixture-current",
+    "origin": "manual",
+    "filename": null,
+    "sourceFileSha256": null,
+    "importedAt": "2026-10-27T07:00:00.000Z",
+    "studentConfirmedAt": "2026-10-27T07:00:00.000Z",
+    "sourceConfirmedAt": null,
+    "student": {
+      "clazz": "初一（1）班",
+      "studentName": "测试学生甲（虚构）",
+      "classSeatCode": "0101"
+    },
+    "storyTitle": "花园小径（迁移测试用虚构小说）",
+    "parts": {
+      "opening": "小禾在学校花园看见雨后积水，轮椅经过小径时遇到困难。",
+      "development": "小禾和同学记录积水的位置，发现一处排水口被落叶堵住。",
+      "turn": "他们请老师协调清理，并用临时提示标记湿滑的位置。",
+      "ending": "小径恢复通行，小禾继续观察下一次下雨时的排水情况。"
+    },
+    "isTeachingSample": false,
+    "importNote": "完全虚构，仅用于数据兼容测试。"
+  },
+  "sourceImportDraft": {
+    "origin": "manual",
+    "filename": null,
+    "sourceFileSha256": null,
+    "importedAt": "2026-10-27T07:00:00.000Z",
+    "sourceConfirmedAt": null,
+    "student": {
+      "clazz": "初一（1）班",
+      "studentName": "测试学生甲（虚构）",
+      "classSeatCode": "0101"
+    },
+    "storyTitle": "花园小径（虚构未确认候选）",
+    "parts": {
+      "opening": "小禾在学校花园看见雨后积水，轮椅经过小径时遇到困难。",
+      "development": "小禾和同学记录积水的位置，发现一处排水口被落叶堵住。",
+      "turn": "他们请老师协调清理，并用临时提示标记湿滑的位置。",
+      "ending": "小径恢复通行，小禾继续观察下一次下雨时的排水情况。"
+    },
+    "isTeachingSample": false,
+    "importNote": "完全虚构，仅用于数据兼容测试。"
+  },
+  "sourceHistory": [
+    {
+      "id": "m2src-fixture-history",
+      "origin": "manual",
+      "filename": null,
+      "sourceFileSha256": null,
+      "importedAt": "2026-10-27T07:00:00.000Z",
+      "studentConfirmedAt": "2026-10-27T07:00:00.000Z",
+      "sourceConfirmedAt": null,
+      "student": {
+        "clazz": "初一（1）班",
+        "studentName": "测试学生甲（虚构）",
+        "classSeatCode": "0101"
+      },
+      "storyTitle": "花园小径（虚构旧稿）",
+      "parts": {
+        "opening": "小禾在学校花园看见雨后积水，轮椅经过小径时遇到困难。",
+        "development": "小禾和同学记录积水的位置，发现一处排水口被落叶堵住。",
+        "turn": "他们请老师协调清理，并用临时提示标记湿滑的位置。",
+        "ending": "小径恢复通行，小禾继续观察下一次下雨时的排水情况。"
+      },
+      "isTeachingSample": false,
+      "importNote": "完全虚构，仅用于数据兼容测试。"
+    }
+  ],
+  "lesson1": {
+    "contentVersion": 1,
+    "step": 4,
+    "step1Completed": true,
+    "step2Completed": true,
+    "step3Completed": true,
+    "step4Completed": true,
+    "completed": true,
+    "completedAt": "2026-10-27T07:00:00.000Z",
+    "sampleObservation": "作者选取了排水口被发现的时刻，让读者看清问题发生变化的原因。",
+    "sampleViewed": true,
+    "reviewNeeded": {
+      "storyboard": false,
+      "visualDirection": false
+    }
+  },
+  "storyboard": {
+    "sourceSnapshotId": "m2src-fixture-current",
+    "frames": {
+      "opening": {
+        "sceneSentence": "小禾在学校花园看见雨后积水，轮椅经过小径时遇到困难。"
+      },
+      "development": {
+        "sceneSentence": "小禾和同学记录积水的位置，发现一处排水口被落叶堵住。"
+      },
+      "turn": {
+        "sceneSentence": "他们请老师协调清理，并用临时提示标记湿滑的位置。"
+      },
+      "ending": {
+        "sceneSentence": "小径恢复通行，小禾继续观察下一次下雨时的排水情况。"
+      }
+    },
+    "confirmedAt": "2026-10-27T07:00:00.000Z"
+  },
+  "visualDirection": {
+    "words": [
+      "温暖",
+      "简洁"
+    ],
+    "reason": "用温暖而清楚的画面表现同学一起解决小问题。",
+    "referenceStyleId": null,
+    "confirmedAt": "2026-10-27T07:00:00.000Z"
+  },
+  "assetIds": [],
+  "imageVersions": [],
+  "selectedVersions": {},
+  "iterations": []
+}

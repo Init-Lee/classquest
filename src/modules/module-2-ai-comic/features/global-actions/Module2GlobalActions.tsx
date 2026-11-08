@@ -29,10 +29,10 @@ import { explainNonZipLearningPackage, interpretCqpack } from "@/modules/module-
 import { prepareModule2LearningPackage } from "@/modules/module-2-ai-comic/features/learning-package/prepare-learning-package"
 import { unzipWithPackWorker, zipWithPackWorker } from "@/modules/module-2-ai-comic/features/learning-package/pack-client"
 import { downloadCqpack } from "@/modules/module-2-ai-comic/features/learning-package/download-cqpack"
-import type { Module2PortfolioV1, Module2StoredAsset } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import type { Module2Portfolio, Module2StoredAsset } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
 interface PendingImport {
-  portfolio: Module2PortfolioV1
+  portfolio: Module2Portfolio
   assets: Module2StoredAsset[]
   preview: LearningPackagePreview
 }
@@ -67,7 +67,8 @@ function PreviewFacts({ preview, replacing }: { preview: LearningPackagePreview;
     ["小说", displayName(preview.storyTitle)],
     ["小说状态", preview.storyState],
     ["进度", preview.progressLabel],
-    ["图片", `${preview.imageCount} 张`],
+    ["课时 2", preview.lesson2Label],
+    ["角色参考图", `${preview.referenceVersionCount} 个版本`],
   ]
   return (
     <div className="mt-3 space-y-2 text-sm">

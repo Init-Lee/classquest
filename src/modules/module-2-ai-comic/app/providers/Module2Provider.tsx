@@ -9,10 +9,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import {
   createNewModule2Portfolio,
-  type Module2PortfolioV1,
+  type Module2Portfolio,
   type Module2StoredAsset,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
-import { syncModule2Lesson1Flags } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
+import { readModule2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-update"
 import { module2PortfolioRepository } from "@/modules/module-2-ai-comic/infra/persistence/module2-persistence"
 import {
   Module2SaveCoordinator,
@@ -26,18 +26,18 @@ import {
 
 interface Module2ContextValue {
   /** 当前生效档案：教师模式下为内存演示档案，学生模式为本机活动档案（尚未建档时为 null）。 */
-  portfolio: Module2PortfolioV1 | null
+  portfolio: Module2Portfolio | null
   loading: boolean
   /** 本机记录读取失败的课堂提示；非空时不会自动新建档案，避免覆盖原记录。 */
   loadError: string | null
   saveStatus: Module2SaveStatus
   isTeacherMode: boolean
-  updatePortfolio: (updater: (current: Module2PortfolioV1) => Module2PortfolioV1) => Module2PortfolioV1
-  flushPortfolio: () => Promise<Module2PortfolioV1>
+  updatePortfolio: (updater: (current: Module2Portfolio) => Module2Portfolio) => Module2Portfolio
+  flushPortfolio: () => Promise<Module2Portfolio>
   retrySave: () => void
-  ensureStudentPortfolio: () => Promise<Module2PortfolioV1 | null>
+  ensureStudentPortfolio: () => Promise<Module2Portfolio | null>
   /** 阶段 C 导入学习包使用；教师模式下 no-op 返回 false。 */
-  replaceStudentPortfolio: (portfolio: Module2PortfolioV1, assets: Module2StoredAsset[]) => Promise<boolean>
+  replaceStudentPortfolio: (portfolio: Module2Portfolio, assets: Module2StoredAsset[]) => Promise<boolean>
   /** 只清除模块二当前档案；教师模式下 no-op 返回 false，不写数据库。 */
   clearStudentPortfolio: () => Promise<boolean>
   enterTeacherMode: () => void
@@ -56,23 +56,24 @@ const studentPersistence: Module2PersistenceBoundary = {
 }
 
 /** 教师演示档案：空草稿，不预置任何完成标记，演示不等于学生完成。 */
-function createTeacherDemoPortfolio(): Module2PortfolioV1 {
+function createTeacherDemoPortfolio(): Module2Portfolio {
   return createNewModule2Portfolio()
 }
 
-function hydrateFlags(portfolio: Module2PortfolioV1): Module2PortfolioV1 {
-  return syncModule2Lesson1Flags(portfolio, new Date().toISOString())
+function hydrateFlags(portfolio: Module2Portfolio): Module2Portfolio {
+  const published = readModule2Portfolio(portfolio)
+  return published.ok ? published.value : portfolio
 }
 
 export function Module2Provider({ children }: { children: React.ReactNode }) {
-  const [portfolio, setPortfolio] = useState<Module2PortfolioV1 | null>(null)
-  const [demoPortfolio, setDemoPortfolio] = useState<Module2PortfolioV1 | null>(null)
+  const [portfolio, setPortfolio] = useState<Module2Portfolio | null>(null)
+  const [demoPortfolio, setDemoPortfolio] = useState<Module2Portfolio | null>(null)
   const [isTeacherMode, setIsTeacherMode] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saveStatus, setSaveStatus] = useState<Module2SaveStatus>(IDLE_STATUS)
   const teacherCoordinatorRef = useRef<Module2SaveCoordinator | null>(null)
-  const creatingRef = useRef<Promise<Module2PortfolioV1 | null> | null>(null)
+  const creatingRef = useRef<Promise<Module2Portfolio | null> | null>(null)
   const [coordinator] = useState(() => new Module2SaveCoordinator(studentPersistence, (status) => {
     if (status.error) console.error("[module2 persistence] save failed", status.error)
     setSaveStatus(status)
@@ -106,13 +107,19 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
     return () => { cancelled = true }
   }, [coordinator])
 
-  const updatePortfolio = useCallback((updater: (current: Module2PortfolioV1) => Module2PortfolioV1) => {
+  const updatePortfolio = useCallback((updater: (current: Module2Portfolio) => Module2Portfolio) => {
+    const publish = (current: Module2Portfolio) => {
+      const updated = updater(current)
+      if (updated === current) return current
+      const published = readModule2Portfolio(updated)
+      return published.ok ? published.value : updated
+    }
     if (isTeacherMode) {
-      const next = getTeacherCoordinator().update(updater)
+      const next = getTeacherCoordinator().update(publish)
       setDemoPortfolio(next)
       return next
     }
-    const next = coordinator.update(updater)
+    const next = coordinator.update(publish)
     setPortfolio(next)
     return next
   }, [coordinator, getTeacherCoordinator, isTeacherMode])
@@ -149,7 +156,7 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
     return creatingRef.current
   }, [coordinator, getTeacherCoordinator, isTeacherMode, loadError, loading])
 
-  const replaceStudentPortfolio = useCallback(async (next: Module2PortfolioV1, assets: Module2StoredAsset[]) => {
+  const replaceStudentPortfolio = useCallback(async (next: Module2Portfolio, assets: Module2StoredAsset[]) => {
     return runModule2StudentArchiveMutation(isTeacherMode, async () => {
       const replaced = await coordinator.replace(next, assets)
       setPortfolio(hydrateFlags(replaced))

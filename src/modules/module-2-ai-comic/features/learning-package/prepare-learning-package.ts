@@ -5,7 +5,7 @@
  */
 
 import { RESOURCE_LIMITS } from "@/modules/module-2-ai-comic/constants/resource-limits"
-import type { Module2PortfolioV1 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import type { Module2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import { sha256Hex } from "@/modules/module-2-ai-comic/features/assets/sha256"
 import type { Module2ExportSnapshot } from "@/modules/module-2-ai-comic/infra/persistence/repositories/portfolio.repository"
 import {
@@ -53,7 +53,7 @@ function sameIds(left: string[], right: string[]): boolean {
  * zip 可换成 Worker 实现；默认在当前线程打包，方便测试。
  */
 export async function prepareModule2LearningPackage(options: {
-  flush: () => Promise<Module2PortfolioV1>
+  flush: () => Promise<Module2Portfolio>
   readSnapshot: (portfolioId: string) => Promise<Module2ExportSnapshot | null>
   now?: Date
   zip?: (files: ZipFileInput[]) => Uint8Array | Promise<Uint8Array>
@@ -61,7 +61,7 @@ export async function prepareModule2LearningPackage(options: {
   selfCheck?: (bytes: Uint8Array) => Promise<unknown>
 }): Promise<PrepareLearningPackageResult> {
   const now = options.now ?? new Date()
-  let flushed: Module2PortfolioV1
+  let flushed: Module2Portfolio
   try {
     flushed = await options.flush()
   } catch (error) {

@@ -7,8 +7,8 @@
  * 约定：校验、哈希与 Blob 字节比对都在事务外完成；事务内只同步写入已准备好的数据。
  */
 
-import { validateModule2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/validate"
-import type { AssetId, Module2PortfolioV1, Module2StoredAsset } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import { readModule2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-update"
+import type { AssetId, Module2Portfolio, Module2StoredAsset } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import { MODULE2_STORES } from "@/modules/module-2-ai-comic/infra/persistence/indexeddb/connection"
 import {
   Module2PersistenceError,
@@ -31,7 +31,7 @@ export interface Module2SaveImageVersionResult extends Module2SaveResult {
 
 export interface Module2ExportSnapshot {
   revision: number
-  portfolio: Module2PortfolioV1
+  portfolio: Module2Portfolio
   assets: Module2StoredAsset[]
   /** 库存中登记但 assets store 里读不到的资产；非空时不能导出完整学习包。 */
   missingAssetIds: AssetId[]
@@ -42,8 +42,8 @@ interface SettingRecord {
   value: unknown
 }
 
-function assertValidPortfolio(portfolio: unknown): Module2PortfolioV1 {
-  const result = validateModule2Portfolio(portfolio)
+function assertValidPortfolio(portfolio: unknown): Module2Portfolio {
+  const result = readModule2Portfolio(portfolio)
   if (!result.ok) throw new Module2PersistenceError("invalid", `学习记录校验未通过：${result.message}`, result.errors)
   return result.value
 }
@@ -111,7 +111,7 @@ export class Module2PortfolioRepository {
   }
 
   /** 读取活动档案；记录损坏时抛出 invalid 错误，不静默替换为空档案。 */
-  async getActivePortfolio(): Promise<Module2PortfolioV1 | null> {
+  async getActivePortfolio(): Promise<Module2Portfolio | null> {
     const db = await this.db()
     const raw = await runModule2Transaction<unknown>(db, [MODULE2_STORES.settings, MODULE2_STORES.portfolios], "readonly", (tx, ctx) => {
       ctx.setResult(null)
@@ -125,7 +125,7 @@ export class Module2PortfolioRepository {
     return raw === null ? null : assertValidPortfolio(raw)
   }
 
-  async getPortfolio(id: string): Promise<Module2PortfolioV1 | null> {
+  async getPortfolio(id: string): Promise<Module2Portfolio | null> {
     const db = await this.db()
     const raw = await runModule2Transaction<unknown>(db, [MODULE2_STORES.portfolios], "readonly", (tx, ctx) => {
       ctx.setResult(null)
@@ -135,7 +135,7 @@ export class Module2PortfolioRepository {
   }
 
   /** 保存档案（默认同时设为活动档案）；revision = max(库中, 传入) + 1。 */
-  async savePortfolio(portfolio: Module2PortfolioV1, options: { activate?: boolean } = {}): Promise<Module2SaveResult> {
+  async savePortfolio(portfolio: Module2Portfolio, options: { activate?: boolean } = {}): Promise<Module2SaveResult> {
     const valid = assertValidPortfolio(portfolio)
     const db = await this.db()
     return runModule2Transaction<Module2SaveResult>(
@@ -151,7 +151,7 @@ export class Module2PortfolioRepository {
    * portfolio 须已包含新 ImageVersion 及其全部 assetId；assets 为本次需要落盘的资产（原图与主图相同时只传一份即可，重复会自动去重）。
    */
   async saveImageVersion(
-    portfolio: Module2PortfolioV1,
+    portfolio: Module2Portfolio,
     assets: Module2StoredAsset[],
     options: { activate?: boolean } = {},
   ): Promise<Module2SaveImageVersionResult> {
@@ -235,7 +235,7 @@ export class Module2PortfolioRepository {
    * 原子替换：assets、portfolio、activePortfolioId 在同一事务提交；QuotaExceeded / abort 时整体回滚，旧档案与指针不变。
    * assets 必须与 portfolio.assetIds 完全对应；同 ID 同字节复用，同 ID 不同字节拒绝。旧资产不自动删除。
    */
-  async replaceAtomically(portfolio: Module2PortfolioV1, assets: Module2StoredAsset[]): Promise<Module2SaveResult> {
+  async replaceAtomically(portfolio: Module2Portfolio, assets: Module2StoredAsset[]): Promise<Module2SaveResult> {
     const valid = assertValidPortfolio(portfolio)
     const unique = await dedupeAssets(assets)
     for (const asset of unique) assertAssetSelfConsistent(asset)
@@ -379,7 +379,7 @@ export class Module2PortfolioRepository {
   private writePortfolioInTx<T>(
     tx: IDBTransaction,
     ctx: Module2TxContext<T>,
-    portfolio: Module2PortfolioV1,
+    portfolio: Module2Portfolio,
     activate: boolean,
     onSaved: (saved: Module2SaveResult) => void,
   ): void {

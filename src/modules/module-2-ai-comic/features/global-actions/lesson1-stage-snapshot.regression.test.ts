@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from "vitest"
-import { createNewModule2Portfolio, type Module2PortfolioV1 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import { createNewModule2Portfolio, type Module2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import {
   buildModule2Lesson1StageSnapshotFilename,
   buildModule2Lesson1StageSnapshotHtml,
@@ -18,7 +18,7 @@ import { previewModule2Lesson1SystemLook } from "@/modules/module-2-ai-comic/fea
 
 const NOW = "2026-10-27T02:00:00.000Z"
 
-function portfolioWithMarkup(): Module2PortfolioV1 {
+function portfolioWithMarkup(): Module2Portfolio {
   const base = createNewModule2Portfolio(
     { clazz: "初一（2）班", studentName: "王<芳>", classSeatCode: "0205" },
     NOW,

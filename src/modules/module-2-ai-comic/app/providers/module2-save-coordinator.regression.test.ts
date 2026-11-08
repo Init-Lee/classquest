@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest"
 import { Module2SaveCoordinator, type Module2PersistenceBoundary, type Module2SaveStatus } from "./module2-save-coordinator"
 import { createModule2MemoryPersistence, runModule2StudentArchiveMutation } from "./module2-teacher-mode"
-import { createNewModule2Portfolio, type Module2PortfolioV1 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import { createNewModule2Portfolio, type Module2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
 function createDeferred() {
   let resolve!: () => void
@@ -16,7 +16,7 @@ function createDeferred() {
   return { promise, resolve, reject }
 }
 
-function observe(portfolio: Module2PortfolioV1, text: string): Module2PortfolioV1 {
+function observe(portfolio: Module2Portfolio, text: string): Module2Portfolio {
   return { ...portfolio, lesson1: { ...portfolio.lesson1, sampleObservation: text } }
 }
 

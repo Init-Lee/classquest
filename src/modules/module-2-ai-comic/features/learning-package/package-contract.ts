@@ -1,15 +1,16 @@
 /**
  * 文件说明：模块 2 学习包的路径、文件名、清单类型和学生可见文案。
- * 职责：规定 .cqpack 只允许清单、档案和按摘要命名的图片；清洗下载文件名；把失败原因收成课堂用语。诊断细节可以更具体，但不作为按钮上的主文案。
- * 更新触发：学习包路径规则、文件名格式、体积提醒线或学生可见提示变化时，需要同步更新本文件。
+ * 职责：规定 .cqpack 只允许清单、档案和按摘要命名的图片；清洗下载文件名；把失败原因收成课堂用语。导入预览同时说明课时 2 是否开始或完成，以及角色参考图版本数。诊断细节可以更具体，但不作为按钮上的主文案。
+ * 更新触发：学习包路径规则、文件名格式、体积提醒线、导入预览字段或学生可见提示变化时，需要同步更新本文件。
  */
 
 import { RESOURCE_LIMITS } from "@/modules/module-2-ai-comic/constants/resource-limits"
 import { computeModule2Lesson1Gates } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
+import { computeModule2Lesson2Gates, countModule2CharacterReferenceVersions } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-selectors"
 import {
   MODULE2_MODULE_ID,
   type Module2ImageMime,
-  type Module2PortfolioV1,
+  type Module2Portfolio,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
 export const CQPACK_PACKAGE_TYPE = "classquest-module2-learning-package"
@@ -86,7 +87,13 @@ export interface LearningPackagePreview {
   storyTitle: string
   storyState: "已确认" | "待核对" | "还没有小说"
   progressLabel: string
+  /** 二进制资产个数，不是作品张数。界面应使用 referenceVersionCount。 */
   imageCount: number
+  lesson2Started: boolean
+  lesson2Completed: boolean
+  /** 角色参考图版本数。原图和主图各算一份二进制时，不能拿 imageCount 当作品张数。 */
+  referenceVersionCount: number
+  lesson2Label: string
   updatedAt: string
 }
 
@@ -161,8 +168,9 @@ export function assessUncompressedSize(totalBytes: number): { warning: string | 
   return { warning: null }
 }
 
-export function describeLearningPackage(portfolio: Module2PortfolioV1): LearningPackagePreview {
+export function describeLearningPackage(portfolio: Module2Portfolio): LearningPackagePreview {
   const gates = computeModule2Lesson1Gates(portfolio)
+  const lesson2Gates = computeModule2Lesson2Gates(portfolio)
   const storyTitle = portfolio.sourceSnapshot?.storyTitle.trim()
     || portfolio.sourceImportDraft?.storyTitle.trim()
     || ""
@@ -172,6 +180,11 @@ export function describeLearningPackage(portfolio: Module2PortfolioV1): Learning
   else if (gates.step3) progressLabel = "课时 1 进行到第 4 关"
   else if (gates.step2) progressLabel = "课时 1 进行到第 3 关"
   else if (gates.step1) progressLabel = "课时 1 进行到第 2 关"
+  const lesson2Started = portfolio.lesson2 !== null
+  const lesson2Completed = lesson2Started && lesson2Gates.completed
+  let lesson2Label = "未开始"
+  if (lesson2Completed) lesson2Label = "已完成"
+  else if (lesson2Started && portfolio.lesson2) lesson2Label = `进行到第 ${portfolio.lesson2.step} 关`
   return {
     studentName: portfolio.student.studentName,
     clazz: portfolio.student.clazz,
@@ -180,6 +193,10 @@ export function describeLearningPackage(portfolio: Module2PortfolioV1): Learning
     storyState,
     progressLabel,
     imageCount: portfolio.assetIds.length,
+    lesson2Started,
+    lesson2Completed,
+    referenceVersionCount: countModule2CharacterReferenceVersions(portfolio),
+    lesson2Label,
     updatedAt: portfolio.updatedAt,
   }
 }

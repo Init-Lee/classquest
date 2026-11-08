@@ -8,14 +8,15 @@
  */
 
 import { IMAGE_PRESETS, RESOURCE_LIMITS } from "@/modules/module-2-ai-comic/constants/resource-limits"
-import { addModule2ImageVersion } from "@/modules/module-2-ai-comic/domains/portfolio/image-versions"
+import { addModule2ImageVersion, buildModule2Lesson2ImageVersion } from "@/modules/module-2-ai-comic/domains/portfolio/image-versions"
 import {
   createModule2Id,
   type AssetId,
   type ImageSlot,
   type ImageVersion,
+  type Lesson2GenerationContext,
   type Module2ImageMime,
-  type Module2PortfolioV1,
+  type Module2Portfolio,
   type Module2StoredAsset,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import { decodeImageBitmap, hasTransparentPixels, renderBitmap } from "@/modules/module-2-ai-comic/features/assets/image-canvas"
@@ -120,10 +121,12 @@ export interface SaveImageVersionInput {
   toolLabel?: string
   note?: string
   referenceAssetIds?: AssetId[]
+  /** 课时 2 上传必填。缺了不能写成旧版本。 */
+  lesson2Context: Lesson2GenerationContext
 }
 
 export interface SaveImageVersionResult {
-  portfolio: Module2PortfolioV1
+  portfolio: Module2Portfolio
   version: ImageVersion
   /** 本次写入前本机已存在、因哈希相同而复用的资产。 */
   reusedAssetIds: AssetId[]
@@ -136,13 +139,13 @@ export interface SaveImageVersionResult {
  */
 export async function saveModule2ImageVersion(
   repository: Module2PortfolioRepository,
-  portfolio: Module2PortfolioV1,
+  portfolio: Module2Portfolio,
   prepared: PreparedImage,
   input: SaveImageVersionInput,
   options: { activate?: boolean; now?: string } = {},
 ): Promise<SaveImageVersionResult> {
   const now = options.now ?? new Date().toISOString()
-  const version: ImageVersion = {
+  const version = buildModule2Lesson2ImageVersion({
     id: createModule2Id("m2v"),
     slot: input.slot,
     sourceSnapshotId: input.sourceSnapshotId,
@@ -153,7 +156,8 @@ export async function saveModule2ImageVersion(
     createdAt: now,
     toolLabel: input.toolLabel ?? "",
     note: input.note ?? "",
-  }
+    lesson2Context: input.lesson2Context,
+  })
   const next = { ...addModule2ImageVersion(portfolio, version).portfolio, updatedAt: now }
   const assets = prepared.mainIsOriginal ? [prepared.original] : [prepared.original, prepared.main]
   const saved = await repository.saveImageVersion(next, assets, { activate: options.activate })

@@ -12,7 +12,7 @@ import {
 import {
   MODULE2_FOUR_PARTS,
   type FourPart,
-  type Module2PortfolioV1,
+  type Module2Portfolio,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
 /**
@@ -56,7 +56,7 @@ function sentence(parts: string[]): string {
   return `${parts.join("；")}。`
 }
 
-function previewTask(portfolio: Module2PortfolioV1): Module2Lesson1SystemLook {
+function previewTask(portfolio: Module2Portfolio): Module2Lesson1SystemLook {
   const missing: string[] = []
   if (!isModule2IdentityComplete(portfolio.student)) {
     missing.push("班级、姓名或班学号还没填好")
@@ -73,7 +73,7 @@ function previewTask(portfolio: Module2PortfolioV1): Module2Lesson1SystemLook {
   return { level: "需教师判断", fact: TASK_NEEDS_TEACHER }
 }
 
-function previewScenes(portfolio: Module2PortfolioV1): Module2Lesson1SystemLook {
+function previewScenes(portfolio: Module2Portfolio): Module2Lesson1SystemLook {
   const { storyboard, lesson1, sourceSnapshot: source } = portfolio
   const emptyLabels = MODULE2_FOUR_PARTS
     .filter(part => storyboard.frames[part].sceneSentence.trim() === "")
@@ -99,7 +99,7 @@ function previewScenes(portfolio: Module2PortfolioV1): Module2Lesson1SystemLook 
   return { level: "材料齐全", fact: SCENES_READY }
 }
 
-function previewVisual(portfolio: Module2PortfolioV1): Module2Lesson1SystemLook {
+function previewVisual(portfolio: Module2Portfolio): Module2Lesson1SystemLook {
   const { visualDirection, lesson1 } = portfolio
   const words = normalizeModule2VisualWords(visualDirection.words)
   const confirmed = visualDirection.confirmedAt !== null
@@ -121,7 +121,7 @@ function previewVisual(portfolio: Module2PortfolioV1): Module2Lesson1SystemLook 
 }
 
 /** 三项按教案顺序返回。调用方只展示，不在这里写教师记录。 */
-export function previewModule2Lesson1SystemLook(portfolio: Module2PortfolioV1): Module2Lesson1SystemPreview {
+export function previewModule2Lesson1SystemLook(portfolio: Module2Portfolio): Module2Lesson1SystemPreview {
   return {
     task: previewTask(portfolio),
     scenes: previewScenes(portfolio),

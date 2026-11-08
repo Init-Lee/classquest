@@ -7,7 +7,7 @@
 import { Camera } from "lucide-react"
 import { Button } from "@/shared/ui/button"
 import { cn } from "@/shared/utils/cn"
-import type { Module2PortfolioV1 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import type { Module2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import { downloadModule2Lesson1StageSnapshot } from "@/modules/module-2-ai-comic/features/global-actions/lesson1-stage-snapshot"
 
 export function Lesson1StageSnapshotButton({
@@ -17,7 +17,7 @@ export function Lesson1StageSnapshotButton({
   disabledHint = "完成本课后可下载",
   className,
 }: {
-  portfolio: Module2PortfolioV1
+  portfolio: Module2Portfolio
   enabled: boolean
   label?: string
   disabledHint?: string

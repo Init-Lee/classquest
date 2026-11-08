@@ -1,0 +1,4 @@
+interface:
+  display_name: "ClassQuest 模块二课时2构建"
+  short_description: "落实角色、配色与参考图四关，保持课时一视觉记录独立并兼容学习包"
+  default_prompt: "使用 $build-classquest-module2-lesson2，在现有 ClassQuest 中构建模块二课时2并验证兼容与保存流程。"
