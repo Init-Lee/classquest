@@ -1,7 +1,7 @@
 /**
  * 文件说明：课时 2 第 4 关「检查四格共同设定」。
- * 职责：展示自动汇总。学生确认一次后点「完成本课」。所选图可读且事务成功后才打开完成窗，失败时不把完成状态提前发布。
- * 更新触发：汇总确认、读图检查或完成窗打开时机变化时，需要同步更新本文件。
+ * 职责：展示自动汇总，宽屏由汇总组件左右成对。学生确认一次后，在右下角点「完成本课」。所选图可读且事务成功后才打开完成窗，失败时不把完成状态提前发布。
+ * 更新触发：汇总确认的位置、缺项说明、读图检查或完成窗打开时机变化时，需要同步更新本文件。
  */
 
 import { useState } from "react"
@@ -73,17 +73,19 @@ export default function Step4Shared() {
         lead="下面是系统汇总的设定。看过之后确认一次，再完成本课。约 8 分钟。"
       />
       <CommonSettingsSummary portfolio={portfolio} />
-      <div className="mt-6 space-y-3">
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-1" checked={accepted} onChange={event => setAccepted(event.target.checked)} />
-          <span>我已看过这些共同设定，后面的画面会参考它们。</span>
+      <div className="mt-4 ml-auto flex w-fit max-w-full flex-col items-end gap-2">
+        <label className="flex max-w-full items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1 shrink-0" checked={accepted} onChange={event => setAccepted(event.target.checked)} />
+          <span className="min-w-0 break-words text-left">我已看过这些共同设定，后面的画面会参考它们。</span>
         </label>
-        {!gates.step3 && <p className="text-sm text-muted-foreground">请先完成角色、配色和参考图核对。</p>}
-        {gates.step3 && !accepted && <p className="text-sm text-muted-foreground">请先确认上面的共同设定。</p>}
-        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-        <Button type="button" className="h-auto max-w-full whitespace-normal" disabled={!canFinish || busy} onClick={() => void finish()}>
-          {busy ? "正在保存…" : "完成本课"}
-        </Button>
+        <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
+          {!gates.step3 && <p className="min-w-0 break-words text-sm text-muted-foreground">请先完成角色、配色和参考图核对。</p>}
+          {gates.step3 && !accepted && <p className="min-w-0 break-words text-sm text-muted-foreground">请先确认上面的共同设定。</p>}
+          {error && <p role="alert" className="min-w-0 break-words text-sm text-red-600">{error}</p>}
+          <Button type="button" className="h-auto max-w-full shrink-0 whitespace-normal" disabled={!canFinish || busy} onClick={() => void finish()}>
+            {busy ? "正在保存…" : "完成本课"}
+          </Button>
+        </div>
       </div>
       <Lesson2CompletePanel open={open} onOpenChange={setOpen} />
     </div>

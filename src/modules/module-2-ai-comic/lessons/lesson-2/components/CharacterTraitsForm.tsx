@@ -29,7 +29,7 @@ export function CharacterTraitsForm() {
     <div className="min-w-0 space-y-4">
       <div className="space-y-2">
         <label htmlFor="m2-l2-character-label" className="text-sm font-medium">角色称呼</label>
-        <p className="text-sm text-muted-foreground">可以不是人。用故事里的叫法即可。</p>
+        <p className="text-sm text-muted-foreground">故事的主人公。用故事里的叫法即可。</p>
         <Input
           id="m2-l2-character-label"
           value={lesson2?.character.label ?? ""}

@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 课时 2 的纯比较与门禁。
  * 职责：把角色、视觉词、色值和四句收成稳定快照；G1—G4 只按真实字段重算，不相信 completed。已开始的课时 2 不因课时 1 后来只改视觉词而被锁住。
- * 更新触发：课时 2 门禁条件、快照字段、文本或颜色规范化规则变化时，需要同步更新本文件、lesson2-update.ts 与回归测试。
+ * 更新触发：课时 2 门禁条件、快照字段、文本或颜色规范化规则、旧起步三色判定变化时，需要同步更新本文件、lesson2-update.ts 与回归测试。
  */
 
 import { computeModule2Lesson1Gates } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
@@ -50,12 +50,21 @@ export function canonicalizeModule2Hex(value: string): string | null {
   return `#${full}`
 }
 
+/** 旧页面写入、学生尚未改名也尚未确认的起步三色。新档案不再放入这些颜色。 */
+const LEGACY_UNMODIFIED_STARTER_HEXES = ["#34495E", "#F2E8D5", "#D8A66A"] as const
+
+/** 新进入课时 2 时的色卡。空数组表示还没选，不放入建议色。已有档案不会在这里被改写。 */
 export function createModule2Lesson2StarterPalette(): Lesson2PaletteColor[] {
-  return [
-    { hex: "#34495E", label: "" },
-    { hex: "#F2E8D5", label: "" },
-    { hex: "#D8A66A", label: "" },
-  ]
+  return []
+}
+
+/** 色值和顺序都还是旧起步三色，且颜色名是空的。改过色值、改过颜色名或已确认的不算。 */
+export function isUnmodifiedModule2Lesson2StarterPalette(palette: readonly Lesson2PaletteColor[]): boolean {
+  if (palette.length !== LEGACY_UNMODIFIED_STARTER_HEXES.length) return false
+  return palette.every((color, index) => {
+    return canonicalizeModule2Hex(color.hex) === LEGACY_UNMODIFIED_STARTER_HEXES[index]
+      && normalizeModule2Lesson2Text(color.label) === ""
+  })
 }
 
 export function snapshotModule2Lesson2Storyboard(portfolio: Module2Portfolio): Lesson2StoryboardSnapshot {
@@ -167,7 +176,7 @@ function sharedConfirmationMatches(portfolio: Module2Portfolio, lesson2: Lesson2
  * G2：另加 2—3 个视觉词、3—5 个不同色值、非空理由和外观确认。
  * G3：另加当前选中的角色参考图、非空实际提示词和选图理由、三项自查，且核对匹配当前设定与 context。
  * G4：另加当前小说和四句已确认、context 匹配、最终确认逐项匹配。
- * 色卡预置本身不算完成。课时 1 的视觉确认变了，不进入这些条件。
+ * 色卡要有学生自己选的 3—5 个不同颜色才算这一关的材料。课时 1 的视觉确认变了，不进入这些条件。
  */
 export function computeModule2Lesson2Gates(portfolio: Module2Portfolio | null): Module2Lesson2Gates {
   const empty = { step1: false, step2: false, step3: false, step4: false, completed: false }

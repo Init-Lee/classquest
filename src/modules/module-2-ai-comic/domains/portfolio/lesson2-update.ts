@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 课时 2 的初始化、修改语义和派生标记。
- * 职责：只在首次进入且课时 1 真实完成时复制视觉方向；之后本课单独修改。改角色、视觉词或色值会清相关确认，但保留图片和历史提示词。小说或四句的真变化不在这里悄悄改写 context。
- * 更新触发：课时 2 初始化、教师讲解样例接入、失效表、复核动作或完成时间规则变化时，需要同步更新本文件、lesson2-selectors.ts 与回归测试。
+ * 职责：只在首次进入且课时 1 真实完成时复制视觉方向；之后本课单独修改。改角色、视觉词或色值会清相关确认，但保留图片和历史提示词。小说或四句的真变化不在这里悄悄改写 context。复制配色提示词只记在本课，不回写课时 1。
+ * 更新触发：课时 2 初始化、教师讲解样例接入、失效表、复核动作、配色提示词复制记号、旧起步三色清理或完成时间规则变化时，需要同步更新本文件、lesson2-selectors.ts 与回归测试。
  */
 
 import { syncModule2Lesson1Flags } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
@@ -12,6 +12,7 @@ import {
   createModule2Lesson2StarterPalette,
   deriveModule2Lesson2ReviewNeeded,
   getModule2Lesson2FurthestStep,
+  isUnmodifiedModule2Lesson2StarterPalette,
   normalizeModule2Lesson2List,
   normalizeModule2Lesson2Text,
   settingsSnapshotsEqual,
@@ -157,6 +158,7 @@ function createInitialLesson2State(portfolio: Module2Portfolio, now: string): Le
       referenceStyleId: initialVisualDirection.referenceStyleId,
       confirmedAt: null,
     },
+    palettePromptCopiedAt: null,
     promptDraft: "",
     referenceReview: null,
     sharedConfirmation: null,
@@ -426,6 +428,27 @@ export function setModule2Lesson2ReferenceStyle(portfolio: Module2Portfolio, ref
   }
 }
 
+/**
+ * 进入第 2 关时调用。只把尚未确认、且仍是旧起步三色的色卡看成还没选。
+ * 不改视觉词、理由、课时 1 视觉方向，也不清学生已经改过或已经确认的颜色。
+ */
+export function clearUnconfirmedModule2Lesson2StarterPalette(portfolio: Module2Portfolio): Module2Portfolio {
+  const lesson2 = portfolio.lesson2
+  if (!lesson2) return portfolio
+  if (lesson2.appearance.confirmedAt !== null) return portfolio
+  if (!isUnmodifiedModule2Lesson2StarterPalette(lesson2.appearance.palette)) return portfolio
+  const cleared = setModule2Lesson2Palette(portfolio, [])
+  return cleared.ok ? cleared.portfolio : portfolio
+}
+
+/** 只记下第 2 关点过复制。不保存外部回复，不填色，也不改课时 1。再次点复制保留第一次的时间。 */
+export function markModule2Lesson2PalettePromptCopied(portfolio: Module2Portfolio, now: string): Module2Lesson2UpdateResult {
+  const lesson2 = requireLesson2(portfolio)
+  if (!lesson2) return fail("课时 2 还没有开始。")
+  if (lesson2.palettePromptCopiedAt) return { ok: true, portfolio }
+  return { ok: true, portfolio: { ...portfolio, lesson2: { ...lesson2, palettePromptCopiedAt: now } } }
+}
+
 export function setModule2Lesson2Palette(portfolio: Module2Portfolio, palette: Lesson2PaletteColor[]): Module2Lesson2UpdateResult {
   const lesson2 = requireLesson2(portfolio)
   if (!lesson2) return fail("课时 2 还没有开始。")
@@ -475,6 +498,7 @@ export function confirmModule2Lesson2Appearance(portfolio: Module2Portfolio, now
   const uniqueColors = [...new Set(colors)]
   if (uniqueColors.length < 3 || uniqueColors.length > 5) return fail("请选择 3—5 个不同的颜色。")
   if (normalizeModule2Lesson2Text(lesson2.appearance.reason) === "") return fail("请写一句选择理由。")
+  if (!lesson2.palettePromptCopiedAt) return fail("请先复制提示词。")
   const nextAppearance: Lesson2Appearance = { ...lesson2.appearance, words, confirmedAt: lesson2.appearance.confirmedAt ?? now }
   const same = lesson2.appearance.confirmedAt !== null && sameList(lesson2.appearance.words, words)
   if (same && settingsSnapshotsEqual(snapshotModule2Lesson2Settings(lesson2), snapshotModule2Lesson2Settings({ ...lesson2, appearance: nextAppearance }))) {

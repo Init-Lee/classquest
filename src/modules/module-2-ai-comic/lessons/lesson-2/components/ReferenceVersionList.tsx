@@ -1,7 +1,7 @@
 /**
  * 文件说明：课时 2 角色参考图的版本列表。
- * 职责：显示已保存版本的预览、实际宽高和历史提示词，并让学生改选。成功上传不会由这里自动选中。非方图只提示。
- * 更新触发：预览、选图或尺寸提示变化时，需要同步更新本文件。
+ * 职责：显示已保存版本的图、版本号和实际宽高。页面不展示提示词。教师讲解样例若在版本说明里写了小字，只在这次演示里显示在图下。只有选定那一步允许改选；上传成功不会由这里自动选中。非方图只在尺寸旁留半句「不是正方形，仍可留下」。上传那一步可以把最新一张放在最前，让它留在视线里。
+ * 更新触发：预览、能否改选、空列表说明、尺寸提示、讲解示例小字或最新一张的排列变化时，需要同步更新本文件。
  */
 
 import { useEffect, useState } from "react"
@@ -37,8 +37,15 @@ async function readDisplaySize(blob: Blob): Promise<{ width: number; height: num
   }
 }
 
-export function ReferenceVersionList() {
-  const { portfolio, updatePortfolio, readReferenceAsset } = useModule2State()
+export function ReferenceVersionList({
+  selectable = true,
+  latestFirst = false,
+}: {
+  selectable?: boolean
+  /** 上传步把刚保存的一张放在最前，版本编号仍按保存先后。 */
+  latestFirst?: boolean
+}) {
+  const { portfolio, updatePortfolio, readReferenceAsset, isTeacherMode } = useModule2State()
   const [views, setViews] = useState<Record<string, VersionView>>({})
   const [zoomId, setZoomId] = useState<string | null>(null)
   const versions = (portfolio?.imageVersions ?? []).filter(version => version.slot === "character-reference")
@@ -93,40 +100,47 @@ export function ReferenceVersionList() {
 
   const zoom = versions.find(version => version.id === zoomId) ?? null
   const zoomView = zoom ? views[zoom.id] : null
+  const entries = versions.map((version, index) => ({ version, number: index + 1 }))
+  const display = latestFirst ? [...entries].reverse() : entries
 
   if (versions.length === 0) {
-    return <p className="text-sm text-muted-foreground">还没有保存过的参考图。上传成功后会出现在这里，不会自动被选中。</p>
+    return <p className="min-w-0 max-w-full break-words text-sm leading-relaxed text-muted-foreground">还没有保存过的参考图。上传成功后会出现在这里，不会自动被选中。</p>
   }
 
   return (
-    <div className="min-w-0 space-y-3">
+    <div className="min-w-0 max-w-full space-y-3">
       <h2 className="text-sm font-semibold">已保存的版本</h2>
       <ul className="space-y-3">
-        {versions.map((version, index) => {
+        {display.map(({ version, number }) => {
           const view = views[version.id]
-          const square = view?.width != null && view.height != null && view.width !== view.height
+          const notSquare = view?.width != null && view.height != null && view.width !== view.height
+          const sizeText = view?.width != null && view.height != null
+            ? `实际尺寸 ${view.width} × ${view.height}${notSquare ? "，不是正方形，仍可留下。" : ""}`
+            : ""
           const selected = version.id === selectedId
           return (
-            <li key={version.id} className="min-w-0 rounded-lg border p-3">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <p className="text-sm font-medium">版本 {index + 1}{selected ? " · 当前选用" : ""}</p>
-                <Button type="button" size="sm" variant={selected ? "secondary" : "outline"} onClick={() => choose(version)}>
-                  {selected ? "正在使用" : "选用这张图"}
-                </Button>
+            <li key={version.id} className="min-w-0 max-w-full rounded-lg border p-3">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                <p className="min-w-0 break-words text-sm font-medium">版本 {number}{selected ? " · 当前选用" : ""}</p>
+                {selectable && (
+                  <Button type="button" size="sm" className="h-auto max-w-full whitespace-normal" variant={selected ? "secondary" : "outline"} onClick={() => choose(version)}>
+                    {selected ? "正在使用" : "选用这张图"}
+                  </Button>
+                )}
               </div>
-              {view?.url ? (
-                <button type="button" className="mt-2 block max-w-full" onClick={() => setZoomId(version.id)} aria-label={`放大版本 ${index + 1}`}>
-                  <img src={view.url} alt="" className="max-h-64 max-w-full rounded-md border bg-muted/20" />
-                </button>
-              ) : (
-                <p className="mt-2 text-sm">{view?.message || "正在读取图片。"}</p>
+              <div className="mt-2 min-w-0 max-w-full">
+                {view?.url ? (
+                  <button type="button" className="block max-w-full" onClick={() => setZoomId(version.id)} aria-label={`放大版本 ${number}`}>
+                    <img src={view.url} alt="" className="max-h-64 max-w-full rounded-md border bg-muted/20 object-contain" />
+                  </button>
+                ) : (
+                  <p className="min-w-0 break-words text-sm">{view?.message || "正在读取图片。"}</p>
+                )}
+              </div>
+              {sizeText !== "" && <p className="mt-2 min-w-0 break-words text-sm text-muted-foreground">{sizeText}</p>}
+              {isTeacherMode && portfolio?.sourceSnapshot?.isTeachingSample === true && version.note.trim() !== "" && (
+                <p className="mt-2 min-w-0 break-words text-xs leading-relaxed text-muted-foreground">{version.note}</p>
               )}
-              <p className="mt-2 text-sm text-muted-foreground">
-                {view?.width != null && view.height != null ? `实际尺寸 ${view.width} × ${view.height}` : view?.message}
-              </p>
-              {square && <p className="text-sm text-muted-foreground">这张图不是正方形。课堂建议约 1:1，仍然可以留下。</p>}
-              <p className="mt-2 whitespace-pre-wrap break-words text-sm"><span className="font-medium">实际使用的提示词：</span>{version.prompt}</p>
-              {version.toolLabel && <p className="text-sm text-muted-foreground">外部工具：{version.toolLabel}</p>}
             </li>
           )
         })}

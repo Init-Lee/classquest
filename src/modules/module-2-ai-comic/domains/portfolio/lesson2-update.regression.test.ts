@@ -23,7 +23,9 @@ import {
   confirmModule2Lesson2Character,
   confirmModule2Lesson2ReferenceReview,
   confirmModule2Lesson2SharedSettings,
+  clearUnconfirmedModule2Lesson2StarterPalette,
   initializeModule2Lesson2,
+  markModule2Lesson2PalettePromptCopied,
   readModule2Portfolio,
   selectModule2Lesson2ReferenceVersion,
   setModule2Lesson2CharacterLabel,
@@ -147,7 +149,15 @@ function readyCharacter(portfolio: Module2Portfolio): Module2Portfolio {
 }
 
 function readyAppearance(portfolio: Module2Portfolio): Module2Portfolio {
-  return mustPortfolio(confirmModule2Lesson2Appearance(readyCharacter(portfolio), NOW))
+  const character = readyCharacter(portfolio)
+  // 夹具里学生已经选好的三色，用来走完后面的关。不是页面上的起步建议。
+  const colored = mustPortfolio(setModule2Lesson2Palette(character, [
+    { hex: "#34495E", label: "" },
+    { hex: "#F2E8D5", label: "" },
+    { hex: "#D8A66A", label: "" },
+  ]))
+  const copied = mustPortfolio(markModule2Lesson2PalettePromptCopied(colored, NOW))
+  return mustPortfolio(confirmModule2Lesson2Appearance(copied, NOW))
 }
 
 function completedLesson2(portfolio: Module2Portfolio, assetId: string): Module2Portfolio {
@@ -350,7 +360,8 @@ describe("A04 首次复制视觉方向", () => {
     expect(lesson2.appearance.reason).toBe(started.visualDirection.reason)
     expect(lesson2.appearance.confirmedAt).toBeNull()
     expect(lesson2.character.confirmedAt).toBeNull()
-    expect(lesson2.appearance.palette.map(color => color.hex)).toEqual(["#34495E", "#F2E8D5", "#D8A66A"])
+    expect(lesson2.appearance.palette).toEqual([])
+    expect(lesson2.palettePromptCopiedAt).toBeNull()
     expect(computeModule2Lesson2Gates(started).step2).toBe(false)
     expect(lesson2.appearance.words).not.toBe(lesson2.initialVisualDirection.words)
     expect(lesson2.initialVisualDirection.words).not.toBe(started.visualDirection.words)
@@ -655,5 +666,73 @@ describe("A10 选图槽位、缺版本和不匹配的核对", () => {
     )) as Module2Portfolio
     expect(packed.lesson2?.completed).toBe(false)
     expect(packed.lesson2?.completedAt).toBeNull()
+  })
+})
+
+describe("第 2 关复制提示词和旧起步三色", () => {
+  it("未确认的旧起步三色进入页面时清空，已改过或已确认的留下，课时 1 不动", () => {
+    const started = startedFromLegacy()
+    const seeded = mustPortfolio(setModule2Lesson2Palette(started, [
+      { hex: "#34495e", label: "" },
+      { hex: "#F2E8D5", label: " " },
+      { hex: "#D8A66A", label: "" },
+    ]))
+    const cleared = clearUnconfirmedModule2Lesson2StarterPalette(seeded)
+    expect(cleared.lesson2?.appearance.palette).toEqual([])
+    expect(cleared.lesson2?.appearance.words).toEqual(started.lesson2?.appearance.words)
+    expect(cleared.lesson2?.appearance.reason).toBe(started.lesson2?.appearance.reason)
+    expect(cleared.visualDirection).toBe(started.visualDirection)
+    expect(cleared.lesson1).toBe(started.lesson1)
+
+    const named = mustPortfolio(setModule2Lesson2Palette(started, [
+      { hex: "#34495E", label: "深蓝灰" },
+      { hex: "#F2E8D5", label: "" },
+      { hex: "#D8A66A", label: "" },
+    ]))
+    expect(clearUnconfirmedModule2Lesson2StarterPalette(named)).toBe(named)
+
+    const reordered = mustPortfolio(setModule2Lesson2Palette(started, [
+      { hex: "#F2E8D5", label: "" },
+      { hex: "#34495E", label: "" },
+      { hex: "#D8A66A", label: "" },
+    ]))
+    expect(clearUnconfirmedModule2Lesson2StarterPalette(reordered)).toBe(reordered)
+
+    const confirmed = readyAppearance(started)
+    expect(clearUnconfirmedModule2Lesson2StarterPalette(confirmed)).toBe(confirmed)
+    expect(confirmed.lesson2?.appearance.palette.map(color => color.hex)).toEqual(["#34495E", "#F2E8D5", "#D8A66A"])
+    expect(confirmed.visualDirection).toEqual(started.visualDirection)
+  })
+
+  it("没复制不能确认配色；复制记号记在课时 2，旧档案缺这个字段仍能读回", () => {
+    const started = startedFromLegacy()
+    const colored = mustPortfolio(setModule2Lesson2Palette(readyCharacter(started), [
+      { hex: "#112233", label: "" },
+      { hex: "#445566", label: "" },
+      { hex: "#778899", label: "" },
+    ]))
+    const blocked = confirmModule2Lesson2Appearance(colored, NOW)
+    expect(blocked.ok).toBe(false)
+    if (!blocked.ok) expect(blocked.reason).toBe("请先复制提示词。")
+    expect(colored.visualDirection).toEqual(started.visualDirection)
+    expect(colored.lesson2?.appearance.palette).toHaveLength(3)
+
+    const copied = mustPortfolio(markModule2Lesson2PalettePromptCopied(colored, NOW))
+    expect(copied.lesson2?.palettePromptCopiedAt).toBe(NOW)
+    expect(copied.lesson1).toEqual(colored.lesson1)
+    expect(copied.visualDirection).toBe(colored.visualDirection)
+    const again = markModule2Lesson2PalettePromptCopied(copied, LATER)
+    expect(again.ok && again.portfolio).toBe(copied)
+    expect(confirmModule2Lesson2Appearance(copied, NOW).ok).toBe(true)
+
+    const raw = JSON.parse(JSON.stringify(started)) as { lesson2: { palettePromptCopiedAt?: string } }
+    delete raw.lesson2.palettePromptCopiedAt
+    const read = mustRead(raw)
+    expect(read.lesson2?.palettePromptCopiedAt).toBeNull()
+    expect(read.lesson2?.appearance.words).toEqual(started.lesson2?.appearance.words)
+    expect(read.visualDirection.words).toEqual(started.visualDirection.words)
+    const bad = JSON.parse(JSON.stringify(started)) as { lesson2: { palettePromptCopiedAt: string } }
+    bad.lesson2.palettePromptCopiedAt = "昨天"
+    expect(decodeModule2Portfolio(bad).ok).toBe(false)
   })
 })

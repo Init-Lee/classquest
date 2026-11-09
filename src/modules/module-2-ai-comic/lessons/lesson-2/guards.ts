@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 课时 2 关卡门禁与按钮缺项说明。
  * 职责：判断关卡可否进入、四关进度的完成标记，以及进入下一关前缺什么。教师可浏览四关，不把浏览当成学生完成。
- * 更新触发：四关先后关系、教师放行、缺项短句或课时入口变化时，需要同步更新本文件。
+ * 更新触发：四关先后关系、教师放行、缺项短句、第 2 关复制提示词或课时入口变化时，需要同步更新本文件。
  */
 
 import { canAccessModule2Lesson, isModule2LessonAvailable } from "@/modules/module-2-ai-comic/app/lesson-registry"
@@ -95,6 +95,17 @@ export function lesson2AppearanceBlockReason(lesson2: Lesson2State | null): stri
   if (wordBad) return "请保留 2—3 个不同的视觉词。"
   if (colorBad) return "请选择 3—5 个不同的颜色。"
   if (reasonBad) return "请写一句选择理由。"
+  return ""
+}
+
+/**
+ * 只给第 2 关「进入下一关」用。复制提示词不写进上面的外观缺项，避免第 3 关被这句挡住。
+ * 视觉词、颜色和理由仍按原有顺序先说明。
+ */
+export function lesson2StyleContinueBlockReason(lesson2: Lesson2State | null): string {
+  const appearance = lesson2AppearanceBlockReason(lesson2)
+  if (appearance) return appearance
+  if (!lesson2?.palettePromptCopiedAt) return "请先复制提示词。"
   return ""
 }
 

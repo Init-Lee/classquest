@@ -4,7 +4,7 @@
  *       图片提交走同一条队列：准备完成后核对代次、档案和来源，再用最新内存档案合并新版本。已进入事务的短提交先完成，再允许切换上下文。
  *       “saved” 只在持久化 Promise（即数据库事务完成）resolve 后才发布，失败时保留内存输入。清除当前档案不改保存状态条文案。
  *       课时 2 最终确认走 commitWhenSaved：事务成功后才发布完成状态。
- * 更新触发：模块 2 保存队列、图片提交、最终确认的发布时机、flush、替换 / 新建 / 清除 / 换来源语义、saveState 状态机或错误传播变化时，需要同步更新本文件与协调器回归测试。
+ * 更新触发：模块 2 保存队列、图片提交、教师内存图片暂存、最终确认的发布时机、flush、替换 / 新建 / 清除 / 换来源语义、saveState 状态机或错误传播变化时，需要同步更新本文件与协调器回归测试。
  */
 
 import { IMAGE_PRESETS } from "@/modules/module-2-ai-comic/constants/resource-limits"
@@ -292,6 +292,20 @@ export class Module2SaveCoordinator {
   /** 读取当前模式自己的图片。页面不要直接打开学生数据库。 */
   readAsset(assetId: AssetId): Promise<Module2StoredAsset | null> {
     return this.persistence.assets.getAsset(assetId)
+  }
+
+  /**
+   * 把一张已经在内存里的图片放进当前会话的图库。
+   * 只允许教师会话。学生会话直接返回 false，不调用提交。
+   */
+  async holdMemoryAsset(asset: Module2StoredAsset): Promise<boolean> {
+    if (this.session !== "teacher") return false
+    const portfolio = this.current
+    if (!portfolio) return false
+    await this.enqueue(async () => {
+      await this.persistence.commitImage(portfolio, [asset], { activate: false })
+    }, false)
+    return true
   }
 
   /**

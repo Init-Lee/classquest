@@ -1,6 +1,6 @@
 /**
  * 文件说明：课时 2 第 1 关「确定角色外观」。
- * 职责：填写称呼和 3—5 个特征，折叠查看原作与四句，并在小说或分镜相对本课 context 变化时显示复核条。
+ * 职责：填写称呼和 3—5 个特征，用四个便签查看原作与四句，并在小说或分镜相对本课 context 变化时显示复核条。下一关按钮放在右侧填写区下面。
  * 更新触发：第 1 关字段、复核条出现条件或进入下一关的缺项说明变化时，需要同步更新本文件。
  */
 
@@ -109,19 +109,21 @@ export default function Step1Character() {
       />
       <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
         <StoryReferencePanel portfolio={portfolio} />
-        <CharacterTraitsForm />
+        <div className="min-w-0">
+          <CharacterTraitsForm />
+          <Lesson2ContinueButton
+            enabled={block === "" && lesson2 !== null}
+            toStep={2}
+            label="进入下一关"
+            hint={block}
+            prepare={(current, now) => {
+              const result = confirmModule2Lesson2Character(current, now)
+              if (!result.ok) return { portfolio: current, error: result.reason }
+              return { portfolio: result.portfolio, error: "" }
+            }}
+          />
+        </div>
       </div>
-      <Lesson2ContinueButton
-        enabled={block === "" && lesson2 !== null}
-        toStep={2}
-        label="进入下一关"
-        hint={block}
-        prepare={(current, now) => {
-          const result = confirmModule2Lesson2Character(current, now)
-          if (!result.ok) return { portfolio: current, error: result.reason }
-          return { portfolio: result.portfolio, error: "" }
-        }}
-      />
     </div>
   )
 }

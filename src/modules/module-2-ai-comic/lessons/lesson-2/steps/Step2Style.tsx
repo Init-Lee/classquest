@@ -1,15 +1,16 @@
 /**
  * 文件说明：课时 2 第 2 关「确定配色与风格」。
- * 职责：承接并可调整 2—3 个视觉词，编辑 3—5 格色卡，并只保留一个选择理由。
- * 更新触发：视觉词数量、色卡或理由提示变化时，需要同步更新本文件。
+ * 职责：左列只放上一课带来的视觉词和较矮的选择理由；右列放空的色卡、配色提示词和进入下一关。宽屏两列，窄屏先左后右。
+ * 更新触发：两列内容、理由高度、进入下一关的位置，或复制提示词与填色门禁变化时，需要同步更新本文件。
  */
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Button } from "@/shared/ui/button"
 import { Input } from "@/shared/ui/input"
 import { Textarea } from "@/shared/ui/textarea"
 import { useModule2State } from "@/modules/module-2-ai-comic/app/providers/Module2Provider"
 import {
+  clearUnconfirmedModule2Lesson2StarterPalette,
   confirmModule2Lesson2Appearance,
   setModule2Lesson2VisualReason,
   setModule2Lesson2VisualWords,
@@ -17,17 +18,23 @@ import {
 import { normalizeModule2Lesson2List } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-selectors"
 import { PaletteEditor } from "@/modules/module-2-ai-comic/lessons/lesson-2/components/PaletteEditor"
 import { Lesson2ContinueButton, Lesson2StepHeader } from "@/modules/module-2-ai-comic/lessons/lesson-2/components/lesson2-chrome"
-import { lesson2AppearanceBlockReason } from "@/modules/module-2-ai-comic/lessons/lesson-2/guards"
+import { lesson2StyleContinueBlockReason } from "@/modules/module-2-ai-comic/lessons/lesson-2/guards"
 
 export default function Step2Style() {
   const { portfolio, updatePortfolio } = useModule2State()
   const [custom, setCustom] = useState("")
   const [wordError, setWordError] = useState("")
+  const starterPaletteChecked = useRef(false)
+  useEffect(() => {
+    if (starterPaletteChecked.current || !portfolio?.lesson2) return
+    starterPaletteChecked.current = true
+    updatePortfolio(current => clearUnconfirmedModule2Lesson2StarterPalette(current))
+  }, [portfolio, updatePortfolio])
   if (!portfolio) return null
   const lesson2 = portfolio.lesson2
   const words = lesson2?.appearance.words ?? []
   const normalized = normalizeModule2Lesson2List(words)
-  const block = lesson2AppearanceBlockReason(lesson2)
+  const block = lesson2StyleContinueBlockReason(lesson2)
 
   const addWord = () => {
     const word = custom.trim()
@@ -96,35 +103,38 @@ export default function Step2Style() {
             </div>
             {wordError && <p role="alert" className="text-sm text-red-600">{wordError}</p>}
           </div>
-          <PaletteEditor />
+          <div className="space-y-2">
+            <label htmlFor="m2-l2-style-reason" className="text-sm font-medium">选择理由</label>
+            <p className="text-sm text-muted-foreground">这些颜色和画风怎样帮助表达故事？</p>
+            <Textarea
+              id="m2-l2-style-reason"
+              value={lesson2?.appearance.reason ?? ""}
+              maxLength={1000}
+              rows={3}
+              className="min-h-[4.5rem]"
+              disabled={!lesson2}
+              onChange={(event) => updatePortfolio(current => {
+                const result = setModule2Lesson2VisualReason(current, event.target.value)
+                return result.ok ? result.portfolio : current
+              })}
+            />
+          </div>
         </div>
-        <div className="min-w-0 space-y-2">
-          <label htmlFor="m2-l2-style-reason" className="text-sm font-medium">选择理由</label>
-          <p className="text-sm text-muted-foreground">这些颜色和画风怎样帮助表达故事？</p>
-          <Textarea
-            id="m2-l2-style-reason"
-            value={lesson2?.appearance.reason ?? ""}
-            maxLength={1000}
-            rows={8}
-            disabled={!lesson2}
-            onChange={(event) => updatePortfolio(current => {
-              const result = setModule2Lesson2VisualReason(current, event.target.value)
-              return result.ok ? result.portfolio : current
-            })}
+        <div className="min-w-0">
+          <PaletteEditor />
+          <Lesson2ContinueButton
+            enabled={block === "" && lesson2 !== null}
+            toStep={3}
+            label="进入下一关"
+            hint={block}
+            prepare={(current, now) => {
+              const result = confirmModule2Lesson2Appearance(current, now)
+              if (!result.ok) return { portfolio: current, error: result.reason }
+              return { portfolio: result.portfolio, error: "" }
+            }}
           />
         </div>
       </div>
-      <Lesson2ContinueButton
-        enabled={block === "" && lesson2 !== null}
-        toStep={3}
-        label="进入下一关"
-        hint={block}
-        prepare={(current, now) => {
-          const result = confirmModule2Lesson2Appearance(current, now)
-          if (!result.ok) return { portfolio: current, error: result.reason }
-          return { portfolio: result.portfolio, error: "" }
-        }}
-      />
     </div>
   )
 }

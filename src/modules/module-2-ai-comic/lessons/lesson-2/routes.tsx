@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 课时 2 路由入口。
- * 职责：学生首次进入且课时 1 真实完成时只初始化一次；已有课时 2 则恢复。教师可浏览四关，并可载入讲解样例。不下载阶段快照。
- * 更新触发：课时 2 路径、初始化时机、教师样例或四关进度变化时，需要同步更新本文件。
+ * 职责：学生首次进入且课时 1 真实完成时只初始化一次；已有课时 2 则恢复。教师可浏览四关，并可载入讲解样例。载入后把一张故事画面放进教师内存图库，用小字标明讲解示例，并让第 3 关四小步可以点开。不下载阶段快照，不写学生仓库。
+ * 更新触发：课时 2 路径、初始化时机、教师样例、讲解示例标注、讲解参考图或四关进度变化时，需要同步更新本文件。
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
@@ -26,14 +26,19 @@ import {
   isValidModule2Lesson2Step,
   MODULE2_LESSON2_ENTRY_PATH,
 } from "@/modules/module-2-ai-comic/lessons/lesson-2/guards"
-import { loadLesson2TeachingDemo } from "@/modules/module-2-ai-comic/lessons/lesson-2/teacher-sample"
+import { writeReferenceSubstepStay } from "@/modules/module-2-ai-comic/lessons/lesson-2/reference-substep"
+import {
+  attachGuanDengTeachingReference,
+  loadLesson2TeachingDemo,
+  readGuanDengTeachingReferenceAsset,
+} from "@/modules/module-2-ai-comic/lessons/lesson-2/teacher-sample"
 import Step1Character from "./steps/Step1Character"
 import Step2Style from "./steps/Step2Style"
 import Step3Reference from "./steps/Step3Reference"
 import Step4Shared from "./steps/Step4Shared"
 
 function TeacherSampleButton() {
-  const { portfolio, updatePortfolio, isTeacherMode } = useModule2State()
+  const { portfolio, updatePortfolio, isTeacherMode, stageTeacherMemoryAsset } = useModule2State()
   const [message, setMessage] = useState("")
   const [busy, setBusy] = useState(false)
   if (!isTeacherMode || !portfolio || portfolio.lesson2) return null
@@ -42,13 +47,32 @@ function TeacherSampleButton() {
     setBusy(true)
     setMessage("")
     try {
-      const result = await loadLesson2TeachingDemo(portfolio, new Date().toISOString())
+      const now = new Date().toISOString()
+      const result = await loadLesson2TeachingDemo(portfolio, now)
       if (!result.ok) {
         setMessage(result.reason)
         return
       }
-      updatePortfolio((current) => current.lesson2 ? current : result.portfolio)
-      setMessage("讲解样例已载入这次演示。它不是学生作品。")
+      let next = result.portfolio
+      let pictureReady = false
+      const asset = await readGuanDengTeachingReferenceAsset(now)
+      if (asset) {
+        const attached = attachGuanDengTeachingReference(result.portfolio, asset.assetId, now)
+        if (attached.ok) {
+          const held = await stageTeacherMemoryAsset(asset)
+          if (held) {
+            next = attached.portfolio
+            pictureReady = true
+          }
+        }
+      }
+      updatePortfolio((current) => current.lesson2 ? current : next)
+      if (result.outcome === "initialized") {
+        writeReferenceSubstepStay(next.id, { current: 1, reached: 4 })
+      }
+      setMessage(pictureReady
+        ? "讲解样例已载入这次演示。它不是学生作品。"
+        : "讲解样例已载入。故事画面没有读到，参考图先空着。")
     } catch {
       setMessage("讲解样例没有读到，表单先空着。")
     } finally {
@@ -64,6 +88,16 @@ function TeacherSampleButton() {
       </Button>
       {message && <p role="status" className="mt-2 text-sm">{message}</p>}
     </div>
+  )
+}
+
+function TeachingSampleNote() {
+  const { portfolio, isTeacherMode } = useModule2State()
+  if (!isTeacherMode || portfolio?.sourceSnapshot?.isTeachingSample !== true) return null
+  return (
+    <p className="mb-3 text-xs text-muted-foreground">
+      这是讲解示例，只在这次教师演示里，不会写入学生档案。小说里看不出的外貌没有补上。
+    </p>
   )
 }
 
@@ -195,6 +229,7 @@ function Lesson2Frame({ children }: { children: React.ReactNode }) {
         style={{ minHeight: "calc(100dvh - var(--module2-sticky-stack-height, 4rem) - var(--module2-lesson-chrome-height, 5rem))" }}
       >
         <TeacherSampleButton />
+        <TeachingSampleNote />
         {children}
       </div>
     </>

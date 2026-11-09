@@ -18,7 +18,7 @@ module-2-ai-comic/
 │   │   └── module2-top-progress-state.ts    # 顶部进度纯函数状态
 │   ├── providers/
 │   │   ├── Module2Provider.tsx              # 学生档案加载／自动创建、保存状态、清除当前档案、教师模式
-│   │   ├── module2-save-coordinator.ts      # 唯一保存协调器：文字、图片提交、导入、重置同一队列；图片带代次
+│   │   ├── module2-save-coordinator.ts      # 唯一保存协调器：文字、图片提交、导入、重置同一队列；教师会话可暂存内存图
 │   │   ├── module2-save-coordinator.regression.test.ts
 │   │   ├── module2-image-save.regression.test.ts # A11–A17：文字不丢、旧任务失效、教师隔离、缩略图可重建
 │   │   └── module2-teacher-mode.ts          # 教师模式内存档案、内存图片和缩略图；退出释放；导入／重置不写学生库
@@ -115,24 +115,26 @@ module-2-ai-comic/
 │   ├── components/
 │   │   ├── lesson2-chrome.tsx           # 关卡标题；进入下一关前等待保存完成
 │   │   ├── Lesson2KnowledgePanel.tsx    # 第 1 关「怎样写特征」；默认收起，开合不落盘
-│   │   ├── StoryReferencePanel.tsx      # 原作和四句分镜，只读可折叠
+│   │   ├── StoryReferencePanel.tsx      # 原作和四句分镜；四个便签一次看一段，只读，左栏不超过一屏
 │   │   ├── CharacterTraitsForm.tsx      # 称呼、3—5 行特征、可选配角说明
-│   │   ├── PaletteEditor.tsx            # 色卡 3—5 格，选色和颜色名
-│   │   ├── PromptDraftEditor.tsx        # 可编辑提示词草稿、复制、覆盖前确认
-│   │   ├── ReferenceVersionList.tsx     # 版本预览、实际宽高、改选；不自动选中
-│   │   ├── CommonSettingsSummary.tsx    # 第 4 关只读汇总和共同/可变说明
+│   │   ├── PaletteEditor.tsx            # 右列空色卡 3—5 格；复制配色提示词只记课时 2
+│   │   ├── PromptDraftEditor.tsx        # 一个可编辑提示词框；只重置。复制在下一步只读展示
+│   │   ├── ReferenceVersionList.tsx     # 版本图、版本号、实际尺寸；不展示提示词；讲解示例小字只在教师演示显示；选定步才可改选
+│   │   ├── CommonSettingsSummary.tsx    # 第 4 关只读汇总；宽屏成对，四格浅色底，窄屏上下堆，点图放大
 │   │   └── Lesson2CompletePanel.tsx     # 完成窗：已保存、三项目标文字、保存学习包、下一课待开放；本批无阶段快照
 │   ├── steps/
 │   │   ├── Step1Character.tsx           # 角色外观；仅在小说或四句变化时显示复核条
-│   │   ├── Step2Style.tsx               # 视觉词、色卡和一个选择理由
-│   │   ├── Step3Reference.tsx           # 外部生成、上传核对、选图和三项自查
-│   │   └── Step4Shared.tsx              # 汇总确认；事务成功后才打开完成窗
+│   │   ├── Step2Style.tsx               # 左列视觉词和较矮的理由；右列色卡、提示词和下一关
+│   │   ├── Step3Reference.tsx           # 四步可回看；第 3 小步一点添加图片；第 4 小步选图，自查收在图旁
+│   │   └── Step4Shared.tsx              # 汇总确认靠右；事务成功后才打开完成窗
+│   ├── reference-substep.ts             # 第 3 关四小步停留，只记在本次浏览器会话
 │   ├── config.ts                            # 四关标题与路径
 │   ├── copy.ts                              # 给学生看的固定说明，不含小说正文
 │   ├── guards.ts                            # 调用 lesson2-selectors 的真实门禁；教师可浏览
-│   ├── prompt-draft.ts                      # 中性提示词草稿模板
-│   ├── teacher-sample.ts                    # 读取《关灯这件事》；失败不编造正文
-│   ├── lesson2-page.regression.test.ts      # 草稿、门禁和讲解样例
+│   ├── prompt-draft.ts                      # 中性提示词模板
+│   ├── palette-prompt.ts                    # 第 2 关外部配色提示词；只拼当前档案，不请求模型
+│   ├── teacher-sample.ts                    # 读取《关灯这件事》；补讲解用的角色、色卡和提示词；把 comic-panel-02 挂成已选用的讲解参考图，并只在教师内存里写上三项自查和选图理由，不把本课标成完成；失败不编造正文
+│   ├── lesson2-page.regression.test.ts      # 草稿、门禁、讲解样例；第 3 关按步、第 4 关成对
 │   └── routes.tsx                           # 四关、只初始化一次、教师样例；不放阶段快照
 ├── pages/
 │   ├── Module2HomePage.tsx                  # 模块首页；课时 1 完成后可开始课时 2

@@ -222,6 +222,11 @@ export interface Lesson2State {
   context: Lesson2Context
   character: Lesson2Character
   appearance: Lesson2Appearance
+  /**
+   * 第 2 关点过「复制提示词」的时间。只表示点过复制，不是成绩，也不保存外部 AI 的回复。
+   * 旧档案没有这个字段时读成 null。不写入课时 1。
+   */
+  palettePromptCopiedAt: string | null
   /** 当前可编辑草稿，不等于任一图片版本上的历史 prompt。 */
   promptDraft: string
   referenceReview: Lesson2ReferenceReview | null

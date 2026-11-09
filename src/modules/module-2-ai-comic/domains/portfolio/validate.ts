@@ -160,6 +160,12 @@ function readNullableIso(c: Collector, source: Record_, key: string, path: strin
   return readIso(c, source, key, path)
 }
 
+/** 字段不存在时视为 null。用于课时 2 后来才加上、旧档案里还没有的记号，不把旧档案判成损坏。 */
+function readOptionalNullableIso(c: Collector, source: Record_, key: string, path: string): string | null {
+  if (!Object.prototype.hasOwnProperty.call(source, key)) return null
+  return readNullableIso(c, source, key, path)
+}
+
 function readEnum<T extends string>(c: Collector, source: Record_, key: string, path: string, allowed: readonly T[]): T {
   const value = own(source, key)
   if (typeof value !== "string" || !(allowed as readonly string[]).includes(value)) {
@@ -706,6 +712,7 @@ function parseLesson2(c: Collector, source: Record_, path: string): Lesson2State
     context: parseContext(c, own(raw, "context"), `${base}.context`),
     character: parseCharacter(c, own(raw, "character"), `${base}.character`),
     appearance: parseAppearance(c, own(raw, "appearance"), `${base}.appearance`),
+    palettePromptCopiedAt: readOptionalNullableIso(c, raw, "palettePromptCopiedAt", base),
     promptDraft,
     referenceReview: parseReferenceReview(c, own(raw, "referenceReview"), `${base}.referenceReview`),
     sharedConfirmation: parseSharedConfirmation(c, own(raw, "sharedConfirmation"), `${base}.sharedConfirmation`),
