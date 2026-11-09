@@ -1,7 +1,7 @@
 /**
  * 文件说明：课时 2 完成弹窗。
- * 职责：保存成功后说明本课已保存，用文字列出三项目标并请和老师一起看。提供保存学习包、下一课待开放和回到首页。本批不提供阶段快照下载。回到首页不改档案。
- * 更新触发：完成弹窗里的目标说明、学习包按钮、下一课提示或回到首页变化时，需要同步更新本文件。
+ * 职责：保存成功后说明本课已保存，用文字列出三项目标并请和老师一起看。说明阶段快照里的系统初看不是教师记录。学生完成本课后可以下载阶段快照。提供保存学习包、下一课待开放和回到首页。回到首页不改档案。
+ * 更新触发：完成弹窗里的目标说明、系统初看说明、阶段快照按钮、学习包按钮、下一课提示或回到首页变化时，需要同步更新本文件。
  */
 
 import { useState } from "react"
@@ -15,6 +15,8 @@ import {
   DialogTitle,
 } from "@/shared/ui/dialog"
 import { useModule2State } from "@/modules/module-2-ai-comic/app/providers/Module2Provider"
+import { computeModule2Lesson2Gates } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-selectors"
+import { Lesson2StageSnapshotButton } from "@/modules/module-2-ai-comic/features/global-actions/Lesson2StageSnapshotButton"
 import { module2PortfolioRepository } from "@/modules/module-2-ai-comic/infra/persistence/module2-persistence"
 import { LEARNING_PACKAGE_MESSAGES } from "@/modules/module-2-ai-comic/features/learning-package/package-contract"
 import { prepareModule2LearningPackage } from "@/modules/module-2-ai-comic/features/learning-package/prepare-learning-package"
@@ -30,7 +32,8 @@ export function Lesson2CompletePanel({
   onOpenChange: (open: boolean) => void
 }) {
   const navigate = useNavigate()
-  const { isTeacherMode, flushPortfolio, saveStatus } = useModule2State()
+  const { portfolio, isTeacherMode, flushPortfolio, saveStatus } = useModule2State()
+  const completed = computeModule2Lesson2Gates(portfolio).completed
   const [notice, setNotice] = useState("")
   const [busy, setBusy] = useState(false)
   const saved = saveStatus.state !== "saving" && saveStatus.state !== "error"
@@ -72,18 +75,21 @@ export function Lesson2CompletePanel({
         <DialogHeader>
           <DialogTitle>本课小结</DialogTitle>
           <DialogDescription>
-            本课记录保存在这台电脑上。换设备请保存学习包。本课阶段快照还没有做。
+            阶段快照用来交作业，不能恢复学习进度。换设备请保存学习包。
           </DialogDescription>
         </DialogHeader>
         <p className="text-sm font-medium">{savedLine}</p>
         <div>
           <h3 className="text-sm font-semibold">三项学习目标，请与老师一起看</h3>
-          <p className="mt-1 text-sm text-muted-foreground">下面只说明要一起看什么。系统初看和教师记录这一批还没有放进页面。</p>
+          <p className="mt-1 text-sm text-muted-foreground">阶段快照里有系统初看，教师记录仍由老师填写。</p>
           <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm leading-relaxed">
             {LESSON2_GOALS.map(goal => <li key={goal}>{goal}</li>)}
           </ol>
         </div>
         <div className="flex flex-wrap gap-2">
+          {!isTeacherMode && completed && (
+            <Lesson2StageSnapshotButton mode="student" enabled />
+          )}
           <Button type="button" className="h-auto max-w-full whitespace-normal" onClick={() => void savePack()} disabled={isTeacherMode || busy}>
             {busy ? "正在准备…" : "保存学习包"}
           </Button>

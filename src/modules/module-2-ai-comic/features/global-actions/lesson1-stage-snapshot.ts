@@ -92,8 +92,8 @@ export function shouldShowModule2TeacherLessonSnapshot(pathname: string, isTeach
 }
 
 /**
- * 首页课卡：只有课时 1 显示。未完成时按钮不可点，并旁注「完成本课后可下载」。
- * 课时 2—6 本轮不提供快照。
+ * 首页课卡：这个函数只负责课时 1。未完成时按钮不可点，并旁注「完成本课后可下载」。
+ * 课时 2 的课卡在 lesson2-stage-snapshot.ts。课时 3—6 仍不提供。
  */
 export function getModule2LessonCardSnapshotButton(
   lessonId: number,

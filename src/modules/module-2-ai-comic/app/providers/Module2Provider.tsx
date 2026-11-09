@@ -2,7 +2,7 @@
  * 文件说明：模块 2 学习档案 Provider。
  * 职责：从本机数据库读取活动档案、学生首次进入课时 1 时按需创建空草稿档案；通过保存协调器提供乐观更新、串行保存、flush、重试、原子替换和已准备图片的提交，并发布 saveState；
  *       教师讲解模式使用独立内存档案、内存图片和内存缩略图，不碰数据库。替换学生档案一律 no-op。退出或重置时释放演示图片。
- * 更新触发：模块 2 状态容器字段、仓库边界、图片提交、教师内存图片暂存、课时 2 最终确认的发布时机、首次建档策略、保存状态展示、导入替换、清除当前档案或教师模式隔离规则变化时，需要同步更新本文件。
+ * 更新触发：模块 2 状态容器字段、仓库边界、图片提交、教师内存图片暂存、课时 2 最终确认的发布时机、阶段快照读取当前内存档案、首次建档策略、保存状态展示、导入替换、清除当前档案或教师模式隔离规则变化时，需要同步更新本文件。
  */
 /* eslint-disable react-refresh/only-export-components */
 
@@ -42,6 +42,8 @@ interface Module2ContextValue {
   isTeacherMode: boolean
   updatePortfolio: (updater: (current: Module2Portfolio) => Module2Portfolio) => Module2Portfolio
   flushPortfolio: () => Promise<Module2Portfolio>
+  /** 保存协调器里的当前档案。阶段快照用它发现生成途中是否换了作品。 */
+  readLivePortfolio: () => Module2Portfolio | null
   /** 事务成功后才发布。课时 2 最终确认用它，失败时不要提前当成已完成。 */
   commitWhenSaved: (updater: (current: Module2Portfolio) => Module2Portfolio) => Promise<Module2Portfolio>
   /** 读取当前学生或教师会话自己的图片，不跨到另一边的库。 */
@@ -211,6 +213,10 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
     return isTeacherMode ? getTeacherCoordinator() : coordinator
   }, [coordinator, getTeacherCoordinator, isTeacherMode])
 
+  const readLivePortfolio = useCallback(() => {
+    return activeCoordinator().getCurrent()
+  }, [activeCoordinator])
+
   const readReferenceAsset = useCallback((assetId: AssetId) => {
     return activeCoordinator().readAsset(assetId)
   }, [activeCoordinator])
@@ -293,6 +299,7 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
       isTeacherMode,
       updatePortfolio,
       flushPortfolio,
+      readLivePortfolio,
       commitWhenSaved,
       readReferenceAsset,
       stageTeacherMemoryAsset,

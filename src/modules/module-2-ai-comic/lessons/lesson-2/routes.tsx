@@ -1,11 +1,11 @@
 /**
  * 文件说明：模块 2 课时 2 路由入口。
- * 职责：学生首次进入且课时 1 真实完成时只初始化一次；已有课时 2 则恢复。教师可浏览四关，并可载入讲解样例。载入后把一张故事画面放进教师内存图库，用小字标明讲解示例，并让第 3 关四小步可以点开。不下载阶段快照，不写学生仓库。
- * 更新触发：课时 2 路径、初始化时机、教师样例、讲解示例标注、讲解参考图或四关进度变化时，需要同步更新本文件。
+ * 职责：学生首次进入且课时 1 真实完成时只初始化一次；已有课时 2 则恢复。教师可浏览四关，并可载入讲解样例。载入后把一张故事画面放进教师内存图库，用小字标明讲解示例，并让第 3 关四小步可以点开。教师讲解模式可下载当前演示快照。不写学生仓库。
+ * 更新触发：课时 2 路径、初始化时机、教师样例、讲解示例标注、讲解参考图、阶段快照入口或四关进度变化时，需要同步更新本文件。
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
-import { Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom"
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom"
 import { Button } from "@/shared/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card"
 import { useModule2State } from "@/modules/module-2-ai-comic/app/providers/Module2Provider"
@@ -15,6 +15,8 @@ import {
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-selectors"
 import { initializeModule2Lesson2, rememberModule2Lesson2Step } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-update"
 import type { Module2Lesson2StepId } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import { Lesson2StageSnapshotButton } from "@/modules/module-2-ai-comic/features/global-actions/Lesson2StageSnapshotButton"
+import { shouldShowModule2Lesson2TeacherSnapshot } from "@/modules/module-2-ai-comic/features/global-actions/lesson2-stage-snapshot"
 import { Module2InnerStepProgress } from "@/modules/module-2-ai-comic/features/progress-ui/InnerStepProgress"
 import { MODULE2_LESSON2_CONFIG, MODULE2_LESSON2_STEPS } from "@/modules/module-2-ai-comic/lessons/lesson-2/config"
 import {
@@ -104,6 +106,7 @@ function TeachingSampleNote() {
 function Lesson2Frame({ children }: { children: React.ReactNode }) {
   const { portfolio, loading, loadError, isTeacherMode, updatePortfolio } = useModule2State()
   const params = useParams<{ "*": string }>()
+  const location = useLocation()
   const navigate = useNavigate()
   const lessonChromeRef = useRef<HTMLDivElement>(null)
   const splat = params["*"] ?? ""
@@ -222,6 +225,14 @@ function Lesson2Frame({ children }: { children: React.ReactNode }) {
               onStepClick={targetStep => navigate(`/module/2/lesson/2/step/${targetStep}`)}
             />
           </div>
+          {shouldShowModule2Lesson2TeacherSnapshot(location.pathname, isTeacherMode) && (
+            <Lesson2StageSnapshotButton
+              mode="teacher"
+              enabled
+              label="下载当前课阶段快照"
+              className="shrink-0"
+            />
+          )}
         </div>
       </div>
       <div

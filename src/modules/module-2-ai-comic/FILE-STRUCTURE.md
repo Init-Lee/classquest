@@ -65,7 +65,11 @@ module-2-ai-comic/
 │   │   ├── lesson1-system-preview.ts        # 课时 1 系统初看纯函数：字段与规则检查，返回档位和事实说明；不实现 agent，不写教师记录
 │   │   ├── lesson1-stage-snapshot.ts        # 课时 1 阶段快照 HTML、文件名与入口规则；只展示系统初看，教师记录留空，不写学生库
 │   │   ├── lesson1-stage-snapshot.regression.test.ts
-│   │   └── Lesson1StageSnapshotButton.tsx   # 完成弹窗、课卡、教师课时页共用的下载按钮
+│   │   ├── Lesson1StageSnapshotButton.tsx   # 课时 1 完成弹窗、课卡、教师课时页共用的下载按钮
+│   │   ├── lesson2-system-preview.ts        # 课时 2 系统初看纯函数：三项档位和一句事实；共同项确认后仍是需教师判断；不实现 agent
+│   │   ├── lesson2-stage-snapshot.ts        # 课时 2 阶段快照 HTML、离线预览、文件名与入口规则；不写回档案或资产库
+│   │   ├── lesson2-stage-snapshot.regression.test.ts
+│   │   └── Lesson2StageSnapshotButton.tsx   # 课时 2 完成弹窗、课卡、教师课时页共用的下载按钮
 │   ├── source-import/                       # 小说字符串解析与候选草稿，不覆盖已确认来源
 │   │   ├── parse-novel.ts                   # 按文件内容分流；阶段快照与模块一进度文件只给指引
 │   │   ├── parse-novel-html.ts              # 新版数据块与旧版 HTML
@@ -121,7 +125,7 @@ module-2-ai-comic/
 │   │   ├── PromptDraftEditor.tsx        # 一个可编辑提示词框；只重置。复制在下一步只读展示
 │   │   ├── ReferenceVersionList.tsx     # 版本图、版本号、实际尺寸；不展示提示词；讲解示例小字只在教师演示显示；选定步才可改选
 │   │   ├── CommonSettingsSummary.tsx    # 第 4 关只读汇总；宽屏成对，四格浅色底，窄屏上下堆，点图放大
-│   │   └── Lesson2CompletePanel.tsx     # 完成窗：已保存、三项目标文字、保存学习包、下一课待开放；本批无阶段快照
+│   │   └── Lesson2CompletePanel.tsx     # 完成窗：已保存、三项目标、系统初看说明、阶段快照、保存学习包、下一课待开放
 │   ├── steps/
 │   │   ├── Step1Character.tsx           # 角色外观；仅在小说或四句变化时显示复核条
 │   │   ├── Step2Style.tsx               # 左列视觉词和较矮的理由；右列色卡、提示词和下一关
@@ -135,9 +139,9 @@ module-2-ai-comic/
 │   ├── palette-prompt.ts                    # 第 2 关外部配色提示词；只拼当前档案，不请求模型
 │   ├── teacher-sample.ts                    # 读取《关灯这件事》；补讲解用的角色、色卡和提示词；把 comic-panel-02 挂成已选用的讲解参考图，并只在教师内存里写上三项自查和选图理由，不把本课标成完成；失败不编造正文
 │   ├── lesson2-page.regression.test.ts      # 草稿、门禁、讲解样例；第 3 关按步、第 4 关成对
-│   └── routes.tsx                           # 四关、只初始化一次、教师样例；不放阶段快照
+│   └── routes.tsx                           # 四关、只初始化一次、教师样例；教师讲解可下载当前演示快照
 ├── pages/
-│   ├── Module2HomePage.tsx                  # 模块首页；课时 1 完成后可开始课时 2
+│   ├── Module2HomePage.tsx                  # 模块首页；课时 1、课时 2 完成后可下载阶段快照
 │   ├── module2-home-continue.ts             # 首页主按钮：开始课时 2、继续学习或查看课时 2
 │   ├── module2-home-continue.regression.test.ts
 │   └── dev/Module2AssetsDevPage.tsx         # 仅开发环境：图片资产测试页（独立夹具档案，不切换活动档案）
