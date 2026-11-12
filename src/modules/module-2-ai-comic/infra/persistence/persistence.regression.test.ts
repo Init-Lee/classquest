@@ -63,6 +63,8 @@ function withVersion(portfolio: Module2Portfolio, id: string, main: Module2Store
         characterLabel: "", traits: [], visualWords: [], paletteHexes: [], referenceStyleId: null, supportingNote: "",
       },
     },
+    lesson3Context: null,
+    promptConfirmedAt: null,
   }
   return addModule2ImageVersion(portfolio, version).portfolio
 }
@@ -106,7 +108,7 @@ describe("档案保存与活动指针", () => {
     const { repo } = setup()
     const p = createNewModule2Portfolio(undefined, NOW)
     await repo.savePortfolio(p)
-    const broken = { ...p, schemaVersion: 3 } as unknown as Module2Portfolio
+    const broken = { ...p, schemaVersion: 4 } as unknown as Module2Portfolio
     await expect(repo.savePortfolio(broken)).rejects.toMatchObject({ kind: "invalid" })
     expect((await repo.getActivePortfolio())?.revision).toBe(1)
   })

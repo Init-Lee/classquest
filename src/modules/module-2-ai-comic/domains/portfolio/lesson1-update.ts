@@ -1,11 +1,12 @@
 /**
  * 文件说明：模块 2 课时一修改语义与 gate 重算纯函数。
  * 职责：按 data-contract 第 3 节实现候选草稿保存 / 替换 / 取消、确认来源（换来源与同来源）、改写四句、改动视觉方向、记录样例观察时的确认失效规则；
- *       并只按真实字段与确认状态重算四关与本课完成态，绝不相信档案里的 completed:true。
+ *       并只按真实字段与确认状态重算四关与本课完成态，绝不相信档案里的 completed:true。当前课发生语义变更时同步下游派生完成缓存，防止残留脏完成态。
  * 更新触发：课时一字段、确认 / 失效规则、四关 gate 条件、教学样例规则或身份校验口径变化时，需要同步更新本文件与 lesson1-update 回归测试。
  */
 
 import { validateModule2ClassSeatCode } from "@/modules/module-2-ai-comic/constants/class-options"
+import { syncModule2Lesson3Flags } from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-update"
 import {
   MODULE2_FOUR_PARTS,
   type FourPart,
@@ -139,9 +140,9 @@ export function syncModule2Lesson1Flags(
     && lesson1.completed === gates.completed
     && lesson1.completedAt === completedAt
   ) {
-    return portfolio
+    return portfolio.lesson3 ? syncModule2Lesson3Flags(portfolio) : portfolio
   }
-  return {
+  const updated: Module2Portfolio = {
     ...portfolio,
     lesson1: {
       ...lesson1,
@@ -154,6 +155,7 @@ export function syncModule2Lesson1Flags(
       completedAt,
     },
   }
+  return updated.lesson3 ? syncModule2Lesson3Flags(updated) : updated
 }
 
 /* ---------------- 第 1 关：候选与确认 ---------------- */

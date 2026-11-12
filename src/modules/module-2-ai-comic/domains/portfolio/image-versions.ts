@@ -1,6 +1,6 @@
 /**
  * 文件说明：模块 2 图片版本与资产库存的纯函数修改。
- * 职责：把新的图片版本连同其原图、主图、参考图资产编号加入档案库存（去重，不只保留选中图）；并在点击上传时抄下当时的来源、分镜和设定。
+ * 职责：把新的图片版本连同其原图、主图、实际附给外部工具的参考图资产编号加入档案库存（去重，不只保留选中图）；并为课时 2 上传构造带生成上下文与 v3 空课时 3 字段的版本对象。
  * 更新触发：图片版本字段、库存去重规则、版本来源、生成上下文的抄录规则或版本编号唯一性规则变化时，需要同步更新本文件与回归测试。
  */
 
@@ -49,9 +49,11 @@ export function createModule2ImageGenerationContext(sourceSnapshotId: string): L
   }
 }
 
-/** 课时 2 上传必须自带生成上下文，并标记为 lesson2-upload。不能缺上下文时改标成旧版本。 */
+/** 课时 2 上传必须自带生成上下文，标记为 lesson2-upload，且 lesson3Context 与 promptConfirmedAt 固定为 null。 */
 export function buildModule2Lesson2ImageVersion(
-  version: Omit<ImageVersion, "recordOrigin" | "lesson2Context"> & { lesson2Context: Lesson2GenerationContext },
+  version: Omit<ImageVersion, "recordOrigin" | "lesson2Context" | "lesson3Context" | "promptConfirmedAt"> & {
+    lesson2Context: Lesson2GenerationContext
+  },
 ): ImageVersion {
   return {
     ...version,
@@ -67,6 +69,8 @@ export function buildModule2Lesson2ImageVersion(
         paletteHexes: [...version.lesson2Context.settingsSnapshot.paletteHexes],
       },
     },
+    lesson3Context: null,
+    promptConfirmedAt: null,
   }
 }
 

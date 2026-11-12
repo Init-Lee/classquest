@@ -291,6 +291,166 @@ describe("坏包不改旧档案", () => {
     expect(restored?.assetIds).toEqual([])
     expect(restored?.lesson1.completed).toBe(false)
   })
+
+  it("v3 档案含 lesson3 与 versionPromptReviews 随 .cqpack 往返不丢，schemaVersion:4 未来包被拒且不改当前档案", async () => {
+    const { repo } = setup()
+    const asset = await pngAsset()
+    const base = createNewModule2Portfolio({ clazz: "初一（1）班", studentName: "陈晨", classSeatCode: "0102" }, NOW)
+    const withSourceAndV3: Module2Portfolio = {
+      ...base,
+      sourceSnapshot: {
+        id: "src-l3",
+        origin: "manual",
+        filename: null,
+        sourceFileSha256: null,
+        importedAt: NOW,
+        studentConfirmedAt: NOW,
+        sourceConfirmedAt: null,
+        student: { ...base.student },
+        storyTitle: "楼道微光",
+        parts: { opening: "起", development: "承", turn: "转", ending: "合" },
+        isTeachingSample: false,
+        importNote: "",
+      },
+      assetIds: [asset.assetId],
+      imageVersions: [
+        {
+          id: "ref-v1",
+          slot: "character-reference",
+          sourceSnapshotId: "src-l3",
+          mainAssetId: asset.assetId,
+          originalAssetId: asset.assetId,
+          prompt: "角色参考提示词",
+          referenceAssetIds: [],
+          createdAt: NOW,
+          toolLabel: "",
+          note: "",
+          recordOrigin: "lesson2-upload",
+          lesson2Context: {
+            sourceSnapshotId: "src-l3",
+            storyboardSnapshot: { opening: "起", development: "承", turn: "转", ending: "合" },
+            settingsSnapshot: {
+              characterLabel: "阿晨",
+              traits: ["短发", "白衬衫", "黑裤"],
+              visualWords: ["干净", "对比"],
+              paletteHexes: ["#112233", "#445566", "#778899"],
+              referenceStyleId: null,
+              supportingNote: "",
+            },
+          },
+          lesson3Context: null,
+          promptConfirmedAt: null,
+        },
+        {
+          id: "legacy-open-v1",
+          slot: "opening",
+          sourceSnapshotId: "src-l3",
+          mainAssetId: asset.assetId,
+          originalAssetId: asset.assetId,
+          prompt: "",
+          referenceAssetIds: [],
+          createdAt: NOW,
+          toolLabel: "",
+          note: "",
+          recordOrigin: "legacy-v1",
+          lesson2Context: null,
+          lesson3Context: null,
+          promptConfirmedAt: null,
+        },
+      ],
+      selectedVersions: { "character-reference": "ref-v1", opening: "legacy-open-v1" },
+      lesson3: {
+        contentVersion: 1,
+        startedAt: NOW,
+        step: 1,
+        completed: false,
+        completedAt: null,
+        contextConfirmation: null,
+        panels: {
+          opening: {
+            sceneDescription: "起格草稿描述",
+            promptDraft: "起格提示词草稿",
+            promptDraftBasis: null,
+            descriptionConfirmedAt: null,
+            descriptionConfirmedValue: null,
+          },
+          development: {
+            sceneDescription: "承格草稿描述",
+            promptDraft: "",
+            promptDraftBasis: null,
+            descriptionConfirmedAt: null,
+            descriptionConfirmedValue: null,
+          },
+        },
+        panelReviews: { opening: null, development: null },
+        connectionReview: {
+          text: "",
+          confirmedAt: null,
+          selectedPair: null,
+          descriptionSnapshot: null,
+          contextSnapshot: null,
+          optionalIteration: null,
+        },
+        versionPromptReviews: {
+          "legacy-open-v1": {
+            status: "supplemented",
+            originalPromptSnapshot: "",
+            actualPromptText: "补录的起格实际提示词",
+            reviewedAt: NOW,
+            note: "从工具记录补录",
+          },
+        },
+        reviewNeeded: {
+          source: false,
+          storyboard: true,
+          sharedSettings: false,
+          openingPanel: true,
+          developmentPanel: true,
+          connection: false,
+        },
+      },
+    }
+
+    await repo.saveImageVersion(withSourceAndV3, [asset])
+    const active = await repo.getActivePortfolio()
+    const packed = await prepareModule2LearningPackage({
+      flush: async () => active!,
+      readSnapshot: id => repo.readExportSnapshot(id),
+      now: new Date("2026-10-26T06:00:00.000Z"),
+    })
+    expect(packed.ok).toBe(true)
+    if (!packed.ok) return
+
+    const unpacked = await readCqpackArchive(packed.bytes, NOW)
+    expect(unpacked.portfolio.schemaVersion).toBe(3)
+    expect(unpacked.portfolio.lesson3?.panels.opening.sceneDescription).toBe("起格草稿描述")
+    expect(unpacked.portfolio.lesson3?.versionPromptReviews["legacy-open-v1"]).toEqual({
+      status: "supplemented",
+      originalPromptSnapshot: "",
+      actualPromptText: "补录的起格实际提示词",
+      reviewedAt: NOW,
+      note: "从工具记录补录",
+    })
+
+    // 未来 schemaVersion: 4 的包必须报 future 错误且不写库
+    const futureBytes = utf8(JSON.stringify({ ...active, schemaVersion: 4 }))
+    const futureSha = await sha256Hex(futureBytes)
+    const futureZip = zipSync({
+      "manifest.json": strToU8(JSON.stringify({
+        packageType: "classquest-module2-learning-package",
+        version: 1,
+        moduleId: "module-2-ai-comic",
+        exportedAt: NOW,
+        portfolioId: active!.id,
+        snapshotRevision: active!.revision,
+        portfolio: { path: "portfolio.json", byteLength: futureBytes.byteLength, sha256: futureSha },
+        assets: [],
+      })),
+      "portfolio.json": futureBytes,
+    })
+    await expect(readCqpackArchive(futureZip, NOW)).rejects.toMatchObject({ code: "future" })
+    expect((await repo.getActivePortfolio())?.revision).toBe(active?.revision)
+  })
 })
 
 describe("Worker 入口", () => {

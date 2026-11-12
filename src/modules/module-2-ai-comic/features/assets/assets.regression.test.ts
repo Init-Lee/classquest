@@ -179,14 +179,16 @@ describe("图片版本入库存", () => {
       id: "v1", slot: "other" as const, sourceSnapshotId: "s", mainAssetId: asset, originalAssetId: asset,
       prompt: "", referenceAssetIds: [asset], createdAt: base.createdAt, toolLabel: "", note: "",
       recordOrigin: "lesson2-upload" as const,
-      lesson2Context: {
-        sourceSnapshotId: "s",
-        storyboardSnapshot: { opening: "", development: "", turn: "", ending: "" },
-        settingsSnapshot: {
-          characterLabel: "", traits: [], visualWords: [], paletteHexes: [], referenceStyleId: null, supportingNote: "",
-        },
+    lesson2Context: {
+      sourceSnapshotId: "s",
+      storyboardSnapshot: { opening: "", development: "", turn: "", ending: "" },
+      settingsSnapshot: {
+        characterLabel: "", traits: [], visualWords: [], paletteHexes: [], referenceStyleId: null, supportingNote: "",
       },
-    }
+    },
+    lesson3Context: null,
+    promptConfirmedAt: null,
+  }
     const first = addModule2ImageVersion(base, v1)
     expect(first.portfolio.assetIds).toEqual([asset])
     const second = addModule2ImageVersion(first.portfolio, { ...v1, id: "v2" })

@@ -172,15 +172,16 @@ function completedLesson2(portfolio: Module2Portfolio, assetId: string): Module2
 }
 
 describe("A01 合法 v1 升级", () => {
-  it("保留原字段、历史和 revision，lesson2 为空，不自动完成课时 2", () => {
+  it("保留原字段、历史和 revision，lesson2 与 lesson3 为空，不自动完成课时 2", () => {
     const raw = legacyRaw()
     const before = JSON.stringify(raw)
     const decoded = mustDecoded(raw)
     expect(JSON.stringify(raw)).toBe(before)
-    expect(decoded.schemaVersion).toBe(2)
+    expect(decoded.schemaVersion).toBe(3)
     expect(decoded.id).toBe(raw.id)
     expect(decoded.revision).toBe(12)
     expect(decoded.lesson2).toBeNull()
+    expect(decoded.lesson3).toBeNull()
     expect(decoded.lesson1.completedAt).toBe("2026-10-27T07:00:00.000Z")
     expect(decoded.student).toEqual(raw.student)
     expect(decoded.sourceHistory.map(item => item.id)).toEqual(["m2src-fixture-history"])
@@ -211,12 +212,15 @@ describe("A01 合法 v1 升级", () => {
       prompt: "旧提示词",
       recordOrigin: "legacy-v1",
       lesson2Context: null,
+      lesson3Context: null,
+      promptConfirmedAt: null,
     })
     expect(once.assetIds).toEqual([assetId])
     const twice = mustDecoded(once)
     expect(twice.imageVersions[0]?.recordOrigin).toBe("legacy-v1")
     expect(twice.revision).toBe(once.revision)
     expect(twice.lesson2).toBeNull()
+    expect(twice.lesson3).toBeNull()
   })
 
   it("缺 completedAt 时读回保持 null，不用当前时间补造", () => {
@@ -230,7 +234,7 @@ describe("A01 合法 v1 升级", () => {
 })
 
 describe("A02 损坏、未来版本和坏引用", () => {
-  it("坏 v1、v3 和缺资产引用被拒绝，输入对象不变", () => {
+  it("坏 v1、未来高版本和缺资产引用被拒绝，输入对象不变", () => {
     const broken = legacyRaw()
     const snapshot = broken.sourceSnapshot as { storyTitle: string }
     snapshot.storyTitle = " "
@@ -239,7 +243,7 @@ describe("A02 损坏、未来版本和坏引用", () => {
     expect(brokenResult.ok).toBe(false)
     expect(JSON.stringify(broken)).toBe(brokenBefore)
 
-    const future = { ...legacyRaw(), schemaVersion: 3, extra: { keep: true } }
+    const future = { ...legacyRaw(), schemaVersion: 4, extra: { keep: true } }
     const futureBefore = JSON.stringify(future)
     const futureResult = decodeModule2Portfolio(future)
     expect(futureResult.ok).toBe(false)
@@ -299,7 +303,7 @@ describe("A02 损坏、未来版本和坏引用", () => {
     const portfolio = startedFromLegacy()
     await repo.savePortfolio(portfolio)
     const saved = await repo.getActivePortfolio()
-    await expect(repo.savePortfolio({ ...portfolio, schemaVersion: 3 } as unknown as Module2Portfolio)).rejects.toMatchObject({ kind: "invalid" })
+    await expect(repo.savePortfolio({ ...portfolio, schemaVersion: 4 } as unknown as Module2Portfolio)).rejects.toMatchObject({ kind: "invalid" })
     const loaded = await repo.getActivePortfolio()
     expect(loaded?.revision).toBe(saved?.revision)
     expect(loaded?.lesson2?.startedAt).toBe(NOW)
@@ -307,7 +311,7 @@ describe("A02 损坏、未来版本和坏引用", () => {
   })
 })
 
-describe("A03 v2 保存、读取、导出、导入", () => {
+describe("A03 保存、读取、导出、导入", () => {
   it("课时 2 字段、确认、版本和资产都还在，包外层仍是 version 1", async () => {
     const factory = new IDBFactory()
     const repo = new Module2PortfolioRepository(createModule2DbProvider(factory))
@@ -315,7 +319,7 @@ describe("A03 v2 保存、读取、导出、导入", () => {
     const portfolio = completedLesson2(startedFromLegacy(), asset.assetId)
     await repo.saveImageVersion(portfolio, [asset])
     const loaded = await repo.getActivePortfolio()
-    expect(loaded?.schemaVersion).toBe(2)
+    expect(loaded?.schemaVersion).toBe(3)
     expect(loaded?.lesson2?.character.label).toBe("小禾")
     expect(loaded?.lesson2?.appearance.palette.map(color => color.hex)).toEqual(["#34495E", "#F2E8D5", "#D8A66A"])
     expect(loaded?.lesson2?.completed).toBe(true)
@@ -335,7 +339,7 @@ describe("A03 v2 保存、读取、导出、导入", () => {
     const manifest = JSON.parse(new TextDecoder().decode(entries.find(entry => entry.path === "manifest.json")!.bytes)) as { version: number }
     const packed = JSON.parse(new TextDecoder().decode(entries.find(entry => entry.path === "portfolio.json")!.bytes)) as Module2Portfolio
     expect(manifest.version).toBe(1)
-    expect(packed.schemaVersion).toBe(2)
+    expect(packed.schemaVersion).toBe(3)
     expect(packed.lesson2?.sharedConfirmation?.selectedVersionId).toBe("ref-1")
     const imported = await readCqpackArchive(prepared.bytes, LATER)
     expect(imported.preview.lesson2Started).toBe(true)
@@ -589,7 +593,7 @@ describe("A09 草稿、数量和伪造完成", () => {
     const loaded = await repo.getActivePortfolio()
     expect(loaded?.lesson2?.character.label).toBe("")
     expect(loaded?.lesson2?.completed).toBe(false)
-    expect(loaded?.schemaVersion).toBe(2)
+    expect(loaded?.schemaVersion).toBe(3)
   })
 })
 

@@ -29,15 +29,18 @@ module-2-ai-comic/
 │   ├── resource-limits.ts                   # RESOURCE_LIMITS 与 IMAGE_PRESETS（初始值，待机房验证）
 │   └── teacher-passphrase.ts                # 模块内独立课堂口令校验
 ├── domains/portfolio/
-│   ├── types.ts                             # 数据契约：保留 v1 输入形状，当前档案为 v2
-│   ├── validate.ts                          # v1 / v2 分开校验、统一解码；高于 2 的版本拒绝
+│   ├── types.ts                             # 数据契约：保留 v1 / v2 输入形状，当前档案为 v3（含 lesson3、逐图核对与旧图补核对）
+│   ├── validate.ts                          # v1 / v2 / v3 分开校验、统一解码；高于 3 的版本拒绝
 │   ├── validate.regression.test.ts
-│   ├── migrate.ts                           # 合法 v1 纯迁移为 v2：lesson2 为空，旧图标记 legacy-v1
+│   ├── migrate.ts                           # 合法 v1 -> v2 -> v3 纯函数迁移链：旧图保留且不伪造核对时间
 │   ├── lesson1-update.ts                    # 课时 1 修改语义、失效规则与四关门禁
 │   ├── lesson1-update.regression.test.ts
 │   ├── lesson2-selectors.ts                 # 课时 2 快照比较与 G1—G4，不相信 completed
 │   ├── lesson2-update.ts                    # 课时 2 只初始化一次、变更失效、复核和读回重算
 │   ├── lesson2-update.regression.test.ts    # A01—A10：迁移、独立视觉方向、门禁与往返
+│   ├── lesson3-selectors.ts                 # 课时 3 前课承接、G1—G4 纯函数门禁、旧图提示词核对判定与差异计算
+│   ├── lesson3-update.ts                    # 课时 3 初始化一次、失效矩阵、选图复核与旧图提示词补核对（第 1 批，页面待开放）
+│   ├── lesson3-update.regression.test.ts    # 课时 3 v3 迁移、门禁、失效矩阵、旧图补核对与学习包往返回归
 │   ├── image-versions.ts                    # 档案内图片版本与资产清单的纯函数追加；课时 2 上传必须带生成上下文
 │   └── image-submit.ts                      # 已准备图片的提交参数，以及给学生看的四句图片短句
 ├── infra/persistence/
@@ -154,7 +157,9 @@ module-2-ai-comic/
 
 ## 模块外静态素材
 
-`classquest/public/module-2/samples/guan-deng/` 是教师样例的静态文件，从 `build_Plan/module-2/assets/` 原样复制。页面只 fetch `sample-manifest.json` 及其点名的原文、记录和图片。这些图片不是学生资产，不进 assets store，也不进学习包。`sample-viewer.html` 只随素材保留，页面不嵌入它。第 2 关知识栏直接引用同目录已有的四格、`revision-before.png` 和风格图，不另建 `knowledge/`。
+`classquest/public/module-2/samples/guan-deng/` 是课时 1/2 教师样例的静态文件，从 `build_Plan/module-2/assets/` 原样复制。页面只 fetch `sample-manifest.json` 及其点名的原文、记录和图片。这些图片不是学生资产，不进 assets store，也不进学习包。`sample-viewer.html` 只随素材保留，页面不嵌入它。第 2 关知识栏直接引用同目录已有的四格、`revision-before.png` 和风格图，不另建 `knowledge/`。
+
+`classquest/public/module-2/samples/guan-deng-lesson3/` 是课时 3 教师演示与四组对照的静态素材目录（6 张核心图 + 2 张 provenance 图 + 清单与讲解记录，已安装并通过校验，课时 3 页面与教师演示将在后续批次接线；不覆盖课时 1 的 `guan-deng/`）。
 
 ## 计划中的目录（尚未创建）
 
@@ -175,7 +180,7 @@ domains          → constants；不依赖 app / pages / lessons / features / in
 ```
 
 - 上述方向约束生产代码；`*.regression.test.ts` 为组装测试场景可引用其他层。
-- 课时 1 门禁只在 `lesson1-update.ts`，课时 2 门禁只在 `lesson2-selectors.ts`。档案仓库和保存状态组件仍各只有一套（`portfolio.repository.ts`、`Module2SaveStatus.tsx`），不要再新增平行实现。
+- 课时 1 门禁只在 `lesson1-update.ts`，课时 2 门禁只在 `lesson2-selectors.ts`，课时 3 门禁只在 `lesson3-selectors.ts`（前课门禁直接复用前两课选择器，不复制第二套前课判定）。档案仓库和保存状态组件仍各只有一套（`portfolio.repository.ts`、`Module2SaveStatus.tsx`），不要再新增平行实现。
 - IndexedDB 事务内不 await 异步工作（哈希、解码、字节比较都在事务外完成）。
 - `pages/dev/` 只能通过 `import.meta.env.DEV` 条件懒加载注册，不能被生产代码静态 import；它只能读写自己的夹具档案。
 

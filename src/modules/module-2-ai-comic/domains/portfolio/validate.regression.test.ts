@@ -1,16 +1,18 @@
 /**
  * 文件说明：模块 2 档案运行时校验器回归测试。
- * 职责：锁定合法空草稿与空字段候选可通过、已确认来源须完整、坏引用 / 重复 ID / 类型错误被拒、未知未来版本被拒并说明原因、危险键被安全忽略且不污染原型。
- * 更新触发：validate.ts 的字段、长度、引用或版本规则变化时，需要同步更新本文件。
+ * 职责：锁定合法空草稿与空字段候选可通过、v2 迁 v3 与 v3 全量新字段（lesson3、lesson3-upload、lesson3Context、promptConfirmedAt、versionPromptReviews）白名单无损保留、坏引用 / 重复 ID / 类型错误被拒、未知未来版本（>3）被拒并说明原因、危险键被安全忽略且不污染原型。
+ * 更新触发：validate.ts 的字段、长度、引用、课时 3 状态或版本规则变化时，需要同步更新本文件。
  */
 
 import { describe, expect, it } from "vitest"
-import { validateModule2Portfolio } from "./validate"
+import { validateModule2Portfolio, validateModule2PortfolioV2, validateModule2PortfolioV3 } from "./validate"
 import { createNewModule2Portfolio, type ImageVersion, type Module2Portfolio } from "./types"
 
 const NOW = "2026-10-25T10:00:00.000Z"
+const LATER = "2026-10-25T10:30:00.000Z"
 const ASSET_A = `sha256:${"a".repeat(64)}`
 const ASSET_B = `sha256:${"b".repeat(64)}`
+const ASSET_REF = `sha256:${"c".repeat(64)}`
 
 function withSource(): Module2Portfolio {
   return {
@@ -57,6 +59,8 @@ function version(id: string, overrides: Partial<ImageVersion> = {}): ImageVersio
         supportingNote: "",
       },
     },
+    lesson3Context: null,
+    promptConfirmedAt: null,
     ...overrides,
   }
 }
@@ -78,10 +82,15 @@ function roundTrip(value: unknown): unknown {
   return JSON.parse(JSON.stringify(value))
 }
 
-describe("validateModule2Portfolio：合法输入", () => {
-  it("身份全空的首次草稿合法", () => {
+describe("validateModule2Portfolio：合法输入与白名单保留", () => {
+  it("身份全空的首次 v3 草稿合法，lesson2 与 lesson3 初始均为 null", () => {
     const result = validateModule2Portfolio(roundTrip(createNewModule2Portfolio(undefined, NOW)))
     expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.value.schemaVersion).toBe(3)
+      expect(result.value.lesson2).toBeNull()
+      expect(result.value.lesson3).toBeNull()
+    }
   })
 
   it("空字段候选草稿合法（结构合法与课堂完成分开）", () => {
@@ -102,6 +111,186 @@ describe("validateModule2Portfolio：合法输入", () => {
       expect(result.value).not.toBe(input)
       expect(result.value.imageVersions).toHaveLength(2)
     }
+  })
+
+  it("合法 v2 档案经统一解码无损迁入 v3（补 lesson3:null 与图片空课时 3 字段）", () => {
+    const v2Raw = {
+      ...(roundTrip(withImages()) as Record<string, unknown>),
+      schemaVersion: 2,
+    }
+    delete v2Raw.lesson3
+    for (const img of v2Raw.imageVersions as Record<string, unknown>[]) {
+      delete img.lesson3Context
+      delete img.promptConfirmedAt
+    }
+    expect(validateModule2PortfolioV2(v2Raw).ok).toBe(true)
+    const decoded = validateModule2Portfolio(v2Raw)
+    expect(decoded.ok).toBe(true)
+    if (!decoded.ok) return
+    expect(decoded.value.schemaVersion).toBe(3)
+    expect(decoded.value.lesson3).toBeNull()
+    expect(decoded.value.imageVersions[0]).toMatchObject({
+      recordOrigin: "lesson2-upload",
+      lesson3Context: null,
+      promptConfirmedAt: null,
+    })
+  })
+
+  it("v3 白名单完整保留 lesson3、lesson3-upload、lesson3Context、promptConfirmedAt、versionPromptReviews 等全部新字段", () => {
+    const settings = {
+      characterLabel: "林禾",
+      traits: ["黑短发", "深蓝外套", "浅色圆领衫"],
+      visualWords: ["清冷", "干净线条"],
+      paletteHexes: ["#1E293B", "#F8FAFC", "#64748B"],
+      referenceStyleId: "clean-line",
+      supportingNote: "陈叔叔戴眼镜",
+    }
+    const refVersion = version("ref-1", {
+      slot: "character-reference",
+      mainAssetId: ASSET_REF,
+      originalAssetId: ASSET_REF,
+      prompt: "角色参考图实际提示词",
+    })
+    const legacyOpening = version("legacy-open-1", {
+      slot: "opening",
+      mainAssetId: ASSET_A,
+      originalAssetId: ASSET_A,
+      prompt: "旧起格提示词",
+      recordOrigin: "legacy-v1",
+      lesson2Context: null,
+      lesson3Context: null,
+      promptConfirmedAt: null,
+    })
+    const l3Dev = version("l3-dev-1", {
+      slot: "development",
+      mainAssetId: ASSET_B,
+      originalAssetId: ASSET_B,
+      prompt: "下午楼门口，陈叔叔扶车指台阶，林禾停下手机，单格漫画无文字",
+      referenceAssetIds: [ASSET_REF],
+      toolLabel: "豆包",
+      note: "附了角色参考图",
+      recordOrigin: "lesson3-upload",
+      lesson2Context: null,
+      lesson3Context: {
+        sourceSnapshotId: "src-1",
+        slot: "development",
+        sentencesSnapshot: { opening: "起句", development: "承句" },
+        settingsSnapshot: settings,
+        sceneDescriptionSnapshot: "下午楼门口陈叔叔指台阶",
+        availableReference: { versionId: "ref-1", mainAssetId: ASSET_REF },
+        confirmedAt: NOW,
+      },
+      promptConfirmedAt: LATER,
+    })
+
+    const fullV3: Module2Portfolio = {
+      ...withSource(),
+      assetIds: [ASSET_A, ASSET_B, ASSET_REF],
+      imageVersions: [refVersion, legacyOpening, l3Dev],
+      selectedVersions: {
+        "character-reference": "ref-1",
+        opening: "legacy-open-1",
+        development: "l3-dev-1",
+      },
+      lesson3: {
+        contentVersion: 1,
+        startedAt: NOW,
+        step: 4,
+        completed: true,
+        completedAt: LATER,
+        contextConfirmation: {
+          sourceSnapshotId: "src-1",
+          storyTitle: "题目",
+          sentences: { opening: "起句", development: "承句" },
+          settingsSnapshot: settings,
+          referenceSnapshot: { versionId: "ref-1", mainAssetId: ASSET_REF },
+          confirmedAt: NOW,
+        },
+        panels: {
+          opening: {
+            sceneDescription: "夜间卧室拉窗帘，白光落在枕头",
+            promptDraft: "起格提示词草稿",
+            promptDraftBasis: {
+              sceneSentence: "起句",
+              sceneDescription: "夜间卧室拉窗帘，白光落在枕头",
+              settingsSnapshot: settings,
+            },
+            descriptionConfirmedAt: NOW,
+            descriptionConfirmedValue: "夜间卧室拉窗帘，白光落在枕头",
+          },
+          development: {
+            sceneDescription: "下午楼门口陈叔叔指台阶",
+            promptDraft: "承格提示词草稿",
+            promptDraftBasis: null,
+            descriptionConfirmedAt: NOW,
+            descriptionConfirmedValue: "下午楼门口陈叔叔指台阶",
+          },
+        },
+        panelReviews: {
+          opening: {
+            versionId: "legacy-open-1",
+            semanticSnapshot: {
+              sourceSnapshotId: "src-1",
+              sceneSentence: "起句",
+              sceneDescription: "夜间卧室拉窗帘，白光落在枕头",
+              settingsSnapshot: settings,
+              referenceSnapshot: { versionId: "ref-1", mainAssetId: ASSET_REF },
+            },
+            reviewedAt: LATER,
+          },
+          development: {
+            versionId: "l3-dev-1",
+            semanticSnapshot: {
+              sourceSnapshotId: "src-1",
+              sceneSentence: "承句",
+              sceneDescription: "下午楼门口陈叔叔指台阶",
+              settingsSnapshot: settings,
+              referenceSnapshot: { versionId: "ref-1", mainAssetId: ASSET_REF },
+            },
+            reviewedAt: LATER,
+          },
+        },
+        connectionReview: {
+          text: "两格角色衣服一致，第二格新增了陈叔叔指出照明需求的情况。",
+          confirmedAt: LATER,
+          selectedPair: { openingVersionId: "legacy-open-1", developmentVersionId: "l3-dev-1" },
+          descriptionSnapshot: {
+            opening: "夜间卧室拉窗帘，白光落在枕头",
+            development: "下午楼门口陈叔叔指台阶",
+          },
+          contextSnapshot: {
+            sourceSnapshotId: "src-1",
+            storyTitle: "题目",
+            sentences: { opening: "起句", development: "承句" },
+            settingsSnapshot: settings,
+            referenceSnapshot: { versionId: "ref-1", mainAssetId: ASSET_REF },
+          },
+          optionalIteration: null,
+        },
+        versionPromptReviews: {
+          "legacy-open-1": {
+            status: "confirmed-existing",
+            originalPromptSnapshot: "旧起格提示词",
+            actualPromptText: "旧起格提示词",
+            reviewedAt: LATER,
+            note: "核对过生成记录",
+          },
+        },
+        reviewNeeded: {
+          source: false,
+          storyboard: false,
+          sharedSettings: false,
+          openingPanel: false,
+          developmentPanel: false,
+          connection: false,
+        },
+      },
+    }
+
+    const parsed = validateModule2PortfolioV3(roundTrip(fullV3))
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+    expect(parsed.value).toEqual(fullV3)
   })
 })
 
@@ -145,6 +334,55 @@ describe("validateModule2Portfolio：拒绝", () => {
     expect(validateModule2Portfolio(roundTrip(sb)).ok).toBe(false)
   })
 
+  it("lesson3-upload 缺上下文、缺核对时间、空提示词或非法槽位一律拒绝", () => {
+    const base = withSource()
+    base.assetIds = [ASSET_A]
+    const validL3 = version("l3-1", {
+      slot: "opening",
+      prompt: "实际使用的提示词",
+      recordOrigin: "lesson3-upload",
+      lesson2Context: null,
+      lesson3Context: {
+        sourceSnapshotId: "src-1",
+        slot: "opening",
+        sentencesSnapshot: { opening: "起", development: "承" },
+        settingsSnapshot: {
+          characterLabel: "林禾",
+          traits: ["短发", "外套", "黑裤"],
+          visualWords: ["清冷", "线条"],
+          paletteHexes: ["#112233", "#445566", "#778899"],
+          referenceStyleId: null,
+          supportingNote: "",
+        },
+        sceneDescriptionSnapshot: "描述",
+        availableReference: null,
+        confirmedAt: NOW,
+      },
+      promptConfirmedAt: NOW,
+    })
+    expect(validateModule2Portfolio(roundTrip({ ...base, imageVersions: [validL3] })).ok).toBe(true)
+
+    expect(validateModule2Portfolio(roundTrip({
+      ...base,
+      imageVersions: [{ ...validL3, promptConfirmedAt: null }],
+    })).ok).toBe(false)
+
+    expect(validateModule2Portfolio(roundTrip({
+      ...base,
+      imageVersions: [{ ...validL3, prompt: "   " }],
+    })).ok).toBe(false)
+
+    expect(validateModule2Portfolio(roundTrip({
+      ...base,
+      imageVersions: [{ ...validL3, lesson3Context: null }],
+    })).ok).toBe(false)
+
+    expect(validateModule2Portfolio(roundTrip({
+      ...base,
+      imageVersions: [{ ...validL3, slot: "turn" }],
+    })).ok).toBe(false)
+  })
+
   it("重复 ID 拒绝", () => {
     const assets = withImages()
     assets.assetIds = [ASSET_A, ASSET_B, ASSET_A]
@@ -169,21 +407,39 @@ describe("validateModule2Portfolio：拒绝", () => {
     expect(bad(p => { p.createdAt = "昨天" })).toBe(false)
     expect(bad(p => { p.selectedVersions = { cover: "v1" } })).toBe(false)
     expect(bad(p => { delete p.sourceImportDraft })).toBe(false)
+    expect(bad(p => { delete p.lesson3 })).toBe(false)
     expect(validateModule2Portfolio(null).ok).toBe(false)
     expect(validateModule2Portfolio([]).ok).toBe(false)
   })
 
-  it("未知未来 schemaVersion 拒绝并说明原因；缺失或非 1、2 版本也拒绝", () => {
-    const future = { ...(roundTrip(createNewModule2Portfolio()) as object), schemaVersion: 3, futureField: { x: 1 } }
+  it("未知未来 schemaVersion（如 4）拒绝并说明原因；缺失或非 1、2、3 版本也拒绝", () => {
+    const future = { ...(roundTrip(createNewModule2Portfolio()) as object), schemaVersion: 4, futureField: { x: 1 } }
     const result = validateModule2Portfolio(future)
     expect(result.ok).toBe(false)
     if (!result.ok) {
       expect(result.reason).toBe("future-version")
       expect(result.message).toContain("更新版本")
-      expect(result.message).toContain("3")
+      expect(result.message).toContain("4")
     }
     const zero = validateModule2Portfolio({ ...(roundTrip(createNewModule2Portfolio()) as object), schemaVersion: 0 })
     expect(!zero.ok && zero.reason).toBe("invalid")
+  })
+
+  it("坏 v1 与坏 v2 输入直接拒绝，不用默认值硬修补", () => {
+    const brokenV1 = {
+      schemaVersion: 1,
+      id: "m2p-bad-v1",
+      moduleId: "module-2-ai-comic",
+    }
+    expect(validateModule2Portfolio(brokenV1).ok).toBe(false)
+
+    const v2MissingLesson2 = {
+      ...(roundTrip(withImages()) as Record<string, unknown>),
+      schemaVersion: 2,
+    }
+    delete v2MissingLesson2.lesson2
+    delete v2MissingLesson2.lesson3
+    expect(validateModule2Portfolio(v2MissingLesson2).ok).toBe(false)
   })
 })
 
