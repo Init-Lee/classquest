@@ -1,0 +1,156 @@
+{
+  "kind": "implementation-acceptance-scenarios",
+  "notAPortfolioOrCqpack": true,
+  "scenarios": [
+    {
+      "id": "A01",
+      "action": "导入合法v1、v2，含课时2参考图",
+      "expected": "旧内容不丢，lesson3初始null，图片可恢复",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A02",
+      "action": "缺来源/未完成前课直连课时3",
+      "expected": "学生被正确引导；教师可演示；4—6未开放",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A03",
+      "action": "进入3，刷新、导入、回看",
+      "expected": "初始化一次，不覆盖描述、prompt和版本",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A04",
+      "action": "改描述，再改prompt",
+      "expected": "描述触发应有复核；仅改prompt不重写旧图或清掉旧完成",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A05",
+      "action": "外部改prompt，上传起和承",
+      "expected": "每张确认各自实际文本，刷新/导出后仍对应",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A06",
+      "action": "不附参考图，或实际附一张",
+      "expected": "记录如实为空/正确资产；不默认已用",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A07",
+      "action": "上传准备中改文字、切页签",
+      "expected": "文字不丢，图仍属捕获slot；不把起存成承",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A08",
+      "action": "上传中切作品、导入、重置、退出教师",
+      "expected": "旧任务取消，不能串到新作品/学生库",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A09",
+      "action": "重复点击提交、保存失败重试",
+      "expected": "同操作不双版本；失败无假成功，原图文保留",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A10",
+      "action": "相同字节不同真实生成记录",
+      "expected": "资产去重，版本/提示词分别保留",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A11",
+      "action": "上传未选，选错slot或坏引用",
+      "expected": "不完成；正确选图后可继续",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A12",
+      "action": "已完成后换参考图/共同设定/选图",
+      "expected": "原图不删，复核绑定新状态，最终需再确认",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A13",
+      "action": "旧图在新设定下明确复核",
+      "expected": "可继续用，历史generationContext不变",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A14",
+      "action": "反思写“未发现明显问题”并给依据",
+      "expected": "可确认，不强制关键词/找错/两轮生成",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A15",
+      "action": "只完成一格后保存学习包并恢复",
+      "expected": "未完成但草稿、全部版本和prompt完整",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A16",
+      "action": "保存中立刻导出",
+      "expected": "同一成功保存revision的图文；无blob临时地址",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A17",
+      "action": "完成阶段HTML断网打开/打印",
+      "expected": "两图和文字可见、无脚本注入、教师栏空白、无评分",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A18",
+      "action": "教师载入样例浏览四关",
+      "expected": "参考图、正式起承、C1—C4都可见；不是空框",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A19",
+      "action": "教师C3、C4与提示词查看",
+      "expected": "C3真实2×2序列；C4下午为原作；模板不冒充实际制作prompt",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A20",
+      "action": "退出教师，再开学生已有档案",
+      "expected": "学生图文、完成和revision不被示范改变",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A21",
+      "action": "404一张样例、损坏一张图",
+      "expected": "明确缺图/重试，不能静默用别图替代或虚报完整",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A22",
+      "action": "桌面1366×768、手机390宽、键盘",
+      "expected": "图完整、无横向挤出，放大可关闭，主操作易找到",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A23",
+      "action": "回归课时1、2与原.cqpack",
+      "expected": "前课上传、导入、快照、门禁保持，全部模块测试与build检查",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A24",
+      "action": "导入未来schema或坏/缺资产包",
+      "expected": "不覆盖当前档案，说明原因，无自动降级",
+      "status": "not-run-in-application"
+    },
+    {
+      "id": "A25",
+      "action": "旧起承图prompt准确／可补录／无法核实",
+      "expected": "versionPromptReviews分别存确认／补录／unknown，旧记录不改；仅前两种可过G3，unknown可存草稿，往返不丢",
+      "status": "not-run-in-application"
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "sampleId": "guan-deng-lesson3",
+  "title": "关灯这件事 · 起承创作与对照",
+  "sampleType": "teacher-instructional-demo",
+  "assetOrigin": "AI-assisted-teacher-example",
+  "publicBase": "/module-2/samples/guan-deng-lesson3/",
+  "novel": "source-novel.json",
+  "demo": "teacher-demo.json",
+  "generationLog": "generation-log.json",
+  "viewer": "教师图片预览.html",
+  "images": [
+    {
+      "id": "character-reference",
+      "file": "linhe-reference.png",
+      "label": "参考图",
+      "alt": "简背景下的教学角色：短黑发、深蓝拉链外套、浅色圆领上衣、黑裤。",
+      "primary": true,
+      "mime": "image/png",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 1319127,
+      "sha256": "e9e77e03d4698d8dd0a99d66182db2dd361b1ebe799599524d16d43ae107066c"
+    },
+    {
+      "id": "opening-clear",
+      "file": "opening-clear.png",
+      "label": "正式起",
+      "alt": "夜间卧室，主人公拉窗帘并看向床，白光从帘缝漏入，落在枕头上。",
+      "primary": true,
+      "mime": "image/png",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 1862962,
+      "sha256": "0511b74bd008e9f9fa37e3cb403a9af5e7361a543ed66deaa604132bdcace1d9"
+    },
+    {
+      "id": "development-clear",
+      "file": "development-clear.png",
+      "label": "正式承",
+      "alt": "下午楼门口，深蓝外套主人公放低手机，陈叔叔扶自行车并指向台阶。",
+      "primary": true,
+      "mime": "image/png",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 2897893,
+      "sha256": "cbc1964f3cc2017fa8c29ee8977d714fdbb8704514fc54826ff76e77894f1871"
+    },
+    {
+      "id": "opening-too-close",
+      "file": "opening-too-close.png",
+      "label": "信息缺失反例",
+      "alt": "近景只看到拉窗帘的人物，床和枕头位于画外，无法直接看到光影响休息。",
+      "primary": true,
+      "mime": "image/png",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 1893764,
+      "sha256": "c12506511ea17702c49757100db4d39bb7e8293c6d06f40e05d9f413f8d6cd45"
+    },
+    {
+      "id": "development-character-drift",
+      "file": "development-character-drift.png",
+      "label": "角色漂移反例",
+      "alt": "同样的下午楼门口场景，主人公却变为较长棕发和红色卫衣。",
+      "primary": true,
+      "mime": "image/png",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 2803165,
+      "sha256": "01c6bc20b42d487fa8e5b326088cf861c19b7694f022a2817410a842ce5c2b86"
+    },
+    {
+      "id": "development-wrong-time",
+      "file": "development-wrong-time.png",
+      "label": "时段误置反例",
+      "alt": "楼门口相同人物动作被画成夜间，路灯已亮，与原作承的下午不符。",
+      "primary": true,
+      "mime": "image/png",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 2629590,
+      "sha256": "8e5732ad53afdc685fdd5a6ba08b1f2fc2c21736643a013572cbf79b065473b9"
+    },
+    {
+      "id": "opening-original-warm",
+      "file": "provenance/opening-original-warm.png",
+      "label": "制作来源",
+      "alt": "原课堂卧室图，带偏暖的灯光；本轮将灯光调整为原文中的白光。",
+      "primary": false,
+      "mime": "image/png",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 1900635,
+      "sha256": "f43926336645f671808beb79036c4202edae0f561c88b5065a2b6644d7add255"
+    },
+    {
+      "id": "upstream-panel03",
+      "file": "provenance/upstream-panel03.png",
+      "label": "历史制作参考",
+      "alt": "上游转的夜访台阶图，用于原起承图制作时的角色和风格参考；不是本课正式承。",
+      "primary": false,
+      "mime": "image/png",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 2632651,
+      "sha256": "f64b4042bcef91937f0f7e1e2f3e9e00a7b315631049323123dc7abf193c912d"
+    }
+  ]
+}

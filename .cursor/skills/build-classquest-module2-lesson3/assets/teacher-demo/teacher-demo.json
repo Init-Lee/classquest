@@ -1,0 +1,161 @@
+{
+  "sampleId": "guan-deng-lesson3",
+  "kind": "teacher-instructional-demo",
+  "studentData": false,
+  "adaptationNote": "原作主人公未命名，林禾及外观属于教学改编设定。对比图是教师构造示例，不是学生迭代记录。",
+  "sharedSettings": {
+    "characterLabel": "林禾",
+    "traits": [
+      "短黑发",
+      "深蓝拉链外套",
+      "浅色圆领上衣",
+      "黑色长裤"
+    ],
+    "visualWords": [
+      "清晰线条",
+      "明暗对比"
+    ],
+    "palette": [
+      {
+        "hex": "#152238",
+        "label": "夜蓝"
+      },
+      {
+        "hex": "#F4F7FB",
+        "label": "亮白"
+      },
+      {
+        "hex": "#5A6570",
+        "label": "阴影灰"
+      }
+    ],
+    "referenceAssetId": "character-reference",
+    "note": "色卡为整体方向，承的下午场景保留自然日光色。"
+  },
+  "panels": [
+    {
+      "slot": "opening",
+      "label": "起",
+      "assetId": "opening-clear",
+      "sceneSentence": "主人公站在卧室窗边拉紧窗帘，路灯的白光仍落在枕头上。",
+      "sceneDescription": "夜里，林禾站在卧室窗边，手正把窗帘拉拢，眉头微皱、看向床。画面要同时看见窗帘缝、室外路灯和枕头上的白色亮斑，床头灯关着，说明光从窗外漏进来。",
+      "narrativeTask": "让读者知道主人公最初的困扰：路灯影响休息。",
+      "promptTemplate": "画一幅单格漫画，表现“路灯白光影响休息”。主角林禾（教学改编称呼），短黑发、深蓝拉链外套、浅色圆领上衣、黑色长裤；清晰漫画线条，色彩随时段自然变化，保持相同人物造型。 夜里，林禾在卧室窗边拉紧窗帘，侧头看向床。构图同时包含窗帘缝、可辨认的室外路灯、床和枕头，白色光斑明确落在枕头上，室内台灯关闭。人物神情疲惫但不过分夸张。不要把画面裁成只有人物。单一瞬间，不加文字、气泡或水印。参考图按外部工具要求另行附上。",
+      "promptTemplateStatus": "课堂讲解模板，不冒充此素材的制作原提示词"
+    },
+    {
+      "slot": "development",
+      "label": "承",
+      "assetId": "development-clear",
+      "sceneSentence": "第二天下午，陈叔叔在楼门口扶着自行车指向台阶，主人公停下正在回复物业的动作。",
+      "sceneDescription": "第二天下午的楼门口，林禾站在台阶旁，手机垂在手边，目光转向陈叔叔指着的台阶。陈叔叔一手扶自行车、一手指台阶。保留两人的互动、手机、自行车和入口台阶，让人看出主人公正在听取另一种需要；不要画成夜间蹲下实测。",
+      "narrativeTask": "增加新情况：陈叔叔需要足够的照明看清道路，主人公暂缓回复。",
+      "promptTemplate": "画一幅单格漫画，表现主人公听到邻居对照明的需要。主角林禾（教学改编称呼），短黑发、深蓝拉链外套、浅色圆领上衣、黑色长裤；清晰漫画线条，色彩随时段自然变化，保持相同人物造型。 第二天下午，在普通住宅楼门口，林禾站在左侧，放低手机，听右侧陈叔叔说明。陈叔叔穿橄榄绿外套，一手扶自行车、一手指向入口台阶。台阶、自行车和手机必须看得见。日光场景，路灯不亮。主人公站着，不蹲下，不提前表现夜间观察。单一瞬间，不加文字、气泡或水印。参考图按外部工具要求另行附上。",
+      "promptTemplateStatus": "课堂讲解模板；原制作提示词另见generation-log.json"
+    }
+  ],
+  "connectionReviewExample": "接得上的地方是两图中的短黑发和深蓝外套保持一致，事情从卧室困扰推进到陈叔叔对照明的需要；目前最需要处理的是补一句“第二天下午”的时间提示，因为第一图是夜间卧室，第二图已到白天楼门口，单看图不容易确定时间间隔。",
+  "optionalCaption": "第二天下午，我正准备回复物业，陈叔叔指了指台阶。",
+  "comparisons": [
+    {
+      "id": "C1",
+      "title": "关键的信息画出来了吗？",
+      "gate": 2,
+      "optional": false,
+      "layout": "pair",
+      "a": [
+        "opening-too-close"
+      ],
+      "b": [
+        "opening-clear"
+      ],
+      "question": "两张都画出了人物的表情，哪张更能说明他为什么睡不好？",
+      "evidence": "A看得见人物和窗帘，却看不到枕头；B保留了枕头上的白色亮斑及窗帘缝。",
+      "teachingPoint": "构图服务于叙事任务；近景本身不坏，但这一格需要让读者看到困扰的原因。",
+      "suggestedChange": "把床和枕头纳入画面，在描述中明确白光落在枕头的位置。"
+    },
+    {
+      "id": "C2",
+      "title": "还是同一个角色吗？",
+      "gate": 3,
+      "optional": false,
+      "layout": "pair-with-reference",
+      "reference": "character-reference",
+      "a": [
+        "development-character-drift"
+      ],
+      "b": [
+        "development-clear"
+      ],
+      "question": "把参考图放在旁边看，哪些稳定特征变了？",
+      "evidence": "A改为棕色较长头发和红色卫衣；B延续短黑发、深蓝拉链外套和浅色上衣。",
+      "teachingPoint": "以已确定的外观检查连续性，不以哪张更漂亮来选。姿态和表情可以变化。",
+      "suggestedChange": "核对稳定特征，按工具能力附角色参考图，再观察结果；不能保证只要附图就绝不变形。"
+    },
+    {
+      "id": "C3",
+      "title": "第二格带来了什么新情况？",
+      "gate": 1,
+      "alsoAtGate": 4,
+      "optional": false,
+      "layout": "two-sequences",
+      "a": [
+        "opening-clear",
+        "opening-clear"
+      ],
+      "b": [
+        "opening-clear",
+        "development-clear"
+      ],
+      "question": "两组人物都一致，哪组让故事向前走了一步？",
+      "evidence": "A第二格重复同一卧室画面；B加入邻居、台阶、自行车和暂停回复的动作。",
+      "teachingPoint": "连续性同时包含角色稳定与故事推进；承要增加信息，不能仅再画一次起。",
+      "suggestedChange": "按承的叙事任务表现他人的需要，辅以必要原文或简短旁白。"
+    },
+    {
+      "id": "C4",
+      "title": "画风统一，时间也必须相同吗？",
+      "gate": 3,
+      "optional": true,
+      "layout": "pair",
+      "a": [
+        "development-wrong-time"
+      ],
+      "b": [
+        "development-clear"
+      ],
+      "question": "原文写“下午”，随后约“今晚”再看。哪张符合此刻？",
+      "evidence": "A为深蓝夜空且路灯已亮；B为下午日光。原文的夜间观察在转。",
+      "teachingPoint": "画风和角色可统一，场景时间必须服从原作；不要为了统一色调而改变情节。",
+      "suggestedChange": "把“第二天下午、日光、路灯未亮”写入本格描述，保留夜访给转。"
+    }
+  ],
+  "gateAssets": {
+    "1": [
+      "character-reference",
+      "opening-clear",
+      "development-clear"
+    ],
+    "2": [
+      "opening-too-close",
+      "opening-clear"
+    ],
+    "3": [
+      "character-reference",
+      "development-character-drift",
+      "development-clear",
+      "development-wrong-time"
+    ],
+    "4": [
+      "opening-clear",
+      "development-clear"
+    ]
+  },
+  "states": [
+    "empty-demonstration",
+    "loaded-complete-example",
+    "upload-opening-example"
+  ],
+  "originPolicy": "只用于教师内存/只读讲解，不是学生档案，不直接导入cqpack。",
+  "actualProductionPrompts": "generation-log.json"
+}

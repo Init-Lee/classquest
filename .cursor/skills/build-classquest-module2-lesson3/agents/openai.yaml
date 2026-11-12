@@ -1,0 +1,4 @@
+interface:
+  display_name: "ClassQuest 模块二课时3"
+  short_description: "实现起承两格创作、教师图片对照、版本记录和离线学习包"
+  default_prompt: "请使用 $build-classquest-module2-lesson3 实现 ClassQuest 模块二课时3，并检查教师演示图、对比图及保存恢复流程。"
