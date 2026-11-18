@@ -1,17 +1,30 @@
 /**
- * 文件说明：模块 2 图片资产纯逻辑回归测试。
- * 职责：锁定 SHA-256 纯 JS 兜底的标准测试向量（并与 crypto.subtle 交叉核对）、按魔数识别 PNG/JPEG/WebP 与拒绝改后缀的非图片、解码前读取文件头尺寸、EXIF 方向与显示尺寸的对应、限额判断、主图 / 缩略图尺寸规划、串行队列与版本库存去重。
- * 更新触发：sha256.ts、image-sniff.ts、image-plan.ts、serial-queue.ts、image-versions.ts、准备图片的尺寸规则或 RESOURCE_LIMITS / IMAGE_PRESETS 变化时，需要同步更新本文件；真实画布编码仍在浏览器里核对。
+ * 文件说明：模块 2 图片资产纯逻辑与上传服务回归测试。
+ * 职责：锁定 SHA-256 纯 JS 兜底的标准测试向量（并与 crypto.subtle 交叉核对）、按魔数识别 PNG/JPEG/WebP 与拒绝改后缀的非图片、解码前读取文件头尺寸、EXIF 方向与显示尺寸的对应、限额判断、主图 / 缩略图尺寸规划、串行队列、版本库存去重，以及课时 3 面板上传的前置校验冻结、深拷贝防突变与 prepareModule2Image 复用。
+ * 更新触发：sha256.ts、image-sniff.ts、image-plan.ts、serial-queue.ts、image-versions.ts、upload-panel-image.ts、准备图片的尺寸规则或 RESOURCE_LIMITS / IMAGE_PRESETS 变化时，需要同步更新本文件；真实画布编码仍在浏览器里核对。
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { sha256Hex, sha256HexFallback } from "./sha256"
 import { checkImageLimits, readImageHeader, readJpegExifOrientation, reconcileRecordedImageSize, sniffImageMime } from "./image-sniff"
 import { Module2ImageError, prepareModule2Image } from "./asset-service"
+import { captureModule2Lesson3PanelUpload, uploadModule2Lesson3PanelImage } from "./upload-panel-image"
 import { computeScaledSize, planMainImage, planThumbnail } from "./image-plan"
 import { createLimitedRunner } from "./serial-queue"
-import { addModule2ImageVersion } from "@/modules/module-2-ai-comic/domains/portfolio/image-versions"
-import { createNewModule2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import {
+  addModule2ImageVersion,
+  buildModule2Lesson2ImageVersion,
+  buildModule2Lesson3ImageVersion,
+  captureModule2Lesson3UploadContext,
+  validateAndFreezeModule2Lesson3UploadInput,
+} from "@/modules/module-2-ai-comic/domains/portfolio/image-versions"
+import { decodeModule2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/validate"
+import {
+  createNewModule2Portfolio,
+  type ImageSlot,
+  type Lesson3PanelSlot,
+  type Module2Portfolio,
+} from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import { RESOURCE_LIMITS } from "@/modules/module-2-ai-comic/constants/resource-limits"
 
 const text = (value: string) => new TextEncoder().encode(value)
@@ -273,3 +286,256 @@ describe("EXIF 方向与文件头尺寸", () => {
     }).ok).toBe(false)
   })
 })
+
+describe("课时 3 面板上传前置校验、深拷贝冻结与 prepareModule2Image 复用", () => {
+  const FIXED_NOW = "2026-11-18T08:00:00.000Z"
+  const REF_ASSET = `sha256:${"b".repeat(64)}`
+  const MAIN_ASSET = `sha256:${"c".repeat(64)}`
+
+  function makeLesson3ReadyPortfolio(): Module2Portfolio {
+    const base = createNewModule2Portfolio({ clazz: "初一（1）班", studentName: "甲", classSeatCode: "0101" }, FIXED_NOW)
+    const withSource: Module2Portfolio = {
+      ...base,
+      sourceSnapshot: {
+        id: "src-1",
+        origin: "manual",
+        filename: null,
+        sourceFileSha256: null,
+        importedAt: FIXED_NOW,
+        studentConfirmedAt: FIXED_NOW,
+        sourceConfirmedAt: null,
+        student: { ...base.student },
+        storyTitle: "关灯这件事",
+        parts: { opening: "起段", development: "承段", turn: "转段", ending: "合段" },
+        isTeachingSample: false,
+        importNote: "",
+      },
+      storyboard: {
+        sourceSnapshotId: "src-1",
+        frames: {
+          opening: { sceneSentence: "夜里卧室拉窗帘" },
+          development: { sceneSentence: "下午楼门口说话" },
+          turn: { sceneSentence: "转句" },
+          ending: { sceneSentence: "合句" },
+        },
+        confirmedAt: FIXED_NOW,
+      },
+      lesson2: {
+        contentVersion: 1,
+        startedAt: FIXED_NOW,
+        step: 4,
+        completed: true,
+        completedAt: FIXED_NOW,
+        initialVisualDirection: { words: ["清晰线条", "冷暖对比"], reason: "理由", referenceStyleId: null, confirmedAt: FIXED_NOW },
+        context: {
+          sourceSnapshotId: "src-1",
+          storyboardSnapshot: { opening: "夜里卧室拉窗帘", development: "下午楼门口说话", turn: "转句", ending: "合句" },
+        },
+        character: { label: "林禾", traits: ["短黑发", "深蓝外套", "浅色内搭"], supportingNote: "陈叔叔", confirmedAt: FIXED_NOW },
+        appearance: {
+          words: ["清晰线条", "冷暖对比"],
+          palette: [
+            { hex: "#1E293B", label: "夜蓝" },
+            { hex: "#F8FAFC", label: "亮白" },
+            { hex: "#64748B", label: "灰影" },
+          ],
+          reason: "对比清楚",
+          referenceStyleId: "clear",
+          confirmedAt: FIXED_NOW,
+        },
+        palettePromptCopiedAt: FIXED_NOW,
+        promptDraft: "课时 2 参考图草稿",
+        referenceReview: null,
+        sharedConfirmation: null,
+        reviewNeeded: { source: false, storyboard: false, reference: false },
+      },
+      lesson3: {
+        contentVersion: 1,
+        startedAt: FIXED_NOW,
+        step: 3,
+        completed: false,
+        completedAt: null,
+        contextConfirmation: null,
+        panels: {
+          opening: {
+            sceneDescription: "夜晚十点半，林禾站在窗边拉紧窗帘，枕头上有路灯白光。",
+            promptDraft: "起格草稿",
+            promptDraftBasis: null,
+            descriptionConfirmedAt: FIXED_NOW,
+            descriptionConfirmedValue: "夜晚十点半，林禾站在窗边拉紧窗帘，枕头上有路灯白光。",
+          },
+          development: {
+            sceneDescription: "第二天下午楼门口，陈叔叔扶着自行车指向台阶。",
+            promptDraft: "承格草稿",
+            promptDraftBasis: null,
+            descriptionConfirmedAt: FIXED_NOW,
+            descriptionConfirmedValue: "第二天下午楼门口，陈叔叔扶着自行车指向台阶。",
+          },
+        },
+        panelReviews: { opening: null, development: null },
+        connectionReview: {
+          text: "",
+          confirmedAt: null,
+          selectedPair: null,
+          descriptionSnapshot: null,
+          contextSnapshot: null,
+          optionalIteration: null,
+        },
+        versionPromptReviews: {},
+        reviewNeeded: { source: false, storyboard: false, sharedSettings: false, openingPanel: true, developmentPanel: true, connection: false },
+      },
+    }
+
+    const refVersion = buildModule2Lesson2ImageVersion({
+      id: "ref-v1",
+      slot: "character-reference",
+      sourceSnapshotId: "src-1",
+      mainAssetId: REF_ASSET,
+      originalAssetId: REF_ASSET,
+      prompt: "课时 2 参考图提示词",
+      referenceAssetIds: [],
+      createdAt: FIXED_NOW,
+      toolLabel: "豆包",
+      note: "",
+      lesson2Context: {
+        sourceSnapshotId: "src-1",
+        storyboardSnapshot: { opening: "夜里卧室拉窗帘", development: "下午楼门口说话", turn: "转句", ending: "合句" },
+        settingsSnapshot: {
+          characterLabel: "林禾",
+          traits: ["短黑发", "深蓝外套", "浅色内搭"],
+          visualWords: ["清晰线条", "冷暖对比"],
+          paletteHexes: ["#1E293B", "#F8FAFC", "#64748B"],
+          referenceStyleId: "clear",
+          supportingNote: "陈叔叔",
+        },
+      },
+    })
+    const added = addModule2ImageVersion(withSource, refVersion).portfolio
+    return {
+      ...added,
+      selectedVersions: { "character-reference": "ref-v1" },
+    }
+  }
+
+  it("非法 slot、空白 prompt、缺失/非法确认时间、不在库存的参考图一律在前置阶段拒绝，且不启动图片解码", async () => {
+    const portfolio = makeLesson3ReadyPortfolio()
+
+    // 1. 严禁借用 character-reference 或 turn/ending
+    expect(validateAndFreezeModule2Lesson3UploadInput(portfolio, {
+      slot: "character-reference" as unknown as Lesson3PanelSlot,
+      prompt: "实际提示词",
+      promptConfirmedAt: FIXED_NOW,
+    }).ok).toBe(false)
+    expect(validateAndFreezeModule2Lesson3UploadInput(portfolio, {
+      slot: "turn" as unknown as Lesson3PanelSlot,
+      prompt: "实际提示词",
+      promptConfirmedAt: FIXED_NOW,
+    }).ok).toBe(false)
+
+    // 2. 空白实际提示词拒绝
+    expect(validateAndFreezeModule2Lesson3UploadInput(portfolio, {
+      slot: "opening",
+      prompt: "   \n\t ",
+      promptConfirmedAt: FIXED_NOW,
+    }).ok).toBe(false)
+
+    // 3. 空或非 ISO 确认时间拒绝
+    expect(validateAndFreezeModule2Lesson3UploadInput(portfolio, {
+      slot: "opening",
+      prompt: "实际提示词",
+      promptConfirmedAt: "",
+    }).ok).toBe(false)
+    expect(validateAndFreezeModule2Lesson3UploadInput(portfolio, {
+      slot: "opening",
+      prompt: "实际提示词",
+      promptConfirmedAt: "not-a-date",
+    }).ok).toBe(false)
+
+    // 4. 伪造不在档案库存中的参考图资产编号拒绝
+    expect(validateAndFreezeModule2Lesson3UploadInput(portfolio, {
+      slot: "opening",
+      prompt: "实际提示词",
+      promptConfirmedAt: FIXED_NOW,
+      referenceAssetIds: [`sha256:${"f".repeat(64)}`],
+    }).ok).toBe(false)
+
+    // 5. uploadModule2Lesson3PanelImage 在前置校验不通过时绝不调用 prepareModule2Image 解码
+    let decodeCalled = 0
+    const rejected = await uploadModule2Lesson3PanelImage({
+      file: new Blob([pngHeader(4, 4, 2)], { type: "image/png" }),
+      input: { slot: "opening", prompt: "  ", promptConfirmedAt: FIXED_NOW },
+      captureUpload: input => captureModule2Lesson3PanelUpload({
+        getCurrent: () => portfolio,
+        createImageCapture: payload => ({
+          ...payload,
+          operationId: "op-1",
+          portfolioId: portfolio.id,
+          generation: 1,
+          imageEpoch: 1,
+          session: "student",
+        }),
+      }, input),
+      submit: async () => { throw new Error("不应进入 submit") },
+      prepareDeps: {
+        decode: async () => { decodeCalled += 1; return { width: 4, height: 4, close() {} } },
+      },
+    })
+    expect(rejected.status).toBe("failed")
+    expect(decodeCalled).toBe(0)
+  })
+
+  it("构造的 lesson3-upload 版本通过 v3 白名单校验，深拷贝冻结隔绝外部突变，且默认绝不自动填入参考图", () => {
+    const portfolio = makeLesson3ReadyPortfolio()
+    const ctx = captureModule2Lesson3UploadContext(portfolio, "opening", FIXED_NOW)
+    expect(ctx).not.toBeNull()
+    if (!ctx) return
+    expect(ctx.availableReference).toEqual({ versionId: "ref-v1", mainAssetId: REF_ASSET })
+
+    // 未勾选附图：referenceAssetIds 必须严格为空数组 []
+    const frozenNoRef = validateAndFreezeModule2Lesson3UploadInput(portfolio, {
+      slot: "opening",
+      prompt: "核对后的起格实际提示词",
+      promptConfirmedAt: FIXED_NOW,
+      toolName: "  即梦 AI  ",
+    })
+    expect(frozenNoRef.ok).toBe(true)
+    if (!frozenNoRef.ok) return
+    expect(frozenNoRef.value.referenceAssetIds).toEqual([])
+    expect(frozenNoRef.value.toolLabel).toBe("即梦 AI")
+
+    // 外部篡改原档案对象数组，不影响已冻结的 lesson3Context
+    portfolio.lesson2!.character.traits.push("被外部追加的特征")
+    expect(frozenNoRef.value.lesson3Context.settingsSnapshot.traits).toEqual(["短黑发", "深蓝外套", "浅色内搭"])
+
+    const version = buildModule2Lesson3ImageVersion({
+      id: "l3-open-v1",
+      slot: frozenNoRef.value.slot,
+      sourceSnapshotId: frozenNoRef.value.sourceSnapshotId,
+      mainAssetId: MAIN_ASSET,
+      originalAssetId: MAIN_ASSET,
+      prompt: frozenNoRef.value.prompt,
+      promptConfirmedAt: frozenNoRef.value.promptConfirmedAt,
+      referenceAssetIds: frozenNoRef.value.referenceAssetIds,
+      createdAt: FIXED_NOW,
+      toolLabel: frozenNoRef.value.toolLabel,
+      note: "",
+      lesson3Context: frozenNoRef.value.lesson3Context,
+    })
+    expect(version.recordOrigin).toBe("lesson3-upload")
+    expect(version.lesson2Context).toBeNull()
+    expect(version.promptConfirmedAt).toBe(FIXED_NOW)
+    expect(version.referenceAssetIds).toEqual([])
+
+    const nextPortfolio = addModule2ImageVersion(portfolio, version).portfolio
+    const decoded = decodeModule2Portfolio(JSON.parse(JSON.stringify(nextPortfolio)))
+    expect(decoded.ok).toBe(true)
+
+    // 工厂函数防御性拦截非法 slot
+    expect(() => buildModule2Lesson3ImageVersion({
+      ...version,
+      id: "bad-slot",
+      slot: "other" as ImageSlot as Lesson3PanelSlot,
+    })).toThrow()
+  })
+})
+

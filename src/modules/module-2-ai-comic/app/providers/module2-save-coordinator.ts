@@ -1,25 +1,38 @@
 /**
- * 文件说明：模块 2 本地优先保存协调器。
- * 职责：同步合并函数式乐观更新、串行写入（合并连续保存，只写最新内存态）、flush、代次失效（替换 / 新建 / 清除 / 换来源后旧排队保存作废），并对外发布 saveState（idle / saving / saved / error）；
- *       图片提交走同一条队列：准备完成后核对代次、档案和来源，再用最新内存档案合并新版本。已进入事务的短提交先完成，再允许切换上下文。
- *       “saved” 只在持久化 Promise（即数据库事务完成）resolve 后才发布，失败时保留内存输入。清除当前档案不改保存状态条文案。
- *       课时 2 最终确认走 commitWhenSaved：事务成功后才发布完成状态。
- * 更新触发：模块 2 保存队列、图片提交、教师内存图片暂存、最终确认的发布时机、flush、替换 / 新建 / 清除 / 换来源语义、saveState 状态机或错误传播变化时，需要同步更新本文件与协调器回归测试。
+ * 文件说明：模块 2 本地优先单一保存协调器。
+ * 职责：同步合并函数式乐观更新、串行写入（合并连续保存，只写最新内存态）、flush（等待在途图片任务与排队写入完成）、代次与会话失效（替换 / 新建 / 清除 / 换来源 / 切教师模式后旧任务作废），并对外发布 saveState；
+ *       图片提交与文字保存走同一条串行队列：按上传捕获判别联合（lesson2-upload / lesson3-upload）深拷贝冻结并在提交时基于最新文字状态追加新版本，不自动改选图或完成态；同 operationId 幂等只写一次，“saved” 只在持久化事务 resolve 后发布。
+ * 更新触发：模块 2 保存队列、课时 2/3 图片捕获与分发、教师内存图片暂存、最终确认发布时机、导出等待、代次失效或错误恢复语义变化时，需要同步更新本文件与协调器回归测试。
  */
 
 import { IMAGE_PRESETS } from "@/modules/module-2-ai-comic/constants/resource-limits"
-import { addModule2ImageVersion, buildModule2Lesson2ImageVersion } from "@/modules/module-2-ai-comic/domains/portfolio/image-versions"
+import {
+  addModule2ImageVersion,
+  buildModule2Lesson2ImageVersion,
+  buildModule2Lesson3ImageVersion,
+  cloneModule2ImageUploadCapture,
+  cloneModule2Lesson2GenerationContext,
+  cloneModule2Lesson3GenerationContext,
+  isModule2Lesson3PanelSlot,
+  isValidModule2IsoTimestamp,
+} from "@/modules/module-2-ai-comic/domains/portfolio/image-versions"
 import {
   MODULE2_IMAGE_STUDENT_MESSAGES,
   module2ImageResult,
+  type Module2CreateImageCaptureInput,
+  type Module2CreateLesson2ImageCaptureInput,
+  type Module2CreateLesson3ImageCaptureInput,
   type Module2ImageSession,
   type Module2ImageSubmitResult,
   type Module2ImageUploadCapture,
+  type Module2Lesson2ImageUploadCapture,
+  type Module2Lesson3ImageUploadCapture,
   type PreparedModule2Image,
 } from "@/modules/module-2-ai-comic/domains/portfolio/image-submit"
 import {
   createModule2Id,
   type AssetId,
+  type ImageVersion,
   type Module2Portfolio,
   type Module2StoredAsset,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
@@ -123,32 +136,62 @@ export class Module2SaveCoordinator {
     return this.imageEpoch
   }
 
-  /** 点击上传时抄下代次、档案和会话。准备图片仍在这条调用之外进行。 */
-  createImageCapture(
-    input: Omit<Module2ImageUploadCapture, "operationId" | "portfolioId" | "generation" | "imageEpoch" | "session">,
-  ): Module2ImageUploadCapture {
+  /** 点击上传确认时同步抄下代次、档案、会话并深拷贝冻结上下文。图片解码准备仍在这条调用之外进行。 */
+  createImageCapture(input: Module2CreateLesson3ImageCaptureInput): Module2Lesson3ImageUploadCapture
+  createImageCapture(input: Module2CreateLesson2ImageCaptureInput): Module2Lesson2ImageUploadCapture
+  createImageCapture(input: Module2CreateImageCaptureInput): Module2ImageUploadCapture
+  createImageCapture(input: Module2CreateImageCaptureInput): Module2ImageUploadCapture {
     if (!this.current) throw new Error("当前没有可更新的模块二学习记录。")
-    const context = input.lesson2Context
-    return {
-      ...input,
-      prompt: input.prompt,
-      referenceAssetIds: [...input.referenceAssetIds],
-      lesson2Context: {
-        sourceSnapshotId: context.sourceSnapshotId,
-        storyboardSnapshot: { ...context.storyboardSnapshot },
-        settingsSnapshot: {
-          ...context.settingsSnapshot,
-          traits: [...context.settingsSnapshot.traits],
-          visualWords: [...context.settingsSnapshot.visualWords],
-          paletteHexes: [...context.settingsSnapshot.paletteHexes],
-        },
-      },
+    const baseMeta = {
       operationId: createModule2Id("m2op"),
       portfolioId: this.current.id,
       generation: this.generation,
       imageEpoch: this.imageEpoch,
       session: this.session,
     }
+
+    if (input.origin === "lesson3-upload") {
+      if (!isModule2Lesson3PanelSlot(input.slot)) {
+        throw new Error(`课时 3 上传槽位非法：${String(input.slot)}`)
+      }
+      if (input.prompt.trim() === "") {
+        throw new Error("课时 3 上传图片必须核对并填写非空实际提示词。")
+      }
+      if (!isValidModule2IsoTimestamp(input.promptConfirmedAt)) {
+        throw new Error("课时 3 上传图片必须提供有效的提示词核对时间。")
+      }
+      if (!input.lesson3Context || input.lesson3Context.slot !== input.slot) {
+        throw new Error("课时 3 生成上下文缺失或与槽位不一致。")
+      }
+      const capture: Module2Lesson3ImageUploadCapture = {
+        ...baseMeta,
+        origin: "lesson3-upload",
+        slot: input.slot,
+        sourceSnapshotId: input.sourceSnapshotId,
+        prompt: input.prompt,
+        promptConfirmedAt: input.promptConfirmedAt,
+        note: input.note,
+        toolLabel: input.toolLabel.trim(),
+        referenceAssetIds: [...new Set(input.referenceAssetIds)],
+        activate: input.activate,
+        lesson3Context: cloneModule2Lesson3GenerationContext(input.lesson3Context),
+      }
+      return capture
+    }
+
+    const lesson2Capture: Module2Lesson2ImageUploadCapture = {
+      ...baseMeta,
+      origin: "lesson2-upload",
+      slot: input.slot,
+      sourceSnapshotId: input.sourceSnapshotId,
+      prompt: input.prompt,
+      note: input.note,
+      toolLabel: input.toolLabel,
+      referenceAssetIds: [...input.referenceAssetIds],
+      activate: input.activate,
+      lesson2Context: cloneModule2Lesson2GenerationContext(input.lesson2Context),
+    }
+    return lesson2Capture
   }
 
   /**
@@ -165,7 +208,7 @@ export class Module2SaveCoordinator {
 
   /**
    * 先写入数据库，成功后才把这份档案发布为当前内存态。
-   * 课时 2 最终确认用它：失败或还在写入时，首页仍看到确认前的档案。
+   * 课时最终完成确认用它：失败或还在写入时，外部仍看到确认前的档案。
    * 写入期间暂时锁住其他修改，避免把完成状态和更新的草稿缠在一起。
    */
   async commitWhenSaved(updater: Module2PortfolioUpdater): Promise<Module2Portfolio> {
@@ -310,20 +353,23 @@ export class Module2SaveCoordinator {
 
   /**
    * 提交一张已经准备好的图片。同一 operationId 成功后再次调用不会再新增版本。
-   * 文字保存状态不受这次失败影响。
+   * 入队前再次深拷贝冻结 capture，防止排队期间外部引用修改；文字保存状态不受单次图片失败影响。
    */
   submitPreparedImage(prepared: PreparedModule2Image, capture: Module2ImageUploadCapture): Promise<Module2ImageSubmitResult> {
-    const inflight = this.inflightByOperation.get(capture.operationId)
+    const frozenCapture = cloneModule2ImageUploadCapture(capture)
+    const inflight = this.inflightByOperation.get(frozenCapture.operationId)
     if (inflight) return inflight
-    const replay = this.replaySucceeded(capture)
+    const replay = this.replaySucceeded(frozenCapture)
     if (replay) return Promise.resolve(replay)
-    let result = module2ImageResult("failed", capture.operationId, MODULE2_IMAGE_STUDENT_MESSAGES.saveFailed)
+    let result = module2ImageResult("failed", frozenCapture.operationId, MODULE2_IMAGE_STUDENT_MESSAGES.saveFailed)
     const promise = this.enqueue(async () => {
-      result = await this.runImageCommand(prepared, capture)
+      result = await this.runImageCommand(prepared, frozenCapture)
     }, false).then(() => result)
-    this.inflightByOperation.set(capture.operationId, promise)
+    this.inflightByOperation.set(frozenCapture.operationId, promise)
     void promise.finally(() => {
-      if (this.inflightByOperation.get(capture.operationId) === promise) this.inflightByOperation.delete(capture.operationId)
+      if (this.inflightByOperation.get(frozenCapture.operationId) === promise) {
+        this.inflightByOperation.delete(frozenCapture.operationId)
+      }
     })
     return promise
   }
@@ -337,19 +383,30 @@ export class Module2SaveCoordinator {
     return module2ImageResult("saved", capture.operationId, "", this.current, done.versionId)
   }
 
-  private async runImageCommand(
+  private buildVersionFromCapture(
     prepared: PreparedModule2Image,
     capture: Module2ImageUploadCapture,
-  ): Promise<Module2ImageSubmitResult> {
-    const cancelled = module2ImageResult("cancelled", capture.operationId, MODULE2_IMAGE_STUDENT_MESSAGES.contextSwitched)
-    if (!this.contextStillMatches(capture)) return cancelled
-    const replay = this.replaySucceeded(capture)
-    if (replay) return replay
-    const latest = this.current
-    if (!latest) return cancelled
-    const now = new Date().toISOString()
-    const version = buildModule2Lesson2ImageVersion({
-      id: createModule2Id("m2v"),
+    now: string,
+  ): ImageVersion {
+    const id = createModule2Id("m2v")
+    if (capture.origin === "lesson3-upload") {
+      return buildModule2Lesson3ImageVersion({
+        id,
+        slot: capture.slot,
+        sourceSnapshotId: capture.sourceSnapshotId,
+        mainAssetId: prepared.main.assetId,
+        originalAssetId: prepared.original.assetId,
+        prompt: capture.prompt,
+        promptConfirmedAt: capture.promptConfirmedAt,
+        referenceAssetIds: [...capture.referenceAssetIds],
+        createdAt: now,
+        toolLabel: capture.toolLabel,
+        note: capture.note,
+        lesson3Context: capture.lesson3Context,
+      })
+    }
+    return buildModule2Lesson2ImageVersion({
+      id,
       slot: capture.slot,
       sourceSnapshotId: capture.sourceSnapshotId,
       mainAssetId: prepared.main.assetId,
@@ -361,6 +418,54 @@ export class Module2SaveCoordinator {
       note: capture.note,
       lesson2Context: capture.lesson2Context,
     })
+  }
+
+  private referencesExistInPortfolio(
+    portfolio: Module2Portfolio,
+    prepared: PreparedModule2Image,
+    capture: Module2ImageUploadCapture,
+  ): boolean {
+    const knownAssets = new Set<AssetId>([
+      ...portfolio.assetIds,
+      prepared.original.assetId,
+      prepared.main.assetId,
+    ])
+    for (const refAssetId of capture.referenceAssetIds) {
+      if (!knownAssets.has(refAssetId)) return false
+    }
+    if (capture.origin === "lesson3-upload" && capture.lesson3Context.availableReference) {
+      const avail = capture.lesson3Context.availableReference
+      if (!knownAssets.has(avail.mainAssetId)) return false
+      if (!portfolio.imageVersions.some(item => item.id === avail.versionId)) return false
+    }
+    return true
+  }
+
+  private async runImageCommand(
+    prepared: PreparedModule2Image,
+    capture: Module2ImageUploadCapture,
+  ): Promise<Module2ImageSubmitResult> {
+    const cancelled = module2ImageResult("cancelled", capture.operationId, MODULE2_IMAGE_STUDENT_MESSAGES.contextSwitched)
+    if (!this.contextStillMatches(capture)) return cancelled
+    const replay = this.replaySucceeded(capture)
+    if (replay) return replay
+    const latest = this.current
+    if (!latest) return cancelled
+
+    if (!this.referencesExistInPortfolio(latest, prepared, capture)) {
+      return module2ImageResult("failed", capture.operationId, MODULE2_IMAGE_STUDENT_MESSAGES.saveFailed, latest)
+    }
+
+    const now = new Date().toISOString()
+    let version: ImageVersion
+    try {
+      version = this.buildVersionFromCapture(prepared, capture, now)
+    } catch (error) {
+      console.error("[module2 persistence] invalid image capture payload", error)
+      return module2ImageResult("failed", capture.operationId, MODULE2_IMAGE_STUDENT_MESSAGES.saveFailed, latest)
+    }
+
+    // 基于队列最新文字状态追加新 ImageVersion 与库存资产，绝不拿上传开始时的旧档案覆盖期间输入的文字，也不改写选图指针。
     const added = addModule2ImageVersion(latest, version)
     const snapshot: Module2Portfolio = { ...added.portfolio, updatedAt: now }
     const addedIds = new Set(added.addedAssetIds)

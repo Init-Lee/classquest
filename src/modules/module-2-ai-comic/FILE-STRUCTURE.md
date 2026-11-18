@@ -17,10 +17,11 @@ module-2-ai-comic/
 │   │   ├── Module2TopProgress.tsx           # 顶部六课时进度
 │   │   └── module2-top-progress-state.ts    # 顶部进度纯函数状态
 │   ├── providers/
-│   │   ├── Module2Provider.tsx              # 学生档案加载／自动创建、保存状态、清除当前档案、教师模式
-│   │   ├── module2-save-coordinator.ts      # 唯一保存协调器：文字、图片提交、导入、重置同一队列；教师会话可暂存内存图
+│   │   ├── Module2Provider.tsx              # 学生档案加载／自动创建、保存状态、清除当前档案、课时 2/3 图片上传捕获与提交、教师模式
+│   │   ├── module2-save-coordinator.ts      # 唯一保存协调器：文字、课时 2/3 图片分发提交、导入、重置同一队列；教师会话可暂存内存图
 │   │   ├── module2-save-coordinator.regression.test.ts
-│   │   ├── module2-image-save.regression.test.ts # A11–A17：文字不丢、旧任务失效、教师隔离、缩略图可重建
+│   │   ├── module2-image-save.regression.test.ts # 课时 2 A11–A17：文字不丢、旧任务失效、教师隔离、缩略图可重建
+│   │   ├── module2-lesson3-image-save.regression.test.ts # 课时 3 A05–A10/A16/A23：逐图提示词核对、附图如实记录、并发改字切页签不串格、教师隔离与课时 2 回归
 │   │   └── module2-teacher-mode.ts          # 教师模式内存档案、内存图片和缩略图；退出释放；导入／重置不写学生库
 │   └── lesson-registry.ts                   # 六课时注册表与访问规则纯函数（课时 1 完成看真实门禁）
 ├── constants/
@@ -41,8 +42,8 @@ module-2-ai-comic/
 │   ├── lesson3-selectors.ts                 # 课时 3 前课承接、G1—G4 纯函数门禁、旧图提示词核对判定与差异计算
 │   ├── lesson3-update.ts                    # 课时 3 初始化一次、失效矩阵、选图复核与旧图提示词补核对（第 1 批，页面待开放）
 │   ├── lesson3-update.regression.test.ts    # 课时 3 v3 迁移、门禁、失效矩阵、旧图补核对与学习包往返回归
-│   ├── image-versions.ts                    # 档案内图片版本与资产清单的纯函数追加；课时 2 上传必须带生成上下文
-│   └── image-submit.ts                      # 已准备图片的提交参数，以及给学生看的四句图片短句
+│   ├── image-versions.ts                    # 档案内图片版本与资产清单追加；课时 2 与课时 3 上传上下文冻结与版本工厂
+│   └── image-submit.ts                      # 按课时判别的图片上传捕获联合（lesson2-upload / lesson3-upload）、提交参数与学生四句短句
 ├── infra/persistence/
 │   ├── indexeddb/
 │   │   ├── connection.ts                    # 数据库 classquest-module2-v1 与四个 store 的定义、连接
@@ -56,7 +57,8 @@ module-2-ai-comic/
 ├── features/
 │   ├── assets/
 │   │   ├── asset-service.ts                 # 事务外准备图片：识别、文件头尺寸、解码显示尺寸、主图／缩略图；不重编码原图
-│   │   ├── upload-reference-image.ts        # 先准备图片，再把结果交给保存协调器的提交接口
+│   │   ├── upload-reference-image.ts        # 课时 2 参考图上传：先准备图片，再把结果交给保存协调器的提交接口
+│   │   ├── upload-panel-image.ts            # 课时 3 起承漫画图上传：前置校验冻结槽位／实际提示词／实际附图并登记在途任务，复用 prepareModule2Image 后提交协调器
 │   │   ├── image-sniff.ts                   # 按魔数识别 MIME、读文件头尺寸、JPEG 方向和上限检查
 │   │   ├── image-plan.ts                    # 主图／缩略图尺寸与格式规划
 │   │   ├── image-canvas.ts                  # 解码（按 EXIF 方向）、透明检测、canvas 输出

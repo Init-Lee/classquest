@@ -1,13 +1,15 @@
 /**
- * 文件说明：模块 2 已准备图片的提交参数，以及给学生看的图片短句。
- * 职责：把“准备图片”和“提交图片”之间的数据放在领域层。保存协调器和上传入口都用这些类型，Provider 不必引用图片准备服务里的类型。
- * 更新触发：提交参数、操作结果、或下面四句学生文案变化时，需要同步更新本文件、保存协调器和回归测试。
+ * 文件说明：模块 2 已准备图片的上传捕获判别联合、提交参数与学生端提示短句定义。
+ * 职责：在领域层定义“事务外图片准备”与“保存协调器原子提交”之间的数据契约，用 origin 判别联合严格区分课时 2 参考图上传（lesson2-upload）与课时 3 起承漫画图上传（lesson3-upload），确保 Provider 与协调器不依赖图片准备服务实现。
+ * 更新触发：图片上传捕获字段、判别来源（origin）、课时 2/3 生成上下文载荷、提交结果结构或学生可见四句短句变化时，需要同步更新本文件、image-versions.ts、module2-save-coordinator.ts 与相关回归测试。
  */
 
 import type {
   AssetId,
   ImageSlot,
   Lesson2GenerationContext,
+  Lesson3GenerationContext,
+  Lesson3PanelSlot,
   Module2Portfolio,
   Module2StoredAsset,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
@@ -37,23 +39,68 @@ export interface PreparedModule2Image {
 
 export type Module2ImageSession = "student" | "teacher"
 
-/** 点击上传时冻结的上下文。准备完成后再拿它核对，不能改用准备结束时的新档案。 */
-export interface Module2ImageUploadCapture {
+export type Module2ImageUploadOrigin = "lesson2-upload" | "lesson3-upload"
+
+/** 点击上传时冻结的公共协调器令牌与基础元数据。准备完成后再拿它核对，不能改用准备结束时的新草稿。 */
+export interface Module2ImageUploadCaptureBase {
   operationId: string
   portfolioId: string
   generation: number
   imageEpoch: number
   session: Module2ImageSession
   sourceSnapshotId: string
+  /** 本张图片实际使用的提示词文本。 */
   prompt: string
-  lesson2Context: Lesson2GenerationContext
-  slot: ImageSlot
   note: string
+  /** 外部绘图工具名称（选填，已清洗首尾空白）。 */
   toolLabel: string
+  /** 仅包含本次实际附给外部工具的参考图资产 ID；参考图可用不等于实际已附，未附图时为空数组。 */
   referenceAssetIds: AssetId[]
-  /** 开发夹具可关；学生上传保持默认，会写成活动档案。 */
+  /** 开发夹具可关；学生上传保持默认 true，会写成活动档案。 */
   activate: boolean
 }
+
+/** 课时 2 上传捕获分支（角色参考图及开发夹具）。 */
+export interface Module2Lesson2ImageUploadCapture extends Module2ImageUploadCaptureBase {
+  origin: "lesson2-upload"
+  slot: ImageSlot
+  lesson2Context: Lesson2GenerationContext
+}
+
+/** 课时 3 上传捕获分支（仅限起 opening / 承 development 两格漫画图，含逐张提示词核对时间与冻结快照）。 */
+export interface Module2Lesson3ImageUploadCapture extends Module2ImageUploadCaptureBase {
+  origin: "lesson3-upload"
+  slot: Lesson3PanelSlot
+  /** 学生点击“确认记录并保存这张”的非空 ISO 8601 时间字符串。 */
+  promptConfirmedAt: string
+  lesson3Context: Lesson3GenerationContext
+}
+
+/** 按课时来源区分的图片上传捕获判别联合。 */
+export type Module2ImageUploadCapture =
+  | Module2Lesson2ImageUploadCapture
+  | Module2Lesson3ImageUploadCapture
+
+/**
+ * 协调器 createImageCapture 的输入判别联合：
+ * - 课时 2 分支允许省略 origin（默认补为 "lesson2-upload"），保持既有调用方 100% 向后兼容；
+ * - 课时 3 分支必须显式传入 origin: "lesson3-upload"、合法起承 slot、非空 promptConfirmedAt 与 lesson3Context。
+ */
+export type Module2CreateLesson2ImageCaptureInput = Omit<
+  Module2Lesson2ImageUploadCapture,
+  "origin" | "operationId" | "portfolioId" | "generation" | "imageEpoch" | "session"
+> & {
+  origin?: "lesson2-upload"
+}
+
+export type Module2CreateLesson3ImageCaptureInput = Omit<
+  Module2Lesson3ImageUploadCapture,
+  "operationId" | "portfolioId" | "generation" | "imageEpoch" | "session"
+>
+
+export type Module2CreateImageCaptureInput =
+  | Module2CreateLesson2ImageCaptureInput
+  | Module2CreateLesson3ImageCaptureInput
 
 export type Module2ImageSubmitStatus = "saved" | "failed" | "cancelled"
 
@@ -61,7 +108,7 @@ export interface Module2ImageSubmitResult {
   status: Module2ImageSubmitStatus
   /** 这一次要给学生看的那一句。成功时为空，页面用处理中的短句。 */
   message: string
-  /** 四句都在结果里，下一批页面直接取，不再各写一套。 */
+  /** 四句都在结果里，页面直接取，不再各写一套。 */
   studentMessages: typeof MODULE2_IMAGE_STUDENT_MESSAGES
   operationId: string
   portfolio: Module2Portfolio | null

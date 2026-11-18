@@ -1,22 +1,31 @@
 /**
- * 文件说明：模块 2 学习档案 Provider。
- * 职责：从本机数据库读取活动档案、学生首次进入课时 1 时按需创建空草稿档案；通过保存协调器提供乐观更新、串行保存、flush、重试、原子替换和已准备图片的提交，并发布 saveState；
- *       教师讲解模式使用独立内存档案、内存图片和内存缩略图，不碰数据库。替换学生档案一律 no-op。退出或重置时释放演示图片。
- * 更新触发：模块 2 状态容器字段、仓库边界、图片提交、教师内存图片暂存、课时 2 最终确认的发布时机、阶段快照读取当前内存档案、首次建档策略、保存状态展示、导入替换、清除当前档案或教师模式隔离规则变化时，需要同步更新本文件。
+ * 文件说明：模块 2 学习档案与单一保存队列 Provider。
+ * 职责：从本机数据库读取活动档案、学生首次进入课时 1 时按需创建空草稿档案；通过保存协调器提供乐观更新、串行保存、flush、重试、原子替换，以及课时 2 参考图与课时 3 起承漫画图的上传捕获冻结和已准备图片提交，并发布 saveState；
+ *       教师讲解模式使用独立内存档案、内存图片和内存缩略图，不碰学生数据库；替换/清除学生档案在教师模式下一律 no-op，退出或重置教师模式时使旧演示在途上传作废并释放内存图片。
+ * 更新触发：模块 2 状态容器字段、仓库边界、课时 2/3 图片上传捕获与提交入口、教师内存图片暂存与隔离释放、最终确认发布时机、阶段快照读取当前内存档案、首次建档策略或保存状态展示变化时，需要同步更新本文件。
  */
 /* eslint-disable react-refresh/only-export-components */
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
-import { captureModule2Lesson2UploadContext } from "@/modules/module-2-ai-comic/domains/portfolio/image-versions"
-import type {
-  Module2ImageSubmitResult,
-  Module2ImageUploadCapture,
-  PreparedModule2Image,
+import {
+  captureModule2Lesson2UploadContext,
+  validateAndFreezeModule2Lesson3UploadInput,
+  type Module2Lesson3UploadInput,
+} from "@/modules/module-2-ai-comic/domains/portfolio/image-versions"
+import {
+  MODULE2_IMAGE_STUDENT_MESSAGES,
+  module2ImageResult,
+  type Module2ImageSubmitResult,
+  type Module2ImageUploadCapture,
+  type Module2Lesson2ImageUploadCapture,
+  type Module2Lesson3ImageUploadCapture,
+  type PreparedModule2Image,
 } from "@/modules/module-2-ai-comic/domains/portfolio/image-submit"
 import {
+  createModule2Id,
   createNewModule2Portfolio,
-  type ImageSlot,
   type AssetId,
+  type ImageSlot,
   type Module2Portfolio,
   type Module2StoredAsset,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
@@ -32,6 +41,11 @@ import {
   runModule2StudentArchiveMutation,
 } from "@/modules/module-2-ai-comic/app/providers/module2-teacher-mode"
 
+export type Module2Lesson3PanelCaptureInput = Omit<Module2Lesson3UploadInput, "promptConfirmedAt"> & {
+  /** 点击“确认记录并保存这张”的非空 ISO 时间字符串；省略时自动取点击时刻，显式传空串或非法时间则拒绝。 */
+  promptConfirmedAt?: string
+}
+
 interface Module2ContextValue {
   /** 当前生效档案：教师模式下为内存演示档案，学生模式为本机活动档案（尚未建档时为 null）。 */
   portfolio: Module2Portfolio | null
@@ -44,7 +58,7 @@ interface Module2ContextValue {
   flushPortfolio: () => Promise<Module2Portfolio>
   /** 保存协调器里的当前档案。阶段快照用它发现生成途中是否换了作品。 */
   readLivePortfolio: () => Module2Portfolio | null
-  /** 事务成功后才发布。课时 2 最终确认用它，失败时不要提前当成已完成。 */
+  /** 事务成功后才发布。课时最终确认用它，失败时不要提前当成已完成。 */
   commitWhenSaved: (updater: (current: Module2Portfolio) => Module2Portfolio) => Promise<Module2Portfolio>
   /** 读取当前学生或教师会话自己的图片，不跨到另一边的库。 */
   readReferenceAsset: (assetId: AssetId) => Promise<Module2StoredAsset | null>
@@ -52,15 +66,28 @@ interface Module2ContextValue {
   stageTeacherMemoryAsset: (asset: Module2StoredAsset) => Promise<boolean>
   retrySave: () => void
   ensureStudentPortfolio: () => Promise<Module2Portfolio | null>
-  /** 阶段 C 导入学习包使用；教师模式下 no-op 返回 false。 */
+  /** 导入学习包使用；教师模式下 no-op 返回 false。 */
   replaceStudentPortfolio: (portfolio: Module2Portfolio, assets: Module2StoredAsset[]) => Promise<boolean>
   /** 只清除模块二当前档案；教师模式下 no-op 返回 false，不写数据库。 */
   clearStudentPortfolio: () => Promise<boolean>
-  /** 点击上传时抄下当前档案、代次、来源、设定和学生核实过的提示词。 */
-  captureReferenceImageUpload: (input: { prompt: string; slot?: ImageSlot; note?: string; toolLabel?: string }) => { ok: true; capture: Module2ImageUploadCapture } | { ok: false; message: string }
-  /** 提交一张已经准备好的图片。页面不要自己写数据库。 */
+  /** 课时 2：点击上传时抄下当前档案、代次、来源、设定和学生核实过的提示词。 */
+  captureReferenceImageUpload: (input: {
+    prompt: string
+    slot?: ImageSlot
+    note?: string
+    toolLabel?: string
+  }) => { ok: true; capture: Module2Lesson2ImageUploadCapture } | { ok: false; message: string }
+  /** 课时 3：点击“确认记录并保存这张”时校验并冻结起/承槽位、实际提示词、确认时间、实际附图与上下文快照（学生与教师演示共用）。 */
+  captureLesson3PanelImageUpload: (
+    input: Module2Lesson3PanelCaptureInput,
+  ) => { ok: true; capture: Module2Lesson3ImageUploadCapture } | { ok: false; message: string }
+  /** 提交一张已经准备好的图片（支持课时 2 与课时 3，按会话写入本机库或教师内存库）。页面不要自己写数据库。 */
+  submitPreparedImage: (prepared: PreparedModule2Image, capture: Module2ImageUploadCapture) => Promise<Module2ImageSubmitResult>
+  /** 课时 2 兼容别名：等价于 submitPreparedImage。 */
   submitPreparedReferenceImage: (prepared: PreparedModule2Image, capture: Module2ImageUploadCapture) => Promise<Module2ImageSubmitResult>
-  /** 图片还在准备时登记，保存学习包会等它进入队列后再读快照。 */
+  /** 图片还在异步准备时于任何 await 前登记，导出学习包会等待其落定后再读快照。 */
+  trackImageWork: (work: Promise<unknown>) => void
+  /** 课时 2 兼容别名：等价于 trackImageWork。 */
   trackReferenceImageWork: (work: Promise<unknown>) => void
   enterTeacherMode: () => void
   exitTeacherMode: () => void
@@ -101,6 +128,7 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saveStatus, setSaveStatus] = useState<Module2SaveStatus>(IDLE_STATUS)
+  const isTeacherModeRef = useRef(false)
   const teacherCoordinatorRef = useRef<Module2SaveCoordinator | null>(null)
   const creatingRef = useRef<Promise<Module2Portfolio | null> | null>(null)
   const [coordinator] = useState(() => new Module2SaveCoordinator(studentPersistence, (status) => {
@@ -236,6 +264,7 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
     return {
       ok: true as const,
       capture: target.createImageCapture({
+        origin: "lesson2-upload",
         prompt: input.prompt,
         slot: input.slot ?? "character-reference",
         note: input.note ?? "",
@@ -248,18 +277,55 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
     }
   }, [activeCoordinator])
 
-  const submitPreparedReferenceImage = useCallback(async (prepared: PreparedModule2Image, capture: Module2ImageUploadCapture) => {
-    const teacher = capture.session === "teacher"
-    const target = teacher ? getTeacherCoordinator() : coordinator
-    const result = await target.submitPreparedImage(prepared, capture)
-    if (teacher) setDemoPortfolio(target.getCurrent())
-    else setPortfolio(target.getCurrent())
-    return result.portfolio ? result : { ...result, portfolio: target.getCurrent() }
-  }, [coordinator, getTeacherCoordinator])
+  const captureLesson3PanelImageUpload = useCallback((input: Module2Lesson3PanelCaptureInput) => {
+    const target = activeCoordinator()
+    const current = target.getCurrent()
+    const promptConfirmedAt = input.promptConfirmedAt === undefined
+      ? new Date().toISOString()
+      : input.promptConfirmedAt
+    const frozen = validateAndFreezeModule2Lesson3UploadInput(current, {
+      ...input,
+      promptConfirmedAt,
+    })
+    if (!frozen.ok) {
+      return { ok: false as const, message: frozen.message }
+    }
+    return {
+      ok: true as const,
+      capture: target.createImageCapture(frozen.value),
+    }
+  }, [activeCoordinator])
 
-  const trackReferenceImageWork = useCallback((work: Promise<unknown>) => {
+  const submitPreparedImage = useCallback(async (prepared: PreparedModule2Image, capture: Module2ImageUploadCapture) => {
+    if (capture.session === "teacher") {
+      const target = teacherCoordinatorRef.current
+      if (!isTeacherModeRef.current || !target) {
+        return module2ImageResult(
+          "cancelled",
+          capture?.operationId ?? createModule2Id("m2op-cancelled"),
+          MODULE2_IMAGE_STUDENT_MESSAGES.contextSwitched,
+        )
+      }
+      const result = await target.submitPreparedImage(prepared, capture)
+      if (isTeacherModeRef.current && teacherCoordinatorRef.current === target) {
+        setDemoPortfolio(target.getCurrent())
+      }
+      return result.portfolio ? result : { ...result, portfolio: target.getCurrent() }
+    }
+
+    const result = await coordinator.submitPreparedImage(prepared, capture)
+    setPortfolio(coordinator.getCurrent())
+    return result.portfolio ? result : { ...result, portfolio: coordinator.getCurrent() }
+  }, [coordinator])
+
+  // 保留课时 2 原入口名 100% 兼容
+  const submitPreparedReferenceImage = submitPreparedImage
+
+  const trackImageWork = useCallback((work: Promise<unknown>) => {
     activeCoordinator().trackImageWork(work)
   }, [activeCoordinator])
+
+  const trackReferenceImageWork = trackImageWork
 
   const enterTeacherMode = useCallback(() => {
     void (async () => {
@@ -268,14 +334,22 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
       const teacher = getTeacherCoordinator()
       teacher.releaseHeldImages()
       teacher.hydrate(demo)
+      isTeacherModeRef.current = true
       setDemoPortfolio(demo)
       setIsTeacherMode(true)
     })()
   }, [coordinator, getTeacherCoordinator])
 
   const exitTeacherMode = useCallback(() => {
-    teacherCoordinatorRef.current?.releaseHeldImages()
+    isTeacherModeRef.current = false
+    const previousTeacher = teacherCoordinatorRef.current
     teacherCoordinatorRef.current = null
+    if (previousTeacher) {
+      void previousTeacher.finishOpenImageCommitThenInvalidate().finally(() => {
+        previousTeacher.hydrate(null)
+        previousTeacher.releaseHeldImages()
+      })
+    }
     setIsTeacherMode(false)
     setDemoPortfolio(null)
   }, [])
@@ -283,6 +357,7 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
   const resetTeacherMode = useCallback(() => {
     const teacher = getTeacherCoordinator()
     void teacher.finishOpenImageCommitThenInvalidate().then(() => {
+      if (!isTeacherModeRef.current || teacherCoordinatorRef.current !== teacher) return
       teacher.releaseHeldImages()
       const demo = createTeacherDemoPortfolio()
       teacher.hydrate(demo)
@@ -308,7 +383,10 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
       replaceStudentPortfolio,
       clearStudentPortfolio,
       captureReferenceImageUpload,
+      captureLesson3PanelImageUpload,
+      submitPreparedImage,
       submitPreparedReferenceImage,
+      trackImageWork,
       trackReferenceImageWork,
       enterTeacherMode,
       exitTeacherMode,
