@@ -1,14 +1,21 @@
 /**
- * 文件说明：模块 2 学习包的路径、文件名、清单类型和学生可见文案。
- * 职责：规定 .cqpack 只允许清单、档案和按摘要命名的图片；清洗下载文件名；把失败原因收成课堂用语。导入预览同时说明课时 2 是否开始或完成，以及角色参考图版本数。诊断细节可以更具体，但不作为按钮上的主文案。
- * 更新触发：学习包路径规则、文件名格式、体积提醒线、导入预览字段或学生可见提示变化时，需要同步更新本文件。
+ * 文件说明：模块 2 学习包的路径、文件名、清单类型与导入预览描述纯函数。
+ * 职责：规定 .cqpack 只允许清单、档案和按摘要命名的图片；清洗下载文件名；把失败原因收成课堂用语；在导入确认前计算身份、小说状态、课时 1/2/3 状态（未开始/进行中/已完成）、角色参考图版本数，以及课时 3 起承选图概况与起承漫画版本数（不把二进制资产数当作品张数）。
+ * 更新触发：学习包路径规则、文件名格式、体积提醒线、导入预览字段或学生可见提示变化时，需要同步更新本文件与 learning-package.regression.test.ts。
  */
 
 import { RESOURCE_LIMITS } from "@/modules/module-2-ai-comic/constants/resource-limits"
 import { computeModule2Lesson1Gates } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
 import { computeModule2Lesson2Gates, countModule2CharacterReferenceVersions } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-selectors"
 import {
+  computeModule2Lesson3Gates,
+  countModule2Lesson3PanelVersions,
+  getModule2Lesson3FurthestStep,
+  module2Lesson3PanelSelectionReady,
+} from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-selectors"
+import {
   MODULE2_MODULE_ID,
+  type Lesson3PanelSlot,
   type Module2ImageMime,
   type Module2Portfolio,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
@@ -87,13 +94,22 @@ export interface LearningPackagePreview {
   storyTitle: string
   storyState: "已确认" | "待核对" | "还没有小说"
   progressLabel: string
-  /** 二进制资产个数，不是作品张数。界面应使用 referenceVersionCount。 */
+  /** 二进制资产个数，不是作品张数。界面应使用对应槽位版本计数。 */
   imageCount: number
   lesson2Started: boolean
   lesson2Completed: boolean
   /** 角色参考图版本数。原图和主图各算一份二进制时，不能拿 imageCount 当作品张数。 */
   referenceVersionCount: number
   lesson2Label: string
+  lesson3Started: boolean
+  lesson3Completed: boolean
+  lesson3Label: string
+  /** 起、承两格当前选图状态概况（如“起：已选定 · 承：未选图”）。 */
+  lesson3SelectionSummary: string
+  /** 起、承两格漫画图片版本总数（不含角色参考图）。 */
+  lesson3PanelVersionCount: number
+  openingVersionCount: number
+  developmentVersionCount: number
   updatedAt: string
 }
 
@@ -168,9 +184,22 @@ export function assessUncompressedSize(totalBytes: number): { warning: string | 
   return { warning: null }
 }
 
+function describeSlotSelection(portfolio: Module2Portfolio, slot: Lesson3PanelSlot): string {
+  const selectedId = portfolio.selectedVersions[slot]
+  if (!selectedId) return "未选图"
+  const matched = portfolio.imageVersions.find(v => v.id === selectedId && v.slot === slot)
+  if (!matched) return "未选图"
+  if (portfolio.lesson3 && module2Lesson3PanelSelectionReady(portfolio, slot)) {
+    return "已选定"
+  }
+  return "已选图（待复核）"
+}
+
 export function describeLearningPackage(portfolio: Module2Portfolio): LearningPackagePreview {
   const gates = computeModule2Lesson1Gates(portfolio)
   const lesson2Gates = computeModule2Lesson2Gates(portfolio)
+  const lesson3Gates = computeModule2Lesson3Gates(portfolio)
+
   const storyTitle = portfolio.sourceSnapshot?.storyTitle.trim()
     || portfolio.sourceImportDraft?.storyTitle.trim()
     || ""
@@ -180,11 +209,33 @@ export function describeLearningPackage(portfolio: Module2Portfolio): LearningPa
   else if (gates.step3) progressLabel = "课时 1 进行到第 4 关"
   else if (gates.step2) progressLabel = "课时 1 进行到第 3 关"
   else if (gates.step1) progressLabel = "课时 1 进行到第 2 关"
+
   const lesson2Started = portfolio.lesson2 !== null
   const lesson2Completed = lesson2Started && lesson2Gates.completed
   let lesson2Label = "未开始"
   if (lesson2Completed) lesson2Label = "已完成"
-  else if (lesson2Started && portfolio.lesson2) lesson2Label = `进行到第 ${portfolio.lesson2.step} 关`
+  else if (lesson2Started && portfolio.lesson2) {
+    lesson2Label = `进行到第 ${portfolio.lesson2.step} 关`
+  }
+
+  const lesson3Started = portfolio.lesson3 !== null
+  const lesson3Completed = lesson3Started && lesson3Gates.completed
+  let lesson3Label = "未开始"
+  if (lesson3Completed) {
+    lesson3Label = "已完成"
+  } else if (lesson3Started) {
+    const step = getModule2Lesson3FurthestStep(portfolio)
+    lesson3Label = `进行中（第 ${step} 关）`
+  }
+
+  const openingStatus = describeSlotSelection(portfolio, "opening")
+  const developmentStatus = describeSlotSelection(portfolio, "development")
+  const lesson3SelectionSummary = `起：${openingStatus} · 承：${developmentStatus}`
+
+  const openingVersionCount = countModule2Lesson3PanelVersions(portfolio, "opening")
+  const developmentVersionCount = countModule2Lesson3PanelVersions(portfolio, "development")
+  const lesson3PanelVersionCount = openingVersionCount + developmentVersionCount
+
   return {
     studentName: portfolio.student.studentName,
     clazz: portfolio.student.clazz,
@@ -197,6 +248,13 @@ export function describeLearningPackage(portfolio: Module2Portfolio): LearningPa
     lesson2Completed,
     referenceVersionCount: countModule2CharacterReferenceVersions(portfolio),
     lesson2Label,
+    lesson3Started,
+    lesson3Completed,
+    lesson3Label,
+    lesson3SelectionSummary,
+    lesson3PanelVersionCount,
+    openingVersionCount,
+    developmentVersionCount,
     updatedAt: portfolio.updatedAt,
   }
 }

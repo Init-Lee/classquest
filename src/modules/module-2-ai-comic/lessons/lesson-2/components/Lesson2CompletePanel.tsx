@@ -1,7 +1,7 @@
 /**
  * 文件说明：课时 2 完成弹窗。
- * 职责：保存成功后说明本课已保存，用文字列出三项目标并请和老师一起看。说明阶段快照里的系统初看不是教师记录。学生完成本课后可以下载阶段快照。提供保存学习包、下一课待开放和回到首页。回到首页不改档案。
- * 更新触发：完成弹窗里的目标说明、系统初看说明、阶段快照按钮、学习包按钮、下一课提示或回到首页变化时，需要同步更新本文件。
+ * 职责：保存成功后说明本课已保存，用文字列出三项目标并请和老师一起看。说明阶段快照里的系统初看不是教师记录。学生完成本课后可以下载阶段快照。提供保存学习包、进入课时 3 衔接按钮和回到首页。回到首页不改档案。
+ * 更新触发：完成弹窗里的目标说明、系统初看说明、阶段快照按钮、学习包按钮、进入课时 3 衔接或回到首页变化时，需要同步更新本文件。
  */
 
 import { useState } from "react"
@@ -97,7 +97,17 @@ export function Lesson2CompletePanel({
         </div>
         {isTeacherMode && <p className="text-sm text-amber-800">讲解模式不能保存学习包，避免和学生作品混在一起。</p>}
         {notice && <p role="status" className="text-sm">{notice}</p>}
-        <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">下一课待开放</p>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-auto max-w-full whitespace-normal"
+          onClick={() => {
+            onOpenChange(false)
+            navigate("/module/2/lesson/3")
+          }}
+        >
+          进入课时 3
+        </Button>
       </DialogContent>
     </Dialog>
   )

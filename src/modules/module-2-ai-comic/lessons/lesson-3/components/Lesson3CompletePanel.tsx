@@ -1,0 +1,152 @@
+/**
+ * 文件说明：模块 2 课时 3 完成弹窗组件。
+ * 职责：在第 4 关学生保存事务真正落定（或教师点击「演示完成」）后弹出，展示三项学习目标回顾（T1 / T2 / T3）、如实区分学生本机保存状态与教师内存「讲解样例已就绪」状态，提供「保存学习包」「返回模块首页」及「课时 4 待开放」说明，并为第 5 批插入离线阶段快照按钮 Lesson3StageSnapshotButton 预留干净位置。
+ * 更新触发：第 5 批接入 Lesson3StageSnapshotButton、后续开放课时 4 或完成弹窗文案变化时，需要同步更新本文件。
+ */
+
+import { useState } from "react"
+import { CheckCircle2, Download, Loader2 } from "lucide-react"
+import { useNavigate } from "react-router-dom"
+import { Button } from "@/shared/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/ui/dialog"
+import { useModule2State } from "@/modules/module-2-ai-comic/app/providers/Module2Provider"
+import { downloadCqpack } from "@/modules/module-2-ai-comic/features/learning-package/download-cqpack"
+import { zipWithPackWorker } from "@/modules/module-2-ai-comic/features/learning-package/pack-client"
+import { LEARNING_PACKAGE_MESSAGES } from "@/modules/module-2-ai-comic/features/learning-package/package-contract"
+import { prepareModule2LearningPackage } from "@/modules/module-2-ai-comic/features/learning-package/prepare-learning-package"
+import { module2PortfolioRepository } from "@/modules/module-2-ai-comic/infra/persistence/module2-persistence"
+import { LESSON3_GOALS } from "@/modules/module-2-ai-comic/lessons/lesson-3/copy"
+
+export function Lesson3CompletePanel({
+  open,
+  onOpenChange,
+  snapshotSlot,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** 预留给第 5 批挂载 Lesson3StageSnapshotButton 的插槽。 */
+  snapshotSlot?: React.ReactNode
+}) {
+  const navigate = useNavigate()
+  const { isTeacherMode, flushPortfolio, saveStatus } = useModule2State()
+  const [notice, setNotice] = useState("")
+  const [busy, setBusy] = useState(false)
+
+  const savedOk = saveStatus.state !== "saving" && saveStatus.state !== "error"
+  const statusHeadline = isTeacherMode
+    ? "讲解样例已就绪（课堂演示状态仅保存在当前页面内存中，未写入学生本机档案）"
+    : savedOk
+      ? "本课任务已保存到这台电脑"
+      : saveStatus.state === "saving"
+        ? "正在保存…"
+        : "保存还没有成功，内容仍在页面中，请重试。"
+
+  const handleSaveLearningPackage = async () => {
+    if (isTeacherMode || busy) return
+    setBusy(true)
+    setNotice(LEARNING_PACKAGE_MESSAGES.preparing)
+    try {
+      const prepared = await prepareModule2LearningPackage({
+        flush: flushPortfolio,
+        readSnapshot: id => module2PortfolioRepository.readExportSnapshot(id),
+        zip: zipWithPackWorker,
+      })
+      if (!prepared.ok) {
+        setNotice(prepared.message)
+        return
+      }
+      downloadCqpack(prepared.bytes, prepared.filename)
+      const warning = prepared.warning ? ` ${prepared.warning}` : ""
+      setNotice(`${prepared.message}。${warning}请到浏览器的下载列表查看。`)
+    } catch {
+      setNotice(LEARNING_PACKAGE_MESSAGES.packFailed)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] max-w-[min(100vw-1.5rem,42rem)] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+            {isTeacherMode ? "课时 3 · 讲解样例已就绪" : "课时 3 · 本课小结"}
+          </DialogTitle>
+          <DialogDescription>
+            换电脑继续制作“转”和“合”时，请记得保存本模块学习包（.cqpack）。
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="rounded-lg border bg-emerald-50/70 px-3.5 py-2.5 text-sm font-medium text-emerald-950 dark:bg-emerald-950/30 dark:text-emerald-100">
+          {statusHeadline}
+        </div>
+
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold">本课三项学习目标（请与老师一起检查画面与依据）</h3>
+          <p className="text-xs text-muted-foreground">
+            完成确认代表“起”“承”两格材料与记录填写齐全，画面叙事效果由你和老师一起讨论，不代表系统自动评分。
+          </p>
+          <ol className="list-decimal space-y-1.5 pl-5 text-sm leading-relaxed">
+            {LESSON3_GOALS.map(goal => (
+              <li key={goal}>{goal}</li>
+            ))}
+          </ol>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {/* 第 5 批在此传入/挂载 Lesson3StageSnapshotButton */}
+          {snapshotSlot}
+          <Button
+            type="button"
+            className="h-auto max-w-full whitespace-normal"
+            disabled={isTeacherMode || busy}
+            onClick={() => void handleSaveLearningPackage()}
+          >
+            {busy ? (
+              <>
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                正在准备…
+              </>
+            ) : (
+              <>
+                <Download className="mr-1.5 h-4 w-4" />
+                保存学习包
+              </>
+            )}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-auto max-w-full whitespace-normal"
+            onClick={() => {
+              onOpenChange(false)
+              navigate("/module/2")
+            }}
+          >
+            返回模块首页
+          </Button>
+        </div>
+
+        {isTeacherMode && (
+          <p className="text-xs text-amber-800">
+            讲解模式不能保存学生学习包，避免把演示内容与学生作品混在一起。
+          </p>
+        )}
+        {notice && (
+          <p role="status" className="text-sm text-muted-foreground">{notice}</p>
+        )}
+
+        <p className="rounded-md border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+          课时 4「画出“转”和“合”」待开放
+        </p>
+      </DialogContent>
+    </Dialog>
+  )
+}

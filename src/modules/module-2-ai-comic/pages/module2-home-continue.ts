@@ -1,7 +1,7 @@
 /**
- * 文件说明：模块 2 首页中间主按钮的续学判断。
- * 职责：按课时 1 和课时 2 的真实进度决定主按钮。课时 1 完成后可以开始课时 2；课时 2 进行中进入当前可访问的关，完成后进入第 4 关。不读取伪造的完成标记，也不指向课时 3—6。
- * 更新触发：首页主按钮文案、续学关卡、课时完成口径或后续课时开放规则变化时，需要同步更新本文件与回归测试。
+ * 文件说明：模块 2 首页中间主按钮的续学状态计算纯函数。
+ * 职责：依据课时 1、课时 2、课时 3 的真实门禁重算结果决定首页主按钮文案、跳转路径与当前关卡提示（课时 2 完成后提示「开始课时 3」；课时 3 进行中提示「继续学习」进入最远可进关卡；课时 3 完成后提示「查看课时 3」进入第 4 关）；绝不相信伪造的 completed 缓存，也不指向尚未开放的课时 4—6。
+ * 更新触发：当首页主按钮文案、续学关卡定位规则、课时完成口径或后续课时开放范围变化时，需要同步更新本文件与 module2-home-continue.regression.test.ts。
  */
 
 import {
@@ -13,12 +13,23 @@ import {
   getModule2Lesson2FurthestStep,
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-selectors"
 import {
+  computeModule2Lesson3Gates,
+  getModule2Lesson3FurthestStep,
+} from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-selectors"
+import {
   MODULE2_FOUR_PARTS,
   type Module2Portfolio,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
 export interface Module2HomeContinue {
-  label: "开始课时 1" | "继续学习" | "查看课时 1" | "开始课时 2" | "查看课时 2"
+  label:
+    | "开始课时 1"
+    | "继续学习"
+    | "查看课时 1"
+    | "开始课时 2"
+    | "查看课时 2"
+    | "开始课时 3"
+    | "查看课时 3"
   path: string
   /** 进行中时说明当前关；还没开始或本课已完成时为空。 */
   hint: string | null
@@ -41,10 +52,21 @@ function hasModule2Lesson1Started(portfolio: Module2Portfolio): boolean {
   return false
 }
 
-/** 首页中间主按钮。课时 3—6 未开放，地址只落在课时 1 或课时 2。 */
+/** 首页中间主按钮。当前开放课时 1—3，课时 4—6 未开放。 */
 export function resolveModule2HomeContinue(portfolio: Module2Portfolio | null): Module2HomeContinue {
+  if (computeModule2Lesson3Gates(portfolio).completed) {
+    return { label: "查看课时 3", path: "/module/2/lesson/3/step/4", hint: null }
+  }
+  if (portfolio?.lesson3) {
+    const step = getModule2Lesson3FurthestStep(portfolio)
+    return {
+      label: "继续学习",
+      path: `/module/2/lesson/3/step/${step}`,
+      hint: `当前在课时 3 第 ${step} 关`,
+    }
+  }
   if (computeModule2Lesson2Gates(portfolio).completed) {
-    return { label: "查看课时 2", path: "/module/2/lesson/2/step/4", hint: null }
+    return { label: "开始课时 3", path: "/module/2/lesson/3", hint: null }
   }
   if (portfolio?.lesson2) {
     const step = getModule2Lesson2FurthestStep(portfolio)

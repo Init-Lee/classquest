@@ -431,6 +431,14 @@ describe("坏包不改旧档案", () => {
       reviewedAt: NOW,
       note: "从工具记录补录",
     })
+    expect(unpacked.preview.lesson3Started).toBe(true)
+    expect(unpacked.preview.lesson3Completed).toBe(false)
+    expect(unpacked.preview.lesson3Label).toBe("进行中（第 1 关）")
+    expect(unpacked.preview.lesson3SelectionSummary).toBe("起：已选图（待复核） · 承：未选图")
+    expect(unpacked.preview.lesson3PanelVersionCount).toBe(1)
+    expect(unpacked.preview.openingVersionCount).toBe(1)
+    expect(unpacked.preview.developmentVersionCount).toBe(0)
+    expect(unpacked.preview.referenceVersionCount).toBe(1)
 
     // 未来 schemaVersion: 4 的包必须报 future 错误且不写库
     const futureBytes = utf8(JSON.stringify({ ...active, schemaVersion: 4 }))

@@ -1,6 +1,6 @@
 /**
  * 文件说明：模块 2 顶栏全局学习包操作。
- * 职责：学生模式在同一行提供小号的保存学习包、导入学习包和重置。导入前预览身份、小说、进度和图片数量，确认后才替换本机作品。重置前确认，确认后只清除模块二当前档案。教师讲解模式不显示这三颗，也不执行导入或重置。
+ * 职责：学生模式在同一行提供小号的保存学习包、导入学习包和重置。导入前预览身份、小说、课时 1/2/3 状态、角色参考图版本数、起承选图概况及起承漫画版本数，确认后才替换本机作品。重置前确认，确认后只清除模块二当前档案。教师讲解模式不显示这三颗，也不执行导入或重置。
  * 更新触发：学习包导出顺序、导入预览、点击或拖入读文件、覆盖提示、重置确认文案、教师模式按钮规则或给学生看的文案变化时，需要同步更新本文件。
  */
 
@@ -70,11 +70,17 @@ function PreviewFacts({ preview, replacing }: { preview: LearningPackagePreview;
     ["进度", preview.progressLabel],
     ["课时 2", preview.lesson2Label],
     ["角色参考图", `${preview.referenceVersionCount} 个版本`],
+    ["课时 3", preview.lesson3Label],
+    ["起承选图", preview.lesson3SelectionSummary],
+    [
+      "起承漫画图",
+      `${preview.lesson3PanelVersionCount} 个版本（起 ${preview.openingVersionCount} / 承 ${preview.developmentVersionCount}）`,
+    ],
   ]
   return (
     <div className="mt-3 space-y-2 text-sm">
       {rows.map(([label, value]) => (
-        <p key={label} className="grid grid-cols-[4.5rem_1fr] gap-2">
+        <p key={label} className="grid grid-cols-[5.25rem_1fr] gap-2">
           <span className="text-muted-foreground">{label}</span>
           <span className="font-medium">{value}</span>
         </p>

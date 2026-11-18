@@ -1,6 +1,6 @@
 /**
- * 文件说明：模块 2 骨架与门禁回归测试。
- * 职责：验证六课时注册表的两种访问条件、顶部进度状态、课时 1 关卡门禁（按真实 gate 放行、教师全开）、四关进度状态、教师口令、开发测试页只在开发环境注册、第 1 关不再挂练习页，以及模块不 import 其他模块业务代码。课时 2 已开放，课时 3—6 仍待开发。
+ * 文件说明：模块 2 骨架、六课时注册表与门禁回归测试。
+ * 职责：验证六课时注册表的两种访问条件、顶部进度状态（课时 1—3 已开放，课时 4—6 仍待开发）、课时 1 关卡门禁（按真实 gate 放行、教师全开）、四关进度状态、教师口令、开发测试页只在开发环境注册、第 1 关不再挂练习页，以及模块不 import 其他模块业务代码。
  * 更新触发：模块 2 课时开放范围、访问规则、关卡门禁、进度状态、教师口令、练习入口或模块边界规则变化时，需要同步更新本文件。
  */
 
@@ -20,11 +20,25 @@ import {
 } from "@/modules/module-2-ai-comic/lessons/lesson-1/guards"
 import { buildModule2InnerStepItems } from "@/modules/module-2-ai-comic/features/progress-ui/inner-step-progress-state"
 import { verifyModule2TeacherPassphrase } from "@/modules/module-2-ai-comic/constants/teacher-passphrase"
+import { addModule2ImageVersion, buildModule2Lesson2ImageVersion } from "@/modules/module-2-ai-comic/domains/portfolio/image-versions"
 import { setModule2SceneSentence } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
-import { initializeModule2Lesson2 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-update"
+import {
+  confirmModule2Lesson2Appearance,
+  confirmModule2Lesson2Character,
+  confirmModule2Lesson2ReferenceReview,
+  confirmModule2Lesson2SharedSettings,
+  initializeModule2Lesson2,
+  markModule2Lesson2PalettePromptCopied,
+  selectModule2Lesson2ReferenceVersion,
+  setModule2Lesson2CharacterLabel,
+  setModule2Lesson2CharacterTraits,
+  setModule2Lesson2Palette,
+} from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-update"
+import { initializeModule2Lesson3 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-update"
 import { createNewModule2Portfolio, type Module2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
 const NOW = "2026-10-25T10:00:00.000Z"
+const REF_ASSET = `sha256:${"ab".repeat(32)}`
 
 /** 真实确认来源、观察、四句与视觉方向的课时一完成档案（不靠 completed 标记）。 */
 function lesson1Done(): Module2Portfolio {
@@ -47,17 +61,78 @@ function lesson1Done(): Module2Portfolio {
   }
 }
 
+function lesson2Done(): Module2Portfolio {
+  const init = initializeModule2Lesson2(lesson1Done(), NOW)
+  if (!init.ok) throw new Error(init.reason)
+  let p = init.portfolio
+  const r1 = setModule2Lesson2CharacterLabel(p, "阿禾")
+  if (!r1.ok) throw new Error(r1.reason)
+  const r2 = setModule2Lesson2CharacterTraits(r1.portfolio, ["短发", "深蓝外套", "运动鞋"])
+  if (!r2.ok) throw new Error(r2.reason)
+  const r3 = confirmModule2Lesson2Character(r2.portfolio, NOW)
+  if (!r3.ok) throw new Error(r3.reason)
+  const r4 = setModule2Lesson2Palette(r3.portfolio, [
+    { hex: "#152238", label: "夜蓝" },
+    { hex: "#F4F7FB", label: "亮白" },
+    { hex: "#5A6570", label: "灰影" },
+  ])
+  if (!r4.ok) throw new Error(r4.reason)
+  const r5 = markModule2Lesson2PalettePromptCopied(r4.portfolio, NOW)
+  if (!r5.ok) throw new Error(r5.reason)
+  const r6 = confirmModule2Lesson2Appearance(r5.portfolio, NOW)
+  if (!r6.ok) throw new Error(r6.reason)
+  p = r6.portfolio
+  const refVer = buildModule2Lesson2ImageVersion({
+    id: "ref-v1",
+    slot: "character-reference",
+    sourceSnapshotId: "src-1",
+    mainAssetId: REF_ASSET,
+    originalAssetId: REF_ASSET,
+    prompt: "角色参考提示词",
+    referenceAssetIds: [],
+    createdAt: NOW,
+    toolLabel: "",
+    note: "",
+    lesson2Context: {
+      sourceSnapshotId: "src-1",
+      storyboardSnapshot: { opening: "a", development: "b", turn: "c", ending: "d" },
+      settingsSnapshot: {
+        characterLabel: "阿禾",
+        traits: ["短发", "深蓝外套", "运动鞋"],
+        visualWords: ["冷暖", "线条"],
+        paletteHexes: ["#152238", "#F4F7FB", "#5A6570"],
+        referenceStyleId: null,
+        supportingNote: "",
+      },
+    },
+  })
+  p = addModule2ImageVersion(p, refVer).portfolio
+  const r7 = selectModule2Lesson2ReferenceVersion(p, "ref-v1")
+  if (!r7.ok) throw new Error(r7.reason)
+  const r8 = confirmModule2Lesson2ReferenceReview(r7.portfolio, {
+    featuresVisible: true,
+    noObviousConflict: true,
+    reusableForLaterFrames: true,
+    choiceReason: "清晰可用",
+  }, NOW)
+  if (!r8.ok) throw new Error(r8.reason)
+  const r9 = confirmModule2Lesson2SharedSettings(r8.portfolio, NOW)
+  if (!r9.ok) throw new Error(r9.reason)
+  return r9.portfolio
+}
+
 function lesson1StepOneOnly(): Module2Portfolio {
   const done = lesson1Done()
   return { ...done, lesson1: { ...done.lesson1, sampleViewed: false } }
 }
 
 describe("模块 2 六课时注册表", () => {
-  it("固定六课时，课时 1 和课时 2 已开放", () => {
+  it("固定六课时，课时 1、课时 2 和课时 3 已开放，课时 4—6 仍锁定", () => {
     expect(MODULE2_LESSON_REGISTRY.map(lesson => lesson.id)).toEqual([1, 2, 3, 4, 5, 6])
-    expect(MODULE2_LESSON_REGISTRY.filter(lesson => lesson.available).map(lesson => lesson.id)).toEqual([1, 2])
+    expect(MODULE2_LESSON_REGISTRY.filter(lesson => lesson.available).map(lesson => lesson.id)).toEqual([1, 2, 3])
     expect(MODULE2_LESSON_REGISTRY[0].title).toBe("小说怎样变成漫画")
     expect(MODULE2_LESSON_REGISTRY[1].path).toBe("/module/2/lesson/2")
+    expect(MODULE2_LESSON_REGISTRY[2].path).toBe("/module/2/lesson/3")
     expect(MODULE2_LESSON_REGISTRY[5].title).toBe("完成我的漫画")
   })
 
@@ -67,46 +142,58 @@ describe("模块 2 六课时注册表", () => {
 
   it("“已开放”与“前一课已完成”是两个独立条件", () => {
     expect(isModule2LessonAvailable(2)).toBe(true)
-    expect(isModule2LessonAvailable(3)).toBe(false)
+    expect(isModule2LessonAvailable(3)).toBe(true)
+    expect(isModule2LessonAvailable(4)).toBe(false)
     expect(isModule2PreviousLessonComplete(lesson1Done(), 2)).toBe(true)
     expect(canAccessModule2Lesson(null, 2)).toBe(false)
     expect(canAccessModule2Lesson(lesson1Done(), 2)).toBe(true)
     expect(canAccessModule2Lesson(lesson1Done(), 3)).toBe(false)
+    expect(canAccessModule2Lesson(lesson2Done(), 3)).toBe(true)
+    expect(canAccessModule2Lesson(lesson2Done(), 4)).toBe(false)
   })
 
-  it("教师模式可以进入课时 2，不能越过尚未开放的课时 3—6", () => {
+  it("教师模式可以进入课时 1—3，不能越过尚未开放的课时 4—6", () => {
     expect(canAccessModule2Lesson(null, 1, true)).toBe(true)
     expect(canAccessModule2Lesson(null, 2, true)).toBe(true)
-    for (const lessonId of [3, 4, 5, 6, 7, 0]) {
+    expect(canAccessModule2Lesson(null, 3, true)).toBe(true)
+    for (const lessonId of [4, 5, 6, 7, 0]) {
       expect(canAccessModule2Lesson(null, lessonId, true)).toBe(false)
     }
   })
 })
 
 describe("模块 2 顶部课时进度", () => {
-  it("无档案时课时 1 可进入，课时 2 未解锁，课时 3—6 显示待开发", () => {
+  it("无档案时课时 1 可进入，课时 2 和 3 未解锁，课时 4—6 显示待开发", () => {
     const items = buildModule2TopProgressItems(null, 0)
     expect(items[0]).toMatchObject({ status: "available", target: "/module/2/lesson/1/step/1", clickable: true })
     expect(items[1]).toMatchObject({ status: "locked", statusLabel: "未解锁", clickable: false, target: null })
-    expect(items.slice(2).every(item => item.status === "upcoming" && item.statusLabel === "待开发" && !item.clickable && item.target === null)).toBe(true)
+    expect(items[2]).toMatchObject({ status: "locked", statusLabel: "未解锁", clickable: false, target: null })
+    expect(items.slice(3).every(item => item.status === "upcoming" && item.statusLabel === "待开发" && !item.clickable && item.target === null)).toBe(true)
   })
 
-  it("完成课时 1 后课时 2 可进入，课时 3—6 仍是待开发", () => {
+  it("完成课时 1 后课时 2 可进入、课时 3 仍未解锁；完成课时 2 后课时 3 可进入；课时 4—6 仍是待开发", () => {
     expect(buildModule2TopProgressItems(null, 1)[0].status).toBe("current")
-    const items = buildModule2TopProgressItems(lesson1Done(), 1)
-    expect(items[0]).toMatchObject({ status: "completed", clickable: true })
-    expect(items[1]).toMatchObject({ status: "available", statusLabel: "可进入", clickable: true, target: "/module/2/lesson/2" })
-    expect(items.slice(2).every(item => item.status === "upcoming" && item.statusLabel === "待开发" && !item.clickable)).toBe(true)
+    const afterL1 = buildModule2TopProgressItems(lesson1Done(), 1)
+    expect(afterL1[0]).toMatchObject({ status: "completed", clickable: true })
+    expect(afterL1[1]).toMatchObject({ status: "available", statusLabel: "可进入", clickable: true, target: "/module/2/lesson/2" })
+    expect(afterL1[2]).toMatchObject({ status: "locked", statusLabel: "未解锁", clickable: false, target: null })
+    expect(afterL1.slice(3).every(item => item.status === "upcoming" && item.statusLabel === "待开发" && !item.clickable)).toBe(true)
+
+    const afterL2 = buildModule2TopProgressItems(lesson2Done(), 2)
+    expect(afterL2[1]).toMatchObject({ status: "completed", clickable: true })
+    expect(afterL2[2]).toMatchObject({ status: "available", statusLabel: "可进入", clickable: true, target: "/module/2/lesson/3" })
+    expect(afterL2.slice(3).every(item => item.status === "upcoming" && item.statusLabel === "待开发" && !item.clickable)).toBe(true)
   })
 
-  it("课时 2 已经开始后，课时 1 改四句也不会把课时 2 锁住", () => {
-    const started = initializeModule2Lesson2(lesson1Done(), NOW)
-    if (!started.ok) throw new Error(started.reason)
-    const changed = setModule2SceneSentence(started.portfolio, "turn", "", NOW)
+  it("课时 2 / 课时 3 已经开始后，前课改动也不会把已开始课时锁在门外", () => {
+    const startedL3 = initializeModule2Lesson3(lesson2Done(), NOW)
+    if (!startedL3.ok) throw new Error(startedL3.reason)
+    const changed = setModule2SceneSentence(startedL3.portfolio, "turn", "", NOW)
     expect(changed.lesson1.completed).toBe(false)
     expect(canAccessModule2Lesson(changed, 2)).toBe(true)
-    expect(buildModule2TopProgressItems(changed, 2)[1].clickable).toBe(true)
-    expect(buildModule2TopProgressItems(changed, 2)[2].status).toBe("upcoming")
+    expect(canAccessModule2Lesson(changed, 3)).toBe(true)
+    expect(buildModule2TopProgressItems(changed, 3)[2].clickable).toBe(true)
+    expect(buildModule2TopProgressItems(changed, 3)[3].status).toBe("upcoming")
   })
 })
 
