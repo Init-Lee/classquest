@@ -1,11 +1,12 @@
 /**
  * 文件说明：模块 2 课时 3 单格全流程工作台组件（第 2 关「画出第 1 格“起”」与第 3 关「画出第 2 格“承”」共用）。
- * 职责：承载单个漫画槽位（opening 或 development）的 4 步可点击子步骤闭环：1. 画面与提示词（左栏依次展示本格分镜便签、紧凑双列共同设定摘要，以及第 3 关默认折叠的上一关第 1 格“起”成图对照；右栏提供唯一画面描述框、可编辑提示词草稿及上方唯一按需出现的琥珀色重新整理提示条） -> 2. 外部工具生成（左侧 3 张内联 SVG「示意图」卡片；右侧在第 2 关展示单张角色参考图下载，在第 3 关左右并排展示角色参考图与第 1 格“起”已选画面及各自独立下载按钮，下方提供只读提示词复制） -> 3. 添加图片并核对（左栏选图 contain 预览，并在下方展示「本格已添加的图片」只读缩略图带；右栏逐张核对实际提示词、核对确认复选框、单图/双参考图互斥勾选与选填工具名，右下角主按钮按待传文件与已存数量自动切换为「确认记录并保存这张」或「去选定本格画面（已添加 N 张）→」） -> 4. 选定本格画面（复用 Lesson3VersionList 展示版本画廊与旧图补核对/设定复核，右栏下方靠右主按钮等待落盘后进入下一关）。
- * 更新触发：当单格 4 小步交互、第 3 关双参考图并排下载与双参考图勾选契约、缩略图带展示或过关跳转条件变化时，需要同步更新本文件、panel-substep.ts 与 lesson3-page.regression.test.ts。
+ * 职责：承载单个漫画槽位（opening 或 development）的 4 步可点击子步骤闭环：1. 画面与提示词（左栏分镜便签、紧凑双列共同设定摘要及第 3 关默认折叠的第 1 格“起”成图对照；右栏唯一画面描述框、可编辑提示词草稿，并在教师样例模式下明确标识「课堂示范模板」） -> 2. 外部工具生成（左侧 3 张内联 SVG「示意图」；右侧单图/双参考图独立下载与只读提示词复制） -> 3. 添加图片并核对（左栏选图 contain 预览与已添加图片缩略图带，教师模式下提供「用教师预置图演示上传流程」真实预置 PNG 与 generation-log 记录演示；右栏逐张核对实际提示词与附图勾选） -> 4. 选定本格画面（复用 Lesson3VersionList 展示版本画廊、教师样例制作记录或旧图补核对）；并在教师模式下于第 2 关挂载 C1 对照、第 3 关挂载 C2 主讲 + C4 选讲对照。
+ * 更新触发：当单格 4 小步交互、第 3 关双参考图下载与勾选契约、教师模式 C1/C2/C4 对照挂载、课堂示范模板标识或教师预置图演示上传逻辑变化时，需要同步更新本文件、panel-substep.ts 与相关回归测试。
  */
 
 import { useEffect, useRef, useState } from "react"
 import {
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Copy,
@@ -13,6 +14,7 @@ import {
   ImagePlus,
   Loader2,
   RefreshCw,
+  Sparkles,
   Trash2,
 } from "lucide-react"
 import { Badge } from "@/shared/ui/badge"
@@ -75,11 +77,19 @@ import {
   Lesson3ContinueButton,
   Lesson3StepHeader,
 } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/lesson3-chrome"
+import { Lesson3ComparisonDeck } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3ComparisonDeck"
 import { Lesson3KnowledgePanel } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3KnowledgePanel"
 import { Lesson3SharedSettingsCard } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3SharedSettingsCard"
 import { Lesson3UpstreamDiffBanner } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3UpstreamDiffBanner"
 import { Lesson3VersionList } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3VersionList"
 import { Lesson3ZoomableImage } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3ZoomableImage"
+import { useLesson3TeacherSample } from "@/modules/module-2-ai-comic/lessons/lesson-3/lesson3-teacher-sample-context"
+import {
+  getLesson3TeacherSampleVersionDisclosure,
+  isLesson3TeacherSamplePreloadedVersion,
+  LESSON3_CLASSROOM_PROMPT_TEMPLATE_BADGE,
+  prepareLesson3TeacherUploadDemoPayload,
+} from "@/modules/module-2-ai-comic/lessons/lesson-3/teacher-sample"
 
 interface PendingPanelUploadDraft {
   file: File | null
@@ -259,6 +269,7 @@ export function Lesson3PanelWorkshop({ slot }: { slot: Lesson3PanelSlot }) {
     trackImageWork,
   } = useModule2State()
   const { gateOptions, versionPreviews } = useLesson3Assets()
+  const { bundle, loadCompleteSample } = useLesson3TeacherSample()
 
   const meta = MODULE2_LESSON3_PANEL_META[slot]
   const portfolioId = portfolio?.id ?? ""
@@ -272,6 +283,11 @@ export function Lesson3PanelWorkshop({ slot }: { slot: Lesson3PanelSlot }) {
   const [openingDownloadNotice, setOpeningDownloadNotice] = useState("")
   const [uploadDraft, setUploadDraft] = useState<PendingPanelUploadDraft>(() => createEmptyPendingUploadDraft())
   const [submittingUpload, setSubmittingUpload] = useState(false)
+  const [demoUploadBusy, setDemoUploadBusy] = useState(false)
+  const [demoUploadNotice, setDemoUploadNotice] = useState("")
+  const [demoUploadError, setDemoUploadError] = useState("")
+  const [demoUploadMissingAssets, setDemoUploadMissingAssets] = useState<string[]>([])
+  const [lastDemoMode, setLastDemoMode] = useState<"fill" | "instant">("fill")
 
   const submittingLockRef = useRef(false)
   const previewUrlsRef = useRef<Set<string>>(new Set())
@@ -360,8 +376,16 @@ export function Lesson3PanelWorkshop({ slot }: { slot: Lesson3PanelSlot }) {
   const refVersionId = getModule2Lesson3EffectiveReferenceVersionId(portfolio)
   const refPreview = refVersionId ? versionPreviews[refVersionId] : undefined
 
-  // 实时比对输入框内的 promptDraft.trim() 与标准整理结果：仅当草稿非空且不一致时渲染唯一琥珀色提示条
+  // 实时比对输入框内的 promptDraft.trim() 与标准整理结果：仅当草稿非空且不一致（且非刚载入未改动的课堂示范模板）时渲染唯一琥珀色提示条
   const promptStale = isModule2Lesson3PromptDraftStale(portfolio, slot)
+  const isTeachingSamplePortfolio = portfolio.sourceSnapshot?.isTeachingSample === true
+  const demoPanelConfig = isTeachingSamplePortfolio ? (bundle?.demo.panels[slot] ?? null) : null
+  const matchesClassroomTemplate = Boolean(
+    isTeachingSamplePortfolio
+    && demoPanelConfig
+    && !promptStale
+    && (panel?.promptDraft ?? "").trim() === demoPanelConfig.promptTemplate.trim(),
+  )
   const currentPromptTrimmed = (panel?.promptDraft ?? "").trim()
   const canonicalPromptTrimmed = lesson3
     ? buildModule2Lesson3PromptDraftFromPortfolio(portfolio, slot).trim()
@@ -369,7 +393,8 @@ export function Lesson3PanelWorkshop({ slot }: { slot: Lesson3PanelSlot }) {
   const showPromptRebuildBanner = Boolean(
     lesson3
     && currentPromptTrimmed !== ""
-    && currentPromptTrimmed !== canonicalPromptTrimmed,
+    && currentPromptTrimmed !== canonicalPromptTrimmed
+    && !matchesClassroomTemplate,
   )
   const promptRebuildNoticeText = promptStale
     ? LESSON3_PROMPT_STALE_NOTICE
@@ -786,6 +811,113 @@ export function Lesson3PanelWorkshop({ slot }: { slot: Lesson3PanelSlot }) {
     rememberStay({ current: 4, reached: 4 })
   }
 
+  /**
+   * 教师在子步骤 3「添加图片并核对」演示预置图上传：
+   * - mode = "fill"：读取真实 PNG 转为 File 填入左侧预览，并在右侧填入 generation-log.json 真实制作提示词，供老师现场勾选核对并点击“确认记录并保存这张”；
+   * - mode = "instant"：直接通过 uploadModule2Lesson3PanelImage 真实图片准备 + 教师内存协调器提交保存为新版本。
+   */
+  const handleTeacherDemoUpload = async (mode: "fill" | "instant") => {
+    if (!isTeacherMode || demoUploadBusy || submittingLockRef.current) return
+    setLastDemoMode(mode)
+    setDemoUploadBusy(true)
+    setDemoUploadNotice("")
+    setDemoUploadError("")
+    setDemoUploadMissingAssets([])
+
+    try {
+      // 若教师尚未在空白演示表单中载入基础小说与设定，先装入完整样例上下文并保持停留在子步骤 3
+      if (!portfolio.sourceSnapshot) {
+        const loaded = await loadCompleteSample()
+        if (!loaded) {
+          setDemoUploadError("尚未能载入基础教学样例上下文，请查看上方缺素材提示并重试。")
+          return
+        }
+        rememberStay({ current: 3, reached: 4 })
+      }
+
+      const prepared = await prepareLesson3TeacherUploadDemoPayload(slot, { cachedBundle: bundle })
+      if (!prepared.ok) {
+        setDemoUploadError(prepared.message)
+        setDemoUploadMissingAssets(prepared.missingAssets)
+        return
+      }
+
+      const { payload } = prepared
+
+      if (mode === "fill") {
+        const nextUrl = URL.createObjectURL(payload.file)
+        previewUrlsRef.current.add(nextUrl)
+        setUploadDraft((prev) => {
+          revokePreviewUrl(prev.previewUrl)
+          return {
+            file: payload.file,
+            previewUrl: nextUrl,
+            actualPrompt: payload.actualProductionPrompt,
+            promptChecked: false,
+            attachedCharacterRef: false,
+            attachedOpeningPanel: false,
+            attachedNone: false,
+            toolName: "",
+            statusMessage: "",
+            isError: false,
+            savedVersionNumber: null,
+            cachedCapture: null,
+          }
+        })
+        setDemoUploadNotice(
+          `已将教师预置图 ${payload.imageMeta.file} 及其 generation-log.json 真实制作提示词填入待核对表单。${payload.historicalReferenceDisclosure}`,
+        )
+        return
+      }
+
+      // mode === "instant"：直接走真实的 uploadModule2Lesson3PanelImage 准备与教师内存保存通路
+      submittingLockRef.current = true
+      setSubmittingUpload(true)
+      try {
+        const result = await uploadModule2Lesson3PanelImage({
+          file: payload.file,
+          input: {
+            slot,
+            prompt: payload.actualProductionPrompt,
+            referenceAssetIds: payload.honestReferenceAssetIds,
+            note: payload.note,
+          },
+          captureUpload: captureLesson3PanelImageUpload,
+          submit: submitPreparedImage,
+          trackWork: trackImageWork,
+        })
+
+        if (result.status !== "saved") {
+          setDemoUploadError(result.message || result.studentMessages.saveFailed)
+          return
+        }
+
+        const savedPortfolio = result.portfolio
+        const slotList = savedPortfolio
+          ? savedPortfolio.imageVersions.filter(v => v.slot === slot)
+          : []
+        const idx = result.versionId ? slotList.findIndex(v => v.id === result.versionId) : -1
+        const versionNumber = idx >= 0 ? idx + 1 : slotList.length || (savedVersionCount + 1)
+
+        setUploadDraft((prev) => {
+          revokePreviewUrl(prev.previewUrl)
+          return {
+            ...createEmptyPendingUploadDraft(),
+            statusMessage: `已通过真实图片准备通路将教师预置图 ${payload.imageMeta.file} 保存为 v${versionNumber}（记录来自 generation-log.json 真实制作提示词，未自动选定；可点右侧按钮去第 4 小步点“选用这张”）。`,
+            isError: false,
+            savedVersionNumber: versionNumber,
+          }
+        })
+        setDemoUploadNotice(payload.historicalReferenceDisclosure)
+      } finally {
+        submittingLockRef.current = false
+        setSubmittingUpload(false)
+      }
+    } finally {
+      setDemoUploadBusy(false)
+    }
+  }
+
   const stepBlockReason = slot === "opening"
     ? lesson3Step2BlockReason(portfolio, gateOptions)
     : lesson3Step3BlockReason(portfolio, gateOptions)
@@ -798,7 +930,7 @@ export function Lesson3PanelWorkshop({ slot }: { slot: Lesson3PanelSlot }) {
 
   return (
     <div className="min-w-0 max-w-full">
-      <Lesson3KnowledgePanel />
+      <Lesson3KnowledgePanel stepId={meta.stepId} />
       <Lesson3UpstreamDiffBanner portfolio={portfolio} gateOptions={gateOptions} currentStep={meta.stepId} />
 
       <Lesson3StepHeader
@@ -806,6 +938,8 @@ export function Lesson3PanelWorkshop({ slot }: { slot: Lesson3PanelSlot }) {
         title={meta.stepTitle}
         lead={meta.stepLead}
       />
+
+      {isTeacherMode && <Lesson3ComparisonDeck stepId={meta.stepId} />}
 
       <PanelSubstepNav
         slotLabel={meta.shortLabel}
@@ -872,13 +1006,21 @@ export function Lesson3PanelWorkshop({ slot }: { slot: Lesson3PanelSlot }) {
                 </summary>
 
                 <div className="mt-3 space-y-3 border-t pt-3">
-                  {openingSelectedEntry && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="secondary" className="text-[11px]">
-                        v{openingSelectedEntry.number} · {resolveLesson3ReferenceBadgeText(openingSelectedEntry.version, portfolio)}
-                      </Badge>
-                    </div>
-                  )}
+                  {openingSelectedEntry && (() => {
+                    const openingDisclosure = isLesson3TeacherSamplePreloadedVersion(portfolio, openingSelectedEntry.version)
+                      ? getLesson3TeacherSampleVersionDisclosure(openingSelectedEntry.version.id, bundle)
+                      : null
+                    const openingBadge = openingDisclosure
+                      ? openingDisclosure.referenceBadgeText
+                      : resolveLesson3ReferenceBadgeText(openingSelectedEntry.version, portfolio)
+                    return (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="secondary" className="text-[11px]">
+                          v{openingSelectedEntry.number} · {openingBadge}
+                        </Badge>
+                      </div>
+                    )
+                  })()}
 
                   <p className="rounded-lg border border-sky-200/80 bg-sky-50/70 px-3 py-2 text-xs leading-relaxed text-sky-950 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100">
                     {LESSON3_STEP3_COMPARE_OPENING_HINT}
@@ -887,7 +1029,11 @@ export function Lesson3PanelWorkshop({ slot }: { slot: Lesson3PanelSlot }) {
                   <Lesson3ZoomableImage
                     status={openingPreview.status}
                     url={openingPreview.url}
-                    alt="第 1 格「起」已选定成图"
+                    alt={
+                      openingSelectedEntry && isLesson3TeacherSamplePreloadedVersion(portfolio, openingSelectedEntry.version)
+                        ? (bundle?.imagesById["opening-clear"]?.alt ?? "第 1 格「起」已选定成图")
+                        : "第 1 格「起」已选定成图"
+                    }
                     title={`第 1 格 · 起${openingSelectedEntry ? `（v${openingSelectedEntry.number}）` : ""}`}
                     caption={openingConfirmedDescription || effectiveNarrative.opening}
                     width={openingPreview.width}
@@ -936,14 +1082,23 @@ export function Lesson3PanelWorkshop({ slot }: { slot: Lesson3PanelSlot }) {
             </div>
 
             <div className="space-y-2 border-t pt-3">
-              <label
-                htmlFor={`m2-l3-prompt-draft-${slot}`}
-                className="block text-sm font-semibold"
-              >
-                用于生成的提示词
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor={`m2-l3-prompt-draft-${slot}`}
+                  className="block text-sm font-semibold"
+                >
+                  用于生成的提示词
+                </label>
+                {isTeachingSamplePortfolio && (
+                  <Badge className="bg-amber-600 text-[11px] text-white hover:bg-amber-600">
+                    {LESSON3_CLASSROOM_PROMPT_TEMPLATE_BADGE}
+                  </Badge>
+                )}
+              </div>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                系统已结合你的共同设定与本格画面整理提示词，可直接微调；修改画面描述后不会静默覆盖你手改的文字，有差异时可在下方提示条中一键重新整理。
+                {isTeachingSamplePortfolio
+                  ? `${demoPanelConfig?.promptTemplateStatus ?? "中文课堂示范模板，用于讲解学生怎样组织提示词，不冒充样例图的原始制作提示词"}（样例图的真实英文制作记录见已保存版本卡片与 generation-log.json）。`
+                  : "系统已结合你的共同设定与本格画面整理提示词，可直接微调；修改画面描述后不会静默覆盖你手改的文字，有差异时可在下方提示条中一键重新整理。"}
               </p>
 
               {showPromptRebuildBanner && (
@@ -1171,9 +1326,16 @@ export function Lesson3PanelWorkshop({ slot }: { slot: Lesson3PanelSlot }) {
 
             <section aria-label="当前待生成提示词" className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p id={`m2-l3-readonly-prompt-label-${slot}`} className="text-sm font-semibold">
-                  当前提示词（只读）
-                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p id={`m2-l3-readonly-prompt-label-${slot}`} className="text-sm font-semibold">
+                    当前提示词（只读）
+                  </p>
+                  {isTeachingSamplePortfolio && (
+                    <Badge className="bg-amber-600 text-[11px] text-white hover:bg-amber-600">
+                      {LESSON3_CLASSROOM_PROMPT_TEMPLATE_BADGE}
+                    </Badge>
+                  )}
+                </div>
                 <Button
                   type="button"
                   size="sm"
@@ -1219,6 +1381,115 @@ export function Lesson3PanelWorkshop({ slot }: { slot: Lesson3PanelSlot }) {
 
       {/* ==================== 子步骤 3：添加图片并核对 ==================== */}
       <div hidden={currentSubstep !== 3} className="min-w-0 max-w-full">
+        {isTeacherMode && (
+          <section
+            aria-label="教师预置图演示上传"
+            className="mb-5 space-y-2.5 rounded-xl border border-amber-300 bg-amber-50/85 p-3.5 text-xs text-amber-950 shadow-sm sm:p-4"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-semibold text-amber-950">
+                    教师讲台快捷演示 · 用教师预置图演示上传流程
+                  </p>
+                  {slot === "opening" ? (
+                    <Badge className="bg-amber-600 text-[11px] text-white hover:bg-amber-600">
+                      推荐重点演示 · 正式“起”制作记录完整
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="border-amber-500 bg-white text-[11px] text-amber-950">
+                      正式“承” · 历史参考 upstream-panel03.png
+                    </Badge>
+                  )}
+                </div>
+                <p className="break-words leading-relaxed text-amber-900/95">
+                  {slot === "opening"
+                    ? "不用在讲台电脑现场找本地文件：点击即可读取预置正式“起”（opening-clear.png）及 generation-log.json 真实制作提示词，完整演示“添加图片 → 核对记录 → 保存版本 → 去第 4 小步点选用这张”。"
+                    : "读取预置正式“承”（development-clear.png）及 generation-log.json 真实制作提示词（注：该素材制作当时的历史参考图为 provenance/upstream-panel03.png，并非本轮 linhe-reference.png 或第 1 格成图，演示核对时请如实勾选“本次未附参考图”）。"}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={demoUploadBusy || submittingUpload}
+                  onClick={() => void handleTeacherDemoUpload("fill")}
+                  className="h-auto gap-1.5 whitespace-normal py-1.5 text-xs"
+                >
+                  {demoUploadBusy && lastDemoMode === "fill" ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      正在读取预置图…
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-3.5 w-3.5" />
+                      用教师预置图演示上传流程
+                    </>
+                  )}
+                </Button>
+
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={demoUploadBusy || submittingUpload}
+                  onClick={() => void handleTeacherDemoUpload("instant")}
+                  className="h-auto gap-1.5 whitespace-normal border-amber-500 bg-white py-1.5 text-xs text-amber-950 hover:bg-amber-100"
+                >
+                  {demoUploadBusy && lastDemoMode === "instant" ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      正在保存演示图…
+                    </>
+                  ) : (
+                    "一键演示上传这张（直接保存进版本列表）"
+                  )}
+                </Button>
+              </div>
+            </div>
+
+            {demoUploadNotice && !demoUploadError && (
+              <p role="status" className="rounded-lg border border-amber-300 bg-white/90 px-3 py-2 text-xs leading-relaxed text-amber-950">
+                {demoUploadNotice}
+              </p>
+            )}
+
+            {demoUploadError && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-950"
+              >
+                <div className="flex min-w-0 flex-1 items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+                  <div className="min-w-0 space-y-1">
+                    <p className="break-words font-semibold">{demoUploadError}</p>
+                    {demoUploadMissingAssets.length > 0 && (
+                      <ul className="list-disc space-y-0.5 pl-5">
+                        {demoUploadMissingAssets.map(item => (
+                          <li key={item} className="break-all">缺少或无法读取教学素材：{item}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={demoUploadBusy || submittingUpload}
+                  onClick={() => void handleTeacherDemoUpload(lastDemoMode)}
+                  className="h-7 shrink-0 gap-1 border-red-400 bg-white px-2.5 text-xs text-red-900 hover:bg-red-100"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  重试加载
+                </Button>
+              </div>
+            )}
+          </section>
+        )}
+
         <div className="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-2">
           {/* 左栏：选文件区 / 本地 contain 预览 + 正下方「本格已添加的图片」只读缩略图带 */}
           <div className="min-w-0 space-y-4">
@@ -1340,6 +1611,15 @@ export function Lesson3PanelWorkshop({ slot }: { slot: Lesson3PanelSlot }) {
                       height: null,
                     }
                     const isSelected = selectedSlotVersionId === version.id
+                    const vDisclosure = isLesson3TeacherSamplePreloadedVersion(portfolio, version)
+                      ? getLesson3TeacherSampleVersionDisclosure(version.id, bundle)
+                      : null
+                    const vCaption = vDisclosure
+                      ? vDisclosure.referenceBadgeText
+                      : resolveLesson3ReferenceBadgeText(version, portfolio)
+                    const vAlt = vDisclosure
+                      ? (bundle?.imagesById[vDisclosure.manifestAssetId]?.alt ?? `「${meta.shortLabel}」格已添加图片 v${number}`)
+                      : `「${meta.shortLabel}」格已添加图片 v${number}`
                     return (
                       <li
                         key={version.id}
@@ -1361,9 +1641,9 @@ export function Lesson3PanelWorkshop({ slot }: { slot: Lesson3PanelSlot }) {
                         <Lesson3ZoomableImage
                           status={vPreview.status}
                           url={vPreview.url}
-                          alt={`「${meta.shortLabel}」格已添加图片 v${number}`}
+                          alt={vAlt}
                           title={`「${meta.shortLabel}」格 · v${number}`}
-                          caption={resolveLesson3ReferenceBadgeText(version, portfolio)}
+                          caption={vCaption}
                           width={vPreview.width}
                           height={vPreview.height}
                           frameClassName="min-h-24 h-28 bg-background p-1.5"

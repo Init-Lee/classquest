@@ -77,6 +77,18 @@ export function writePanelSubstepStay(
   }
 }
 
+/** 清除指定档案在本次浏览器会话中记录的起/承子步骤停留（供教师重置或清空演示状态使用）。 */
+export function clearPanelSubstepStay(portfolioId: string): void {
+  if (!portfolioId) return
+  try {
+    const store = sessionStore()
+    store?.removeItem(buildLesson3PanelSubstepKey(portfolioId, "opening"))
+    store?.removeItem(buildLesson3PanelSubstepKey(portfolioId, "development"))
+  } catch {
+    // 忽略 sessionStorage 受限环境。
+  }
+}
+
 /**
  * 判定指定子步骤当前是否可点击切换：
  * - 初次尚未确认本格画面描述时（非教师模式），子步骤 2/3/4 禁用，先写好并确认第 1 小步；

@@ -330,6 +330,44 @@ export function isModule2Lesson3PrerequisiteValid(
   return getModule2AvailableReferenceVersion(portfolio, options) !== null
 }
 
+/**
+ * 教师讲解样例（isTeachingSample === true）在内存演示中的前三关上下文基础判定（与 lesson2-selectors 口径一致）：
+ * - 仅用于教师内存演示档案的前三关交互（step1 / step2 / step3）及差异比较；
+ * - 学生开启资格 canStartModule2Lesson3 与本课最终完成态 step4 / completed 绝不采用此分支，教学样例永远不能算作学生已完成。
+ */
+export function hasModule2Lesson3TeachingSampleContextBasis(
+  portfolio: Module2Portfolio | null,
+  options: Module2Lesson3GateOptions = {},
+): boolean {
+  const source = portfolio?.sourceSnapshot
+  if (!portfolio || !source || source.isTeachingSample !== true) return false
+  if (normalizeModule2Lesson3Text(source.storyTitle) === "") return false
+  if (
+    normalizeModule2Lesson3Text(source.parts.opening) === ""
+    || normalizeModule2Lesson3Text(source.parts.development) === ""
+    || normalizeModule2Lesson3Text(source.parts.turn) === ""
+    || normalizeModule2Lesson3Text(source.parts.ending) === ""
+  ) {
+    return false
+  }
+  const sentences = snapshotModule2Lesson3Sentences(portfolio)
+  if (sentences.opening === "" || sentences.development === "") return false
+  const settings = snapshotModule2Lesson3EffectiveSettings(portfolio)
+  if (
+    !settings
+    || settings.characterLabel === ""
+    || settings.traits.length < 3
+    || settings.traits.length > 5
+    || settings.visualWords.length < 2
+    || settings.visualWords.length > 3
+    || settings.paletteHexes.length < 3
+    || settings.paletteHexes.length > 5
+  ) {
+    return false
+  }
+  return getModule2AvailableReferenceVersion(portfolio, options) !== null
+}
+
 /** 首次为学生开启课时 3：要求前课（课时 1 与课时 2）真实完成且尚未建立 lesson3。 */
 export function canStartModule2Lesson3(
   portfolio: Module2Portfolio | null,
@@ -594,7 +632,9 @@ export function computeModule2Lesson3Gates(
   }
   const lesson3 = portfolio?.lesson3
   if (!portfolio || !lesson3) return empty
-  if (!isModule2Lesson3PrerequisiteValid(portfolio, options)) return empty
+  const studentPrereqOk = isModule2Lesson3PrerequisiteValid(portfolio, options)
+  const teachingContextOk = hasModule2Lesson3TeachingSampleContextBasis(portfolio, options)
+  if (!studentPrereqOk && !teachingContextOk) return empty
 
   const currentContext = snapshotModule2Lesson3Context(portfolio, options)
   if (!currentContext || !lesson3.contextConfirmation) return empty
@@ -602,7 +642,10 @@ export function computeModule2Lesson3Gates(
   const step1 = lesson3ContextSnapshotsEqual(lesson3.contextConfirmation, currentContext)
   const step2 = step1 && computeModule2Lesson3PanelGate(portfolio, "opening", options)
   const step3 = step2 && computeModule2Lesson3PanelGate(portfolio, "development", options)
-  const step4 = step3 && connectionConfirmationMatches(portfolio, lesson3, currentContext)
+  const step4 = studentPrereqOk
+    && portfolio.sourceSnapshot?.isTeachingSample !== true
+    && step3
+    && connectionConfirmationMatches(portfolio, lesson3, currentContext)
 
   return {
     step1,
@@ -631,6 +674,7 @@ export function computeModule2Lesson3UpstreamDiff(
 ): Module2Lesson3UpstreamDiff {
   const lesson3 = portfolio.lesson3
   const prereqOk = isModule2Lesson3PrerequisiteValid(portfolio, options)
+    || hasModule2Lesson3TeachingSampleContextBasis(portfolio, options)
   const confirmed = lesson3?.contextConfirmation
   if (!lesson3 || !confirmed) {
     return {

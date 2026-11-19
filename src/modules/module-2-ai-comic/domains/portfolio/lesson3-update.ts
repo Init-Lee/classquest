@@ -22,6 +22,7 @@ import {
   getModule2Lesson3EffectiveSettings,
   getModule2Lesson3FurthestStep,
   getModule2Lesson3UpstreamNarrative,
+  hasModule2Lesson3TeachingSampleContextBasis,
   isModule2Lesson3PrerequisiteValid,
   isModule2Lesson3SlotVersionChoiceReviewValid,
   lesson3ContextSnapshotsEqual,
@@ -549,7 +550,10 @@ export function confirmModule2Lesson3Context(
 ): Module2Lesson3UpdateResult {
   const lesson3 = portfolio.lesson3
   if (!lesson3) return fail("课时 3 还没有开始。")
-  if (!isModule2Lesson3PrerequisiteValid(portfolio, options)) {
+  if (
+    !isModule2Lesson3PrerequisiteValid(portfolio, options)
+    && !hasModule2Lesson3TeachingSampleContextBasis(portfolio, options)
+  ) {
     return fail("请先完成前课分镜、共同设定与角色参考图核对。")
   }
   const currentContext = snapshotModule2Lesson3Context(portfolio, options)

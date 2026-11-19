@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 课时 3 第 1 关「明确两格叙事任务」页面组件（预计 5 分钟）。
- * 职责：左栏展示本课采用的「起」「承」两格分镜（支持就地微调并显示「本课已微调」留痕与课时 1 原句对照，不回溯反写课时 1）、轻量思考提示以及默认常驻展开的「我的小说原文《……》」；右栏展示本课选定的角色参考图（支持切换已存参考图版本或上传新参考图，独立记录在 lesson3 中不破坏课时 2 完成态）与左右并排的四格共同设定摘要（支持就地微调）；右下主按钮「沿用这两格，进入下一关」写入 contextConfirmation 并等待保存落定后进入第 2 关。
- * 更新触发：当第 1 关版式、本课工作设定就地编辑与留痕逻辑、参考图切换上传流程或 G1 确认写入逻辑调整时，需要同步更新本文件。
+ * 职责：左栏展示本课采用的「起」「承」两格分镜（支持就地微调并显示「本课已微调」留痕与课时 1 原句对照，不回溯反写课时 1）、轻量思考提示以及默认常驻展开的「我的小说原文《……》」；右栏展示本课选定的角色参考图（支持切换已存参考图版本或上传新参考图，独立记录在 lesson3 中不破坏课时 2 完成态；教师样例下如实披露制作提示词未留存）与左右并排的四格共同设定摘要（支持就地微调）；教师讲解模式下在主区顶部挂载 `C3 故事推进对照`（4 独立图位序列对比）；右下主按钮「沿用这两格，进入下一关」写入 contextConfirmation 并等待保存落定后进入第 2 关。
+ * 更新触发：当第 1 关版式、本课工作设定就地编辑与留痕逻辑、教师模式 C3 对照挂载、参考图切换上传流程或 G1 确认写入逻辑调整时，需要同步更新本文件。
  */
 
 import { useRef, useState } from "react"
@@ -40,20 +40,28 @@ import {
   Lesson3ContinueButton,
   Lesson3StepHeader,
 } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/lesson3-chrome"
+import { Lesson3ComparisonDeck } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3ComparisonDeck"
 import { Lesson3KnowledgePanel } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3KnowledgePanel"
 import { Lesson3SharedSettingsCard } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3SharedSettingsCard"
 import { Lesson3UpstreamDiffBanner } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3UpstreamDiffBanner"
 import { Lesson3ZoomableImage } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3ZoomableImage"
+import { useLesson3TeacherSample } from "@/modules/module-2-ai-comic/lessons/lesson-3/lesson3-teacher-sample-context"
+import {
+  getLesson3TeacherSampleVersionDisclosure,
+  isLesson3TeacherSamplePreloadedVersion,
+} from "@/modules/module-2-ai-comic/lessons/lesson-3/teacher-sample"
 
 export default function Step1NarrativeTask() {
   const {
     portfolio,
+    isTeacherMode,
     updatePortfolio,
     captureReferenceImageUpload,
     submitPreparedImage,
     trackImageWork,
   } = useModule2State()
   const { gateOptions, versionPreviews } = useLesson3Assets()
+  const { bundle } = useLesson3TeacherSample()
 
   const [novelPart, setNovelPart] = useState<FourPart>("opening")
 
@@ -271,9 +279,16 @@ export default function Step1NarrativeTask() {
   const canSaveNarrative = normalizeModule2Lesson3Text(openingDraft) !== ""
     && normalizeModule2Lesson3Text(developmentDraft) !== ""
 
+  const refSampleDisclosure = refVersion && isLesson3TeacherSamplePreloadedVersion(portfolio, refVersion)
+    ? getLesson3TeacherSampleVersionDisclosure(refVersion.id, bundle)
+    : null
+  const refAltText = refSampleDisclosure
+    ? (bundle?.imagesById["character-reference"]?.alt ?? "简背景下的教学角色：短黑发、深蓝拉链外套、浅色圆领上衣、黑裤。")
+    : "本课选定的角色参考图"
+
   return (
     <div className="min-w-0 max-w-full">
-      <Lesson3KnowledgePanel />
+      <Lesson3KnowledgePanel stepId={1} />
       <Lesson3UpstreamDiffBanner portfolio={portfolio} gateOptions={gateOptions} currentStep={1} />
 
       <Lesson3StepHeader
@@ -281,6 +296,8 @@ export default function Step1NarrativeTask() {
         title="明确两格叙事任务"
         lead="对照前课确定的“起”“承”分镜与共同设定，看清前两格怎样接起来讲清楚故事的开头。如需微调可直接在本页修改，不影响前课记录。约 5 分钟。"
       />
+
+      {isTeacherMode && <Lesson3ComparisonDeck stepId={1} />}
 
       <div className="grid min-w-0 grid-cols-1 items-start gap-6 md:grid-cols-2">
         {/* 左栏：起承两格分镜（支持本课就地微调与留痕） + 常驻展开的本人小说原文 */}
@@ -605,7 +622,7 @@ export default function Step1NarrativeTask() {
             <Lesson3ZoomableImage
               status={refPreview.status}
               url={refPreview.url}
-              alt="本课选定的角色参考图"
+              alt={refAltText}
               title="本课选定的角色参考图"
               caption={
                 effectiveSettings?.characterLabel
@@ -616,6 +633,17 @@ export default function Step1NarrativeTask() {
               height={refPreview.height}
               imgClassName="max-h-64"
             />
+
+            {refSampleDisclosure && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50/75 px-3 py-2 text-xs leading-relaxed text-amber-950">
+                <p className="font-semibold">
+                  教师讲解样例参考图（{refSampleDisclosure.file}）· 原始制作提示词：{refSampleDisclosure.actualPromptDisplay}
+                </p>
+                <p className="mt-0.5 text-amber-900/90">
+                  {refSampleDisclosure.historicalNote}
+                </p>
+              </div>
+            )}
 
             {editingReference && hasLesson3 && (
               <div className="space-y-3 rounded-lg border bg-muted/15 p-3 text-xs sm:text-sm">

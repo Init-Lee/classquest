@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 课时 3「画出“起”和“承”」内部路由与关卡外壳。
- * 职责：挂载 Lesson3AssetsProvider 在页面边界实际核实课时 2 参考图与起/承图片资产的可读性；读取尚未完成前显示核对中状态，不误报门禁失败或假完成；学生首次进入且前两课真实完成时仅自动初始化一次（刷新、回看、导入学习包绝不覆盖已有草稿与版本）；挂载四关顶部进度切换条、教师演示横幅，并做好学生关卡顺序守卫与教师模式放行。
- * 更新触发：当课时 3 路由路径、自动初始化边界、资产核实等待时机、第 4 批教师样例挂载或第 5 批教师顶栏快照按钮接入时，需要同步更新本文件。
+ * 职责：挂载 Lesson3AssetsProvider 与 Lesson3TeacherSampleProvider，在页面边界实际核实课时 2 参考图与起/承图片资产的可读性，并在教师讲解模式下提供《关灯这件事》完整样例内存载入与 C1—C4 四组对照上下文；读取尚未完成前显示核对中状态，不误报门禁失败或假完成；学生首次进入且前两课真实完成时仅自动初始化一次（刷新、回看、导入学习包绝不覆盖已有草稿与版本）；挂载四关顶部进度切换条、教师演示横幅，并做好学生关卡顺序守卫与教师模式放行。
+ * 更新触发：当课时 3 路由路径、自动初始化边界、资产核实等待时机、教师样例上下文挂载或第 5 批教师顶栏快照按钮接入时，需要同步更新本文件。
  */
 
 import { useEffect, useLayoutEffect, useRef } from "react"
@@ -36,6 +36,7 @@ import {
   Lesson3AssetsProvider,
   useLesson3Assets,
 } from "@/modules/module-2-ai-comic/lessons/lesson-3/lesson3-asset-check"
+import { Lesson3TeacherSampleProvider } from "@/modules/module-2-ai-comic/lessons/lesson-3/lesson3-teacher-sample-context"
 import { Lesson3TeacherDemoBanner } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3TeacherDemoBanner"
 import Step1NarrativeTask from "./steps/Step1NarrativeTask"
 import Step2OpeningPanel from "./steps/Step2OpeningPanel"
@@ -257,16 +258,18 @@ function Lesson3Frame({ children }: { children: React.ReactNode }) {
 export default function Module2Lesson3Routes() {
   return (
     <Lesson3AssetsProvider>
-      <Lesson3Frame>
-        <Routes>
-          <Route index element={<Navigate to="step/1" replace />} />
-          <Route path="step/1" element={<Step1NarrativeTask />} />
-          <Route path="step/2" element={<Step2OpeningPanel />} />
-          <Route path="step/3" element={<Step3DevelopmentPanel />} />
-          <Route path="step/4" element={<Step4CheckConnection />} />
-          <Route path="*" element={<Navigate to="step/1" replace />} />
-        </Routes>
-      </Lesson3Frame>
+      <Lesson3TeacherSampleProvider>
+        <Lesson3Frame>
+          <Routes>
+            <Route index element={<Navigate to="step/1" replace />} />
+            <Route path="step/1" element={<Step1NarrativeTask />} />
+            <Route path="step/2" element={<Step2OpeningPanel />} />
+            <Route path="step/3" element={<Step3DevelopmentPanel />} />
+            <Route path="step/4" element={<Step4CheckConnection />} />
+            <Route path="*" element={<Navigate to="step/1" replace />} />
+          </Routes>
+        </Lesson3Frame>
+      </Lesson3TeacherSampleProvider>
     </Lesson3AssetsProvider>
   )
 }

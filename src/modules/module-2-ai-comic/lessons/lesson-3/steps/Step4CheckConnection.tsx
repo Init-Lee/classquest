@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 课时 3 第 4 关「检查前后衔接」页面组件（预计 7 分钟）。
- * 职责：采用桌面端左右双栏（左栏纯净「起 + 承」双图并排对看卡，右栏三页签文件夹逐项检查卡；窄屏自动单列上下堆叠无横向溢出）。左栏等高展示选定两图（object-fit: contain + 点击放大灯箱），顶部显示格名、版本号/总版数与附图徽章，图下仅留一句精炼分镜句；右栏通过「第 1 格 · 起」「第 2 格 · 承」「前后衔接总检」三个文件夹页签逐项完成多版本选择依据（单版免对比，多版缩略图直观对比 + 两句必填实时写入）与前后衔接检查说明，底部折叠备查画面描述与实际提示词，并支持学生 commitWhenSaved 落盘完成弹窗与教师模式内存「演示完成」。
- * 更新触发：当第 4 关双栏布局、三页签文件夹结构、智能初始页签规则、按格多版本对比交互、整合反思文案、学生 commitWhenSaved 完成发布或教师「演示完成」行为调整时，需要同步更新本文件与回归测试。
+ * 职责：采用桌面端左右双栏（左栏纯净「起 + 承」双图并排对看卡，右栏三页签文件夹逐项检查卡；窄屏自动单列上下堆叠无横向溢出）。左栏等高展示选定两图（object-fit: contain + 点击放大灯箱），顶部显示格名、版本号/总版数与附图徽章，图下仅留一句精炼分镜句；右栏通过「第 1 格 · 起」「第 2 格 · 承」「前后衔接总检」三个文件夹页签逐项完成多版本选择依据（单版免对比，多版缩略图直观对比 + 两句必填实时写入）与前后衔接检查说明，底部折叠备查画面描述与实际提示词（教师样例下如实区分 generation-log 制作记录与课堂模板），教师模式下支持默认折叠回看 C3 对照与内存「演示完成」，学生模式下支持 commitWhenSaved 落盘完成弹窗。
+ * 更新触发：当第 4 关双栏布局、三页签文件夹结构、智能初始页签规则、按格多版本对比交互、教师样例制作记录展示、学生 commitWhenSaved 完成发布或教师「演示完成」行为调整时，需要同步更新本文件与回归测试。
  */
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
@@ -27,6 +27,7 @@ import type {
   ImageVersion,
   Lesson3PanelSlot,
   Module2Lesson3State,
+  Module2Portfolio,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import {
   LESSON3_STEP4_OBSERVATION_POINTS,
@@ -44,10 +45,17 @@ import {
   type Lesson3VersionPreviewEntry,
 } from "@/modules/module-2-ai-comic/lessons/lesson-3/lesson3-asset-check"
 import { Lesson3CompletePanel } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3CompletePanel"
+import { Lesson3ComparisonDeck } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3ComparisonDeck"
 import { Lesson3StepHeader } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/lesson3-chrome"
 import { Lesson3KnowledgePanel } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3KnowledgePanel"
 import { Lesson3UpstreamDiffBanner } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3UpstreamDiffBanner"
 import { Lesson3ZoomableImage } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3ZoomableImage"
+import { useLesson3TeacherSample } from "@/modules/module-2-ai-comic/lessons/lesson-3/lesson3-teacher-sample-context"
+import {
+  getLesson3TeacherSampleVersionDisclosure,
+  isLesson3TeacherSamplePreloadedVersion,
+  type GuanDengLesson3SampleBundle,
+} from "@/modules/module-2-ai-comic/lessons/lesson-3/teacher-sample"
 
 const STEP4_TAB_ORDER: readonly Lesson3Step4FolderTabId[] = ["opening", "development", "connection"]
 
@@ -91,8 +99,28 @@ function renderActualPromptDetail(
   entry: IndexedSlotVersion | null,
   lesson3: Module2Lesson3State | null,
   heading: string,
+  portfolio: Module2Portfolio,
+  bundle: GuanDengLesson3SampleBundle | null,
 ) {
   if (!entry) return null
+  if (isLesson3TeacherSamplePreloadedVersion(portfolio, entry.version)) {
+    const disclosure = getLesson3TeacherSampleVersionDisclosure(entry.version.id, bundle)
+    if (disclosure) {
+      return (
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-muted-foreground">
+            {heading}（素材真实制作记录 · 来自 generation-log.json，非中文课堂示范模板）
+          </p>
+          <pre className="whitespace-pre-wrap break-words rounded border bg-background p-2 font-sans text-xs leading-relaxed">
+            {disclosure.actualPromptDisplay}
+          </pre>
+          <p className="text-[11px] leading-relaxed text-amber-900">
+            制作来源说明：{disclosure.historicalNote}
+          </p>
+        </div>
+      )
+    }
+  }
   const verification = lesson3 ? verifyModule2Lesson3VersionPrompt(entry.version, lesson3) : null
   return (
     <div className="space-y-1">
@@ -126,6 +154,7 @@ export default function Step4CheckConnection() {
     readReferenceAsset,
   } = useModule2State()
   const { gateOptions, versionPreviews } = useLesson3Assets()
+  const { bundle } = useLesson3TeacherSample()
 
   const [activeTab, setActiveTab] = useState<Lesson3Step4FolderTabId>(() => resolveInitialStep4Tab(portfolio))
   const initializedPortfolioIdRef = useRef<string | null>(portfolio?.id ?? null)
@@ -373,6 +402,8 @@ export default function Step4CheckConnection() {
                 selectedEntry,
                 lesson3,
                 `当前选定 ${versionTag} 的实际提示词`,
+                portfolio,
+                bundle,
               )}
             </div>
           </details>
@@ -597,11 +628,15 @@ export default function Step4CheckConnection() {
               selectedEntry,
               lesson3,
               `当前选定 ${selectedLabel} 的实际提示词`,
+              portfolio,
+              bundle,
             )}
             {comparisonEntry && renderActualPromptDetail(
               comparisonEntry,
               lesson3,
               `对比版 ${comparisonLabel} 的实际提示词`,
+              portfolio,
+              bundle,
             )}
           </div>
         </details>
@@ -648,7 +683,7 @@ export default function Step4CheckConnection() {
 
   return (
     <div className="min-w-0 max-w-full space-y-5">
-      <Lesson3KnowledgePanel />
+      <Lesson3KnowledgePanel stepId={4} />
       <Lesson3UpstreamDiffBanner portfolio={portfolio} gateOptions={gateOptions} currentStep={4} />
 
       <Lesson3StepHeader
@@ -656,6 +691,8 @@ export default function Step4CheckConnection() {
         title="检查前后衔接"
         lead="左栏并排对看选定的“起”和“承”两幅画面，右栏按文件夹标签核对版本依据并写下衔接说明。约 7 分钟。"
       />
+
+      {isTeacherMode && <Lesson3ComparisonDeck stepId={4} defaultCollapsed />}
 
       {/* 主体左右双栏：桌面 lg:grid-cols-12（左 7 右 5），窄屏 390px 自动上下堆叠无横向溢出 */}
       <div className="grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-12">
@@ -674,6 +711,15 @@ export default function Step4CheckConnection() {
                   ? `v${selected.number} / 共 ${totalCount} 版`
                   : `v${selected.number}`
                 : ""
+              const sampleDisclosure = selected && isLesson3TeacherSamplePreloadedVersion(portfolio, selected.version)
+                ? getLesson3TeacherSampleVersionDisclosure(selected.version.id, bundle)
+                : null
+              const badgeText = sampleDisclosure
+                ? sampleDisclosure.referenceBadgeText
+                : (selected ? resolveLesson3ReferenceBadgeText(selected.version, portfolio) : "")
+              const altText = sampleDisclosure
+                ? (bundle?.imagesById[sampleDisclosure.manifestAssetId]?.alt ?? `${title}当前选定画面`)
+                : `${title}当前选定画面`
 
               return (
                 <article key={slot} className="flex min-w-0 flex-col">
@@ -686,7 +732,7 @@ export default function Step4CheckConnection() {
                             {versionBadgeText}
                           </Badge>
                           <Badge variant="outline" className="px-2 py-0 text-[11px]">
-                            {resolveLesson3ReferenceBadgeText(selected.version, portfolio)}
+                            {badgeText}
                           </Badge>
                         </>
                       ) : (
@@ -700,7 +746,7 @@ export default function Step4CheckConnection() {
                   <Lesson3ZoomableImage
                     status={preview.status}
                     url={preview.url}
-                    alt={`${title}当前选定画面`}
+                    alt={altText}
                     title={`${title}${selected ? ` · v${selected.number}` : ""}`}
                     caption={sentence}
                     width={preview.width}

@@ -1006,4 +1006,16 @@ describe("课时 3 页面源码视觉与交互硬性契约", () => {
     expect(resolveInitialStep4Tab(p)).toBe("connection")
     expect(lesson3Step4BlockReason(p, opts)).toBe("")
   })
+
+  it("第 4 批四关页面与路由均已挂载教师样例上下文与 C1—C4 课堂对照组件", () => {
+    const routesSrc = readFileSync("src/modules/module-2-ai-comic/lessons/lesson-3/routes.tsx", "utf8")
+    const step1Src = readFileSync("src/modules/module-2-ai-comic/lessons/lesson-3/steps/Step1NarrativeTask.tsx", "utf8")
+    const workshopSrc = readFileSync("src/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3PanelWorkshop.tsx", "utf8")
+    const step4Src = readFileSync("src/modules/module-2-ai-comic/lessons/lesson-3/steps/Step4CheckConnection.tsx", "utf8")
+
+    expect(routesSrc).toContain("Lesson3TeacherSampleProvider")
+    expect(step1Src).toContain("Lesson3ComparisonDeck")
+    expect(workshopSrc).toContain("Lesson3ComparisonDeck")
+    expect(step4Src).toContain("Lesson3ComparisonDeck")
+  })
 })

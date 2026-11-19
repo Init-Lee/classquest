@@ -1,7 +1,7 @@
 /**
- * 文件说明：模块 2 课时 3 单格已保存图片版本画廊、旧图提示词补核对与选图复核组件。
- * 职责：用于第 2 关「起」与第 3 关「承」的子步骤 4「选定本格画面」；列出本档案属于当前槽位（opening 或 development）的全部 imageVersions；展示等比缩略图（object-contain 可点开放大）、版本号 vN、保存时间、像素尺寸、精准附图标记（已附角色图+“起”画面 / 已附角色参考图 / 已附“起”画面 / 已附参考图 / 未附参考图 / 旧版本·附图未知）和默认折叠的「查看本图提示词」；对非本课新上传的旧图提供完整的 versionPromptReviews 三选一补核对面板（确认原提示词 / 补录实际提示词 / 无法核实），绝不改写原版本历史记录；支持「选用这张」及设定或描述更新后的「设定已更新，点此复核继续选用这张」。
- * 更新触发：当版本卡片画廊布局、元数据展示、附图徽章口径、旧图提示词补核对交互或单格设定变更复核按钮逻辑变化时，需要同步更新本文件与 lesson3-page.regression.test.ts。
+ * 文件说明：模块 2 课时 3 单格已保存图片版本画廊、教师样例制作记录展示、旧图提示词补核对与选图复核组件。
+ * 职责：用于第 2 关「起」与第 3 关「承」的子步骤 4「选定本格画面」；列出本档案属于当前槽位（opening 或 development）的全部 imageVersions；展示等比缩略图（object-contain 可点开放大）、版本号 vN、保存时间、像素尺寸、精准附图标记和默认折叠的提示词/制作记录面板；对教师讲解样例预置版本展示来自 `generation-log.json` 的真实制作记录与历史参考来源（不弹学生补核对面板，不把中文模板冒充原始制作记录）；对学生旧档案遗留图片提供完整的 versionPromptReviews 三选一补核对面板；支持「选用这张」及设定或描述更新后的明确复核按钮。
+ * 更新触发：当版本卡片画廊布局、元数据展示、教师样例制作记录披露、附图徽章口径、旧图提示词补核对交互或单格设定变更复核按钮逻辑变化时，需要同步更新本文件与相关回归测试。
  */
 
 import { useState } from "react"
@@ -35,6 +35,11 @@ import { LESSON3_LEGACY_PROMPT_UNVERIFIED_WARNING } from "@/modules/module-2-ai-
 import { resolveLesson3ReferenceBadgeText } from "@/modules/module-2-ai-comic/lessons/lesson-3/guards"
 import { Lesson3ZoomableImage } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3ZoomableImage"
 import type { Lesson3VersionPreviewEntry } from "@/modules/module-2-ai-comic/lessons/lesson-3/lesson3-asset-check"
+import { useLesson3TeacherSample } from "@/modules/module-2-ai-comic/lessons/lesson-3/lesson3-teacher-sample-context"
+import {
+  getLesson3TeacherSampleVersionDisclosure,
+  isLesson3TeacherSamplePreloadedVersion,
+} from "@/modules/module-2-ai-comic/lessons/lesson-3/teacher-sample"
 
 function formatShortTime(iso: string | null): string {
   if (!iso) return ""
@@ -277,6 +282,7 @@ export function Lesson3VersionList({
   onJumpToAddStep?: () => void
 }) {
   const { updatePortfolio } = useModule2State()
+  const { bundle } = useLesson3TeacherSample()
   const [actionNotice, setActionNotice] = useState<string>("")
   const lesson3 = portfolio.lesson3
 
@@ -389,7 +395,13 @@ export function Lesson3VersionList({
               height: null,
             }
             const isSelected = selectedId === version.id
-            const refBadgeText = resolveLesson3ReferenceBadgeText(version, portfolio)
+            const isTeacherPreloaded = isLesson3TeacherSamplePreloadedVersion(portfolio, version)
+            const sampleDisclosure = isTeacherPreloaded
+              ? getLesson3TeacherSampleVersionDisclosure(version.id, bundle)
+              : null
+            const refBadgeText = sampleDisclosure
+              ? sampleDisclosure.referenceBadgeText
+              : resolveLesson3ReferenceBadgeText(version, portfolio)
             const legacyReview = lesson3?.versionPromptReviews[version.id] ?? null
             const promptVerified = lesson3 ? verifyModule2Lesson3VersionPrompt(version, lesson3) : null
             const selectionReady = isSelected && computeModule2Lesson3PanelGate(portfolio, slot, gateOptions)
@@ -406,6 +418,9 @@ export function Lesson3VersionList({
             const sizeLabel = preview.width != null && preview.height != null
               ? `${preview.width} × ${preview.height}${preview.width !== preview.height ? "（非正方形）" : ""}`
               : ""
+            const versionAlt = sampleDisclosure
+              ? (bundle?.imagesById[sampleDisclosure.manifestAssetId]?.alt ?? `「${slotLabel}」格教师样例图片`)
+              : `「${slotLabel}」格图片版本 v${number}`
 
             return (
               <li
@@ -417,6 +432,11 @@ export function Lesson3VersionList({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-sm font-bold">v{number}</span>
+                    {isTeacherPreloaded && (
+                      <Badge className="bg-amber-600 text-[11px] text-white hover:bg-amber-600">
+                        教师样例
+                      </Badge>
+                    )}
                     {isSelected && (
                       <Badge variant={selectionReady ? "success" : "warning"}>
                         {selectionReady ? "当前选用" : "当前选用 · 待复核"}
@@ -473,8 +493,8 @@ export function Lesson3VersionList({
                   <Lesson3ZoomableImage
                     status={preview.status}
                     url={preview.url}
-                    alt={`「${slotLabel}」格图片版本 v${number}`}
-                    title={`「${slotLabel}」格 · 版本 v${number}`}
+                    alt={versionAlt}
+                    title={`「${slotLabel}」格 · 版本 v${number}${isTeacherPreloaded ? "（教师样例）" : ""}`}
                     caption={`${refBadgeText}${version.toolLabel ? ` · 工具：${version.toolLabel}` : ""}`}
                     width={preview.width}
                     height={preview.height}
@@ -484,39 +504,62 @@ export function Lesson3VersionList({
 
                 <details className="mt-3 rounded-lg border bg-muted/25 px-3 py-2 text-xs sm:text-sm">
                   <summary className="cursor-pointer select-none font-medium text-foreground">
-                    查看本图提示词
+                    {sampleDisclosure ? "查看本图实际制作记录（generation-log.json）" : "查看本图提示词"}
                   </summary>
                   <div className="mt-2 space-y-2 border-t pt-2">
-                    <div>
-                      <p className="text-xs font-medium text-muted-foreground">
-                        {version.recordOrigin === "lesson3-upload"
-                          ? `上传时核对的实际提示词（核对时间：${formatShortTime(version.promptConfirmedAt)}）`
-                          : "原版本留存的提示词（只读历史记录）"}
-                      </p>
-                      <pre className="mt-1 whitespace-pre-wrap break-words rounded border bg-background p-2.5 font-sans text-xs leading-relaxed">
-                        {version.prompt.trim() !== "" ? version.prompt : "（原记录未留存提示词）"}
-                      </pre>
-                    </div>
-
-                    {legacyReview && (
-                      <div className="rounded border border-amber-200 bg-amber-50/70 p-2.5 text-xs">
-                        <p className="font-semibold text-amber-950">
-                          {reviewStatusLabel(legacyReview.status)}（补核对时间：{formatShortTime(legacyReview.reviewedAt)}）
-                        </p>
-                        {legacyReview.actualPromptText !== null && (
-                          <pre className="mt-1.5 whitespace-pre-wrap break-words rounded border bg-background p-2 font-sans text-xs leading-relaxed">
-                            {legacyReview.actualPromptText}
+                    {sampleDisclosure ? (
+                      <>
+                        <div>
+                          <p className="text-xs font-semibold text-foreground">
+                            教学素材原始制作提示词（来自 generation-log.json，非中文课堂示范模板）
+                          </p>
+                          <pre className="mt-1 whitespace-pre-wrap break-words rounded border bg-background p-2.5 font-sans text-xs leading-relaxed">
+                            {sampleDisclosure.actualPromptDisplay}
                           </pre>
+                        </div>
+                        {sampleDisclosure.historicalInputs.length > 0 && (
+                          <p className="text-xs text-muted-foreground">
+                            历史制作输入文件：{sampleDisclosure.historicalInputs.join("、")}
+                          </p>
                         )}
-                        {legacyReview.note.trim() !== "" && (
-                          <p className="mt-1 text-amber-900">补核对说明：{legacyReview.note}</p>
+                        <p className="rounded border border-amber-200 bg-amber-50/80 p-2 text-xs leading-relaxed text-amber-950">
+                          制作来源说明：{sampleDisclosure.historicalNote}（子步骤 1 中的中文文本为“课堂示范模板”，不冒充此处原始制作记录。）
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          <p className="text-xs font-medium text-muted-foreground">
+                            {version.recordOrigin === "lesson3-upload"
+                              ? `上传时核对的实际提示词（核对时间：${formatShortTime(version.promptConfirmedAt)}）`
+                              : "原版本留存的提示词（只读历史记录）"}
+                          </p>
+                          <pre className="mt-1 whitespace-pre-wrap break-words rounded border bg-background p-2.5 font-sans text-xs leading-relaxed">
+                            {version.prompt.trim() !== "" ? version.prompt : "（原记录未留存提示词）"}
+                          </pre>
+                        </div>
+
+                        {legacyReview && (
+                          <div className="rounded border border-amber-200 bg-amber-50/70 p-2.5 text-xs">
+                            <p className="font-semibold text-amber-950">
+                              {reviewStatusLabel(legacyReview.status)}（补核对时间：{formatShortTime(legacyReview.reviewedAt)}）
+                            </p>
+                            {legacyReview.actualPromptText !== null && (
+                              <pre className="mt-1.5 whitespace-pre-wrap break-words rounded border bg-background p-2 font-sans text-xs leading-relaxed">
+                                {legacyReview.actualPromptText}
+                              </pre>
+                            )}
+                            {legacyReview.note.trim() !== "" && (
+                              <p className="mt-1 text-amber-900">补核对说明：{legacyReview.note}</p>
+                            )}
+                          </div>
                         )}
-                      </div>
+                      </>
                     )}
                   </div>
                 </details>
 
-                {version.recordOrigin !== "lesson3-upload" && lesson3 && (
+                {version.recordOrigin !== "lesson3-upload" && !isTeacherPreloaded && lesson3 && (
                   <LegacyPromptReviewPanel
                     version={version}
                     existingReview={legacyReview}

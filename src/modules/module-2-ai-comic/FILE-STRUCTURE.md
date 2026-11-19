@@ -6,7 +6,7 @@
 
 # FILE-STRUCTURE — Module 2
 
-## 当前结构（课时 1、课时 2、课时 3 四关已开放；课时 3 教师完整对照与阶段快照待后续批次接入；课时 4—6 未开放）
+## 当前结构（课时 1、课时 2、课时 3 四关与课时 3 教师样例/四组对照已开放；课时 3 阶段快照待第 5 批接入；课时 4—6 未开放）
 
 ```text
 module-2-ai-comic/
@@ -148,27 +148,31 @@ module-2-ai-comic/
 ├── lessons/lesson-3/
 │   ├── components/
 │   │   ├── lesson3-chrome.tsx           # 课时 3 关卡标题头与右下进入下一关按钮（等待协调器落盘后再跳转）
-│   │   ├── Lesson3KnowledgePanel.tsx    # 右侧滑出画画锦囊折叠栏（默认收起，Esc 可关，开合不落盘）
+│   │   ├── Lesson3KnowledgePanel.tsx    # 右侧滑出画画锦囊折叠栏（默认收起，Esc 可关，支持按需展开本关 C1—C4 对照启发，开合不落盘）
 │   │   ├── Lesson3ZoomableImage.tsx     # 统一 object-contain 等比完整图片与带图注放大灯箱（Esc 关闭并回焦触发按钮）
+│   │   ├── Lesson3ComparisonDeck.tsx    # 课时 3 四组课堂对照面板（C1 画面信息、C2 角色一致含参考图、C3 故事推进 4 独立图位不去重、C4 时间线选讲；先问后析 + 单图 404 重试）
 │   │   ├── Lesson3UpstreamDiffBanner.tsx # 本课或前课分镜句、共同设定、参考图更新时的变化项复核横幅（引导在本课第 1 关就地确认）
 │   │   ├── Lesson3SharedSettingsCard.tsx # 课时 3 四格共同设定摘要（左右并排展示、本课就地微调与留痕、紧凑速览）
-│   │   ├── Lesson3PanelWorkshop.tsx     # 第 2 关「起」与第 3 关「承」共用的单格 4 子步骤全流程工作台（按需提示词重整、已添加缩略图带与三态主按钮、第 3 关默认折叠「起」对照及双参考图下载/勾选）
-│   │   ├── Lesson3VersionList.tsx       # 已存起/承版本卡片画廊、旧图提示词三选一补核对面板与设定变更复核按钮
-│   │   ├── Lesson3TeacherDemoBanner.tsx # 教师讲解模式内存演示横幅与第 4 批样例/对照挂载位
+│   │   ├── Lesson3PanelWorkshop.tsx     # 第 2 关「起」与第 3 关「承」共用的单格 4 子步骤全流程工作台（含课堂示范模板标识、教师预置图演示上传及 C1/C2/C4 挂载）
+│   │   ├── Lesson3VersionList.tsx       # 已存起/承版本卡片画廊、教师样例 generation-log 真实制作记录展示、旧图三选一补核对面板与设定变更复核按钮
+│   │   ├── Lesson3TeacherDemoBanner.tsx # 教师讲解模式内存演示横幅（一键载入完整讲解样例、重新载入、清空回空白演示与缺素材重试）
 │   │   └── Lesson3CompletePanel.tsx     # 完成弹窗：三项目标、保存状态（区分学生本机与教师内存）、保存学习包、课时 4 待开放（预留阶段快照插槽）
 │   ├── steps/
-│   │   ├── Step1NarrativeTask.tsx       # 第 1 关：起承分镜就地微调与留痕 + 常驻展开小说原文 + 角色参考图切换上传与共同设定左右并排微调
-│   │   ├── Step2OpeningPanel.tsx        # 第 2 关：专注走完第 1 格「起」全流程闭环（描述与提示词 → 外部生成 → 添加核对 → 选定「起」）
-│   │   ├── Step3DevelopmentPanel.tsx    # 第 3 关：对照已选定的第 1 格「起」，走完第 2 格「承」全流程闭环并选定「承」
+│   │   ├── Step1NarrativeTask.tsx       # 第 1 关：起承分镜就地微调与留痕 + 常驻展开小说原文 + 角色参考图切换上传与共同设定微调（教师模式挂载 C3 对照）
+│   │   ├── Step2OpeningPanel.tsx        # 第 2 关：专注走完第 1 格「起」全流程闭环（描述与提示词 → 外部生成 → 添加核对 → 选定「起」，教师模式挂载 C1 对照）
+│   │   ├── Step3DevelopmentPanel.tsx    # 第 3 关：对照已选定的第 1 格「起」，走完第 2 格「承」全流程闭环并选定「承」（教师模式挂载 C2 主讲 + C4 选讲对照）
 │   │   └── Step4CheckConnection.tsx     # 第 4 关：左栏纯净「起 + 承」双图并排对看卡 + 右栏三页签文件夹（按格多版本选择依据实时写入 + 前后衔接检查说明 + commitWhenSaved 完成发布）
 │   ├── config.ts                            # 课时 3 四关标题、路径、40 分钟分配（5 + 14 + 14 + 7）与单格元数据
 │   ├── copy.ts                              # 学生端固定引导文案、第 3 关对照「起」引导语、缺图统一提示、学习目标与锦囊条目
 │   ├── guards.ts                            # 调用 lesson3-selectors（按格闭环 G2「起」/ G3「承」+ 资产可读性验证）的路由守卫与缺项诊断
 │   ├── lesson3-asset-check.ts               # 页面/服务边界实际核实参考图与起/承版本二进制可读性及 objectURL 预览
+│   ├── lesson3-teacher-sample-context.tsx   # 课时 3 教师样例清单缓存、一键内存载入/重置与旁栏惰性加载上下文
 │   ├── panel-substep.ts                     # 单格工作台 4 子步骤的 sessionStorage 停留状态（按 portfolioId + slot 隔离，不落盘）与可点击计算
 │   ├── prompt-draft.ts                      # 按六段教学顺序组装单格待生成提示词草稿（兼容非人类主角，零硬编码人物/时段/比例）
+│   ├── teacher-sample.ts                    # 读取 `guan-deng-lesson3` 静态清单、6 张核心图校验、C1—C4 视图模型、教师内存样例装配与真实预置图上传准备
 │   ├── lesson3-page.regression.test.ts      # 课时 3 四关配置、按格闭环门禁、4 子步骤、旧图补核对、复核与视觉交互契约回归测试
-│   └── routes.tsx                           # 课时 3 四关路由外壳、首次初始化一次、资产核实等待与关卡进度条
+│   ├── lesson3-teacher-sample.regression.test.ts # 课时 3 A18—A22：教师样例内存载入、C3 四图位不去重、generation-log 与课堂模板隔离、师生隔离与缺图重试回归测试
+│   └── routes.tsx                           # 课时 3 四关路由外壳、首次初始化一次、资产核实等待、教师样例上下文与关卡进度条
 ├── pages/
 │   ├── Module2HomePage.tsx                  # 模块首页；支持课时 1—3 进入与续学；课时 1、2 完成后可下载阶段快照
 │   ├── module2-home-continue.ts             # 首页主按钮：开始课时 1/2/3、继续学习或查看课时 3
@@ -185,13 +189,13 @@ module-2-ai-comic/
 
 `classquest/public/module-2/samples/guan-deng/` 是课时 1/2 教师样例的静态文件，从 `build_Plan/module-2/assets/` 原样复制。页面只 fetch `sample-manifest.json` 及其点名的原文、记录和图片。这些图片不是学生资产，不进 assets store，也不进学习包。`sample-viewer.html` 只随素材保留，页面不嵌入它。第 2 关知识栏直接引用同目录已有的四格、`revision-before.png` 和风格图，不另建 `knowledge/`。
 
-`classquest/public/module-2/samples/guan-deng-lesson3/` 是课时 3 教师演示与四组对照的静态素材目录（6 张核心图 + 2 张 provenance 图 + 清单与讲解记录，已安装并通过校验，第 4 批接入教师完整载入与 C1—C4 对照组件；不覆盖课时 1 的 `guan-deng/`）。
+`classquest/public/module-2/samples/guan-deng-lesson3/` 是课时 3 教师演示与四组对照的静态素材目录（6 张核心图 + 2 张 provenance 图 + 清单与讲解记录，已安装并通过校验，由 `lessons/lesson-3/teacher-sample.ts` 与 `Lesson3ComparisonDeck.tsx` 按清单读取；仅写入教师内存，不进入学生资产库或学习包，也不覆盖课时 1 的 `guan-deng/`）。
 
 ## 计划中的模块（尚未创建）
 
 按后续批次与阶段新增，创建时同步更新本文件：
 
-- 课时 3 第 4 批教师样例完整载入（`lessons/lesson-3/teacher-sample.ts` 与 C1—C4 对照组件）及第 5 批课时 3 系统初看与离线阶段快照（`lesson3-system-preview.ts`、`lesson3-stage-snapshot.ts`、`Lesson3StageSnapshotButton.tsx`）。
+- 课时 3 第 5 批系统初看与离线阶段快照（`lesson3-system-preview.ts`、`lesson3-stage-snapshot.ts`、`Lesson3StageSnapshotButton.tsx`）。
 - 课时 4—6 的关卡页面与 `/module/2/comic` 完整作品页（当前保持锁定）。
 
 ## 依赖方向
