@@ -1,6 +1,6 @@
 /**
  * 文件说明：模块 2 首页。
- * 职责：介绍模块目标、按有无本机档案展示六课时课卡，并按课时 1、课时 2、课时 3 真实进度显示中间续学主按钮（不要求先登记身份）。课时 2 完成后提示开始课时 3；课时 3 进行中进入当前可访问关卡，完成后进入第 4 关。课时 4—6 不能从这里跳入。另提供教师讲解口令入口，并为后续批次接入课时 3 阶段快照预留清晰课卡位置。
+ * 职责：介绍模块目标、按有无本机档案展示六课时课卡，并按课时 1、课时 2、课时 3 真实进度显示中间续学主按钮（不要求先登记身份）。课时 2 完成后提示开始课时 3；课时 3 进行中进入当前可访问关卡，完成后进入第 4 关。课时 4—6 不能从这里跳入。另提供教师讲解口令入口。课时 1、课时 2、课时 3 课卡在有档案且课时已开放时提供阶段快照；未完成不可点。
  * 更新触发：课时开放状态、课卡徽章与标题、首页续学入口、课卡按钮文案、课卡阶段快照、教师入口或身份登记策略变化时，需要同步更新本文件。
  */
 
@@ -20,8 +20,10 @@ import {
 import { verifyModule2TeacherPassphrase } from "@/modules/module-2-ai-comic/constants/teacher-passphrase"
 import { Lesson1StageSnapshotButton } from "@/modules/module-2-ai-comic/features/global-actions/Lesson1StageSnapshotButton"
 import { Lesson2StageSnapshotButton } from "@/modules/module-2-ai-comic/features/global-actions/Lesson2StageSnapshotButton"
+import { Lesson3StageSnapshotButton } from "@/modules/module-2-ai-comic/features/global-actions/Lesson3StageSnapshotButton"
 import { getModule2LessonCardSnapshotButton } from "@/modules/module-2-ai-comic/features/global-actions/lesson1-stage-snapshot"
 import { getModule2Lesson2CardSnapshotButton } from "@/modules/module-2-ai-comic/features/global-actions/lesson2-stage-snapshot"
+import { getModule2Lesson3CardSnapshotButton } from "@/modules/module-2-ai-comic/features/global-actions/lesson3-stage-snapshot"
 import { MODULE2_CONFIG } from "@/modules/module-2-ai-comic/module.config"
 import { resolveModule2HomeContinue } from "@/modules/module-2-ai-comic/pages/module2-home-continue"
 
@@ -186,9 +188,11 @@ export default function Module2HomePage() {
             const available = isModule2LessonAvailable(lesson.id)
             const accessible = canAccessModule2Lesson(portfolio, lesson.id, isTeacherMode)
             const complete = lesson.isComplete(portfolio)
-            const snapshotButton = lesson.id === 2
-              ? getModule2Lesson2CardSnapshotButton(lesson.id, { available, completed: complete })
-              : getModule2LessonCardSnapshotButton(lesson.id, { available, completed: complete })
+            const snapshotButton = lesson.id === 3
+              ? getModule2Lesson3CardSnapshotButton(lesson.id, { available, completed: complete })
+              : lesson.id === 2
+                ? getModule2Lesson2CardSnapshotButton(lesson.id, { available, completed: complete })
+                : getModule2LessonCardSnapshotButton(lesson.id, { available, completed: complete })
             const showActions = hasArchive && accessible
             return (
               <Card key={lesson.id} className={!available ? "opacity-65" : ""}>
@@ -215,7 +219,14 @@ export default function Module2HomePage() {
                     </Button>
                     {snapshotButton.visible && portfolio && (
                       <div>
-                        {lesson.id === 2 ? (
+                        {lesson.id === 3 ? (
+                          <Lesson3StageSnapshotButton
+                            mode={isTeacherMode ? "teacher" : "student"}
+                            enabled={snapshotButton.enabled}
+                            disabledHint={snapshotButton.hint}
+                            className="w-full"
+                          />
+                        ) : lesson.id === 2 ? (
                           <Lesson2StageSnapshotButton
                             mode={isTeacherMode ? "teacher" : "student"}
                             enabled={snapshotButton.enabled}

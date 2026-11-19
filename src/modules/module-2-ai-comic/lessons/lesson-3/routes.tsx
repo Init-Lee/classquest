@@ -1,11 +1,11 @@
 /**
  * 文件说明：模块 2 课时 3「画出“起”和“承”」内部路由与关卡外壳。
- * 职责：挂载 Lesson3AssetsProvider 与 Lesson3TeacherSampleProvider，在页面边界实际核实课时 2 参考图与起/承图片资产的可读性，并在教师讲解模式下提供《关灯这件事》完整样例内存载入与 C1—C4 四组对照上下文；读取尚未完成前显示核对中状态，不误报门禁失败或假完成；学生首次进入且前两课真实完成时仅自动初始化一次（刷新、回看、导入学习包绝不覆盖已有草稿与版本）；挂载四关顶部进度切换条、教师演示横幅，并做好学生关卡顺序守卫与教师模式放行。
- * 更新触发：当课时 3 路由路径、自动初始化边界、资产核实等待时机、教师样例上下文挂载或第 5 批教师顶栏快照按钮接入时，需要同步更新本文件。
+ * 职责：挂载 Lesson3AssetsProvider 与 Lesson3TeacherSampleProvider，在页面边界实际核实课时 2 参考图与起/承图片资产的可读性，并在教师讲解模式下提供《关灯这件事》完整样例内存载入与 C1—C4 四组对照上下文；读取尚未完成前显示核对中状态，不误报门禁失败或假完成；学生首次进入且前两课真实完成时仅自动初始化一次（刷新、回看、导入学习包绝不覆盖已有草稿与版本）；挂载四关顶部进度切换条、教师演示横幅，并在教师模式的课时 3 顶栏提供当前演示阶段快照。学生顶栏不放阶段快照。
+ * 更新触发：当课时 3 路由路径、自动初始化边界、资产核实等待时机、教师样例上下文挂载或教师顶栏阶段快照入口变化时，需要同步更新本文件。
  */
 
 import { useEffect, useLayoutEffect, useRef } from "react"
-import { Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom"
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom"
 import { Button } from "@/shared/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card"
 import { useModule2State } from "@/modules/module-2-ai-comic/app/providers/Module2Provider"
@@ -20,6 +20,8 @@ import {
   syncModule2Lesson3Flags,
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-update"
 import type { Module2Lesson3StepId } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import { Lesson3StageSnapshotButton } from "@/modules/module-2-ai-comic/features/global-actions/Lesson3StageSnapshotButton"
+import { shouldShowModule2Lesson3TeacherSnapshot } from "@/modules/module-2-ai-comic/features/global-actions/lesson3-stage-snapshot"
 import { Module2InnerStepProgress } from "@/modules/module-2-ai-comic/features/progress-ui/InnerStepProgress"
 import { MODULE2_LESSON3_CONFIG, MODULE2_LESSON3_STEPS } from "@/modules/module-2-ai-comic/lessons/lesson-3/config"
 import {
@@ -48,6 +50,7 @@ function Lesson3Frame({ children }: { children: React.ReactNode }) {
   const { checking, gateOptions } = useLesson3Assets()
   const params = useParams<{ "*": string }>()
   const navigate = useNavigate()
+  const location = useLocation()
   const lessonChromeRef = useRef<HTMLDivElement>(null)
 
   const splat = params["*"] ?? ""
@@ -237,7 +240,14 @@ function Lesson3Frame({ children }: { children: React.ReactNode }) {
               onStepClick={targetStep => navigate(`/module/2/lesson/3/step/${targetStep}`)}
             />
           </div>
-          {/* 第 5 批在此挂载教师课时 3 顶栏阶段快照按钮 */}
+          {shouldShowModule2Lesson3TeacherSnapshot(location.pathname, isTeacherMode) && (
+            <Lesson3StageSnapshotButton
+              mode="teacher"
+              enabled
+              label="下载当前课阶段快照"
+              className="shrink-0"
+            />
+          )}
         </div>
       </div>
 

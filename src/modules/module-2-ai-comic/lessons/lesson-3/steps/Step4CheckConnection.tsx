@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 课时 3 第 4 关「检查前后衔接」页面组件（预计 7 分钟）。
  * 职责：采用桌面端左右双栏（左栏纯净「起 + 承」双图并排对看卡，右栏三页签文件夹逐项检查卡；窄屏自动单列上下堆叠无横向溢出）。左栏等高展示选定两图（object-fit: contain + 点击放大灯箱），顶部显示格名、版本号/总版数与附图徽章，图下仅留一句精炼分镜句；右栏通过「第 1 格 · 起」「第 2 格 · 承」「前后衔接总检」三个文件夹页签逐项完成多版本选择依据（单版免对比，多版缩略图直观对比 + 两句必填实时写入）与前后衔接检查说明，底部折叠备查画面描述与实际提示词（教师样例下如实区分 generation-log 制作记录与课堂模板），教师模式下支持默认折叠回看 C3 对照与内存「演示完成」，学生模式下支持 commitWhenSaved 落盘完成弹窗。
- * 更新触发：当第 4 关双栏布局、三页签文件夹结构、智能初始页签规则、按格多版本对比交互、教师样例制作记录展示、学生 commitWhenSaved 完成发布或教师「演示完成」行为调整时，需要同步更新本文件与回归测试。
+ * 更新触发：当第 4 关双栏布局、三页签文件夹结构、智能初始页签规则、按格多版本对比交互、教师样例制作记录展示、学生 commitWhenSaved 完成发布、教师「演示完成」或完成弹窗阶段快照按钮的启用规则调整时，需要同步更新本文件与回归测试。
  */
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
@@ -29,6 +29,7 @@ import type {
   Module2Lesson3State,
   Module2Portfolio,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import { Lesson3StageSnapshotButton } from "@/modules/module-2-ai-comic/features/global-actions/Lesson3StageSnapshotButton"
 import {
   LESSON3_STEP4_OBSERVATION_POINTS,
   LESSON3_STEP4_REFLECTION_TEMPLATE_HINT,
@@ -927,7 +928,16 @@ export default function Step4CheckConnection() {
         </section>
       </div>
 
-      <Lesson3CompletePanel open={completeOpen} onOpenChange={setCompleteOpen} />
+      <Lesson3CompletePanel
+        open={completeOpen}
+        onOpenChange={setCompleteOpen}
+        snapshotSlot={(
+          <Lesson3StageSnapshotButton
+            mode={isTeacherMode ? "teacher" : "student"}
+            enabled={isTeacherMode || gates.completed}
+          />
+        )}
+      />
     </div>
   )
 }

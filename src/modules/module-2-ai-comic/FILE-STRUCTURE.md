@@ -6,7 +6,7 @@
 
 # FILE-STRUCTURE — Module 2
 
-## 当前结构（课时 1、课时 2、课时 3 四关与课时 3 教师样例/四组对照已开放；课时 3 阶段快照待第 5 批接入；课时 4—6 未开放）
+## 当前结构（课时 1、课时 2、课时 3 四关、课时 3 教师样例/四组对照与课时 3 阶段快照已开放；课时 4—6 未开放）
 
 ```text
 module-2-ai-comic/
@@ -74,7 +74,11 @@ module-2-ai-comic/
 │   │   ├── lesson2-system-preview.ts        # 课时 2 系统初看纯函数：三项档位和一句事实；共同项确认后仍是需教师判断；不实现 agent
 │   │   ├── lesson2-stage-snapshot.ts        # 课时 2 阶段快照 HTML、离线预览、文件名与入口规则；不写回档案或资产库
 │   │   ├── lesson2-stage-snapshot.regression.test.ts
-│   │   └── Lesson2StageSnapshotButton.tsx   # 课时 2 完成弹窗、课卡、教师课时页共用的下载按钮
+│   │   ├── Lesson2StageSnapshotButton.tsx   # 课时 2 完成弹窗、课卡、教师课时页共用的下载按钮
+│   │   ├── lesson3-system-preview.ts        # 课时 3 系统初看纯函数：三项档位和一句事实；衔接说明只要写了字仍是需教师判断；不实现 agent
+│   │   ├── lesson3-stage-snapshot.ts        # 课时 3 阶段快照 HTML、三张离线预览、文件名与入口规则；不写回档案或资产库
+│   │   ├── lesson3-stage-snapshot.regression.test.ts
+│   │   └── Lesson3StageSnapshotButton.tsx   # 课时 3 完成弹窗、课卡、教师课时页共用的下载按钮
 │   ├── source-import/                       # 小说字符串解析与候选草稿，不覆盖已确认来源
 │   │   ├── parse-novel.ts                   # 按文件内容分流；阶段快照与模块一进度文件只给指引
 │   │   ├── parse-novel-html.ts              # 新版数据块与旧版 HTML
@@ -156,7 +160,7 @@ module-2-ai-comic/
 │   │   ├── Lesson3PanelWorkshop.tsx     # 第 2 关「起」与第 3 关「承」共用的单格 4 子步骤全流程工作台（含课堂示范模板标识、教师预置图演示上传及 C1/C2/C4 挂载）
 │   │   ├── Lesson3VersionList.tsx       # 已存起/承版本卡片画廊、教师样例 generation-log 真实制作记录展示、旧图三选一补核对面板与设定变更复核按钮
 │   │   ├── Lesson3TeacherDemoBanner.tsx # 教师讲解模式内存演示横幅（一键载入完整讲解样例、重新载入、清空回空白演示与缺素材重试）
-│   │   └── Lesson3CompletePanel.tsx     # 完成弹窗：三项目标、保存状态（区分学生本机与教师内存）、保存学习包、课时 4 待开放（预留阶段快照插槽）
+│   │   └── Lesson3CompletePanel.tsx     # 完成弹窗：三项目标、保存状态（区分学生本机与教师内存）、保存学习包、阶段快照插槽、课时 4 待开放
 │   ├── steps/
 │   │   ├── Step1NarrativeTask.tsx       # 第 1 关：起承分镜就地微调与留痕 + 常驻展开小说原文 + 角色参考图切换上传与共同设定微调（教师模式挂载 C3 对照）
 │   │   ├── Step2OpeningPanel.tsx        # 第 2 关：专注走完第 1 格「起」全流程闭环（描述与提示词 → 外部生成 → 添加核对 → 选定「起」，教师模式挂载 C1 对照）
@@ -172,9 +176,9 @@ module-2-ai-comic/
 │   ├── teacher-sample.ts                    # 读取 `guan-deng-lesson3` 静态清单、6 张核心图校验、C1—C4 视图模型、教师内存样例装配与真实预置图上传准备
 │   ├── lesson3-page.regression.test.ts      # 课时 3 四关配置、按格闭环门禁、4 子步骤、旧图补核对、复核与视觉交互契约回归测试
 │   ├── lesson3-teacher-sample.regression.test.ts # 课时 3 A18—A22：教师样例内存载入、C3 四图位不去重、generation-log 与课堂模板隔离、师生隔离与缺图重试回归测试
-│   └── routes.tsx                           # 课时 3 四关路由外壳、首次初始化一次、资产核实等待、教师样例上下文与关卡进度条
+│   └── routes.tsx                           # 课时 3 四关路由外壳、首次初始化一次、资产核实等待、教师样例上下文、关卡进度条与教师顶栏阶段快照
 ├── pages/
-│   ├── Module2HomePage.tsx                  # 模块首页；支持课时 1—3 进入与续学；课时 1、2 完成后可下载阶段快照
+│   ├── Module2HomePage.tsx                  # 模块首页；支持课时 1—3 进入与续学；课时 1、2、3 完成后可下载阶段快照
 │   ├── module2-home-continue.ts             # 首页主按钮：开始课时 1/2/3、继续学习或查看课时 3
 │   ├── module2-home-continue.regression.test.ts
 │   └── dev/Module2AssetsDevPage.tsx         # 仅开发环境：图片资产测试页（独立夹具档案，不切换活动档案）
@@ -195,7 +199,6 @@ module-2-ai-comic/
 
 按后续批次与阶段新增，创建时同步更新本文件：
 
-- 课时 3 第 5 批系统初看与离线阶段快照（`lesson3-system-preview.ts`、`lesson3-stage-snapshot.ts`、`Lesson3StageSnapshotButton.tsx`）。
 - 课时 4—6 的关卡页面与 `/module/2/comic` 完整作品页（当前保持锁定）。
 
 ## 依赖方向
