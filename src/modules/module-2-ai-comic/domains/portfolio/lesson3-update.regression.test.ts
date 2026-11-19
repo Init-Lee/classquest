@@ -1,6 +1,6 @@
 /**
- * 文件说明：模块 2 课时 3「画出起和承」v3 数据迁移、纯函数门禁、失效矩阵、旧图提示词补核对与学习包往返回归测试。
- * 职责：覆盖设计包验收场景 A01、A03、A04、A11、A12、A13、A14（纯函数部分）、A15（学习包往返）、A24、A25 的全部数据与领域逻辑，锁定 v1->v2->v3 无损迁移、G1—G4 不信缓存重算、草稿修改不污染历史记录、旧图补核对三态及 .cqpack 100% 往返不丢字段。
+ * 文件说明：模块 2 课时 3「画出起和承」v3 数据迁移、纯函数门禁、按格多版本选择依据、失效矩阵、旧图提示词补核对与学习包往返回归测试。
+ * 职责：覆盖设计包验收场景 A01、A03、A04、A11、A12、A13、A14（纯函数部分）、A15（学习包往返）、A24、A25 以及按格多版本选择依据（单版免填、多版必填、两格独立保存、换选版本触发重新核对、旧 v3 兼容）的全部数据与领域逻辑，锁定 v1->v2->v3 无损迁移、G1—G4 不信缓存重算、草稿修改不污染历史记录、旧图补核对三态及 .cqpack 100% 往返不丢字段。
  * 更新触发：types.ts（v3）、validate.ts、migrate.ts、lesson3-selectors.ts、lesson3-update.ts 或学习包往返规则变化时，需要同步更新本文件。
  */
 
@@ -13,8 +13,10 @@ import { Module2PortfolioRepository } from "@/modules/module-2-ai-comic/infra/pe
 import {
   addModule2ImageVersion,
   buildModule2Lesson2ImageVersion,
+  captureModule2Lesson3UploadContext,
 } from "@/modules/module-2-ai-comic/domains/portfolio/image-versions"
 import {
+  computeModule2Lesson1Gates,
   confirmModule2SourceImportDraft,
   confirmModule2Storyboard,
   confirmModule2VisualDirection,
@@ -35,28 +37,52 @@ import {
   setModule2Lesson2CharacterTraits,
   setModule2Lesson2Palette,
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-update"
-import { snapshotModule2Lesson2Settings } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-selectors"
+import {
+  computeModule2Lesson2Gates,
+  snapshotModule2Lesson2Settings,
+} from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-selectors"
 import {
   computeModule2Lesson3Gates,
+  computeModule2Lesson3PanelGate,
   computeModule2Lesson3UpstreamDiff,
+  doesModule2Lesson3SlotRequireVersionChoiceReview,
+  getModule2Lesson3EffectiveNarrative,
+  getModule2Lesson3EffectiveReferenceVersion,
+  getModule2Lesson3EffectiveSettings,
+  getModule2Lesson3NarrativeModification,
   isModule2Lesson3PromptDraftStale,
+  isModule2Lesson3ReferenceModified,
+  isModule2Lesson3SettingsModified,
+  isModule2Lesson3SlotVersionChoiceReviewValid,
   snapshotModule2Lesson3Sentences,
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-selectors"
 import {
   confirmModule2Lesson3BothPanels,
   confirmModule2Lesson3Completion,
+  confirmModule2Lesson3Connection,
   confirmModule2Lesson3Context,
   confirmModule2Lesson3Descriptions,
+  confirmModule2Lesson3PanelDescription,
   confirmModule2Lesson3PanelReview,
   initializeModule2Lesson3,
+  resetModule2Lesson3ReferenceVersion,
+  resetModule2Lesson3WorkingNarrative,
+  resetModule2Lesson3WorkingSharedSettings,
   reviewModule2LegacyVersionPrompt,
   selectModule2Lesson3PanelVersion,
+  selectModule2Lesson3ReferenceVersion,
   setModule2Lesson3ConnectionText,
-  setModule2Lesson3OptionalIteration,
   setModule2Lesson3PromptDraft,
   setModule2Lesson3SceneDescription,
+  setModule2Lesson3WorkingNarrative,
+  setModule2Lesson3WorkingSharedSettings,
+  updateModule2Lesson3VersionChoiceReview,
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-update"
-import { decodeModule2Portfolio, validateModule2PortfolioV2 } from "@/modules/module-2-ai-comic/domains/portfolio/validate"
+import {
+  decodeModule2Portfolio,
+  validateModule2PortfolioV2,
+  validateModule2PortfolioV3,
+} from "@/modules/module-2-ai-comic/domains/portfolio/validate"
 import type {
   ImageVersion,
   Lesson3PanelSlot,
@@ -387,15 +413,42 @@ describe("A03：初始化一次，刷新、导入、回看不覆盖已有内容"
   })
 })
 
-describe("A04：改画面描述 vs 只改待生成 promptDraft 的精确失效边界", () => {
-  it("只改待生成 promptDraft 不重写旧图，也不清掉 G2/G3/G4 已完成状态；改单格描述仅使该格描述、该格选图复核与最终衔接失效", async () => {
+describe("A04：按格闭环门禁（G2 仅需「起」、G3 需「起」+「承」）与精确失效边界", () => {
+  it("G2 仅需「起」闭环即可通过（此时「承」为空也过 G2）；只改待生成 promptDraft 不失效旧成果；改「承」描述不使 G2 失效，改「起」描述使 G2/G3/G4 联动待复核但保留「承」草稿与图片", async () => {
     const refAsset = await makePngAsset(ONE_PIXEL_PNG)
     const comicAsset = await makePngAsset(SECOND_PIXEL_PNG)
+
+    // 0. 验证单格闭环解锁 G2：即使「承」描述被清空，只要「起」走完描述确认 + 提示词核对 + 选图复核，G2 即通过！
+    let openingOnly = buildLesson2CompletedPortfolio(refAsset.assetId)
+    openingOnly = must(initializeModule2Lesson3(openingOnly, NOW))
+    openingOnly = must(confirmModule2Lesson3Context(openingOnly, NOW))
+    openingOnly = must(setModule2Lesson3SceneDescription(openingOnly, "development", ""))
+    openingOnly = must(setModule2Lesson3SceneDescription(openingOnly, "opening", "夜晚十点半卧室，林禾拉窗帘，枕头上有路灯白光。"))
+    openingOnly = must(confirmModule2Lesson3PanelDescription(openingOnly, "opening", STEP2_TIME))
+    const onlyOpenVer = buildLesson3UploadedVersion(openingOnly, {
+      id: "only-open-1",
+      slot: "opening",
+      assetId: comicAsset.assetId,
+      prompt: "起格实际提示词",
+      referenceAssetIds: [refAsset.assetId],
+    })
+    openingOnly = addModule2ImageVersion(openingOnly, onlyOpenVer).portfolio
+    openingOnly = must(selectModule2Lesson3PanelVersion(openingOnly, "opening", "only-open-1", STEP3_TIME))
+    expect(computeModule2Lesson3PanelGate(openingOnly, "opening")).toBe(true)
+    expect(computeModule2Lesson3PanelGate(openingOnly, "development")).toBe(false)
+    expect(computeModule2Lesson3Gates(openingOnly)).toEqual({
+      step1: true,
+      step2: true,
+      step3: false,
+      step4: false,
+      completed: false,
+    })
+
     const done = buildCompletedLesson3Portfolio(refAsset.assetId, comicAsset.assetId)
     expect(computeModule2Lesson3Gates(done).completed).toBe(true)
     expect(done.lesson3?.completed).toBe(true)
 
-    // 1. 只改待生成 promptDraft：不使旧成果自动失效，也不改动已保存版本的 prompt
+    // 1. 只改待生成 promptDraft：不重写旧图，也不清掉 G2/G3/G4 已完成状态
     const oldOpeningPrompt = done.imageVersions.find(v => v.id === "l3-open-1")!.prompt
     const draftEdited = must(setModule2Lesson3PromptDraft(done, "opening", "准备给下一张测试图用的全新草稿"))
     expect(computeModule2Lesson3Gates(draftEdited)).toEqual({
@@ -408,7 +461,23 @@ describe("A04：改画面描述 vs 只改待生成 promptDraft 的精确失效�
     expect(draftEdited.lesson3?.completed).toBe(true)
     expect(draftEdited.imageVersions.find(v => v.id === "l3-open-1")?.prompt).toBe(oldOpeningPrompt)
 
-    // 2. 改“起”格画面描述：保留全部图、历史 prompt、承格描述确认与承格选图复核；使起格描述确认、起格选图复核、最终衔接失效
+    // 2. 改“承”格画面描述：仅使 G3、G4 失效，已通过的 G2（「起」）依然保持 true！
+    const devDescEdited = must(setModule2Lesson3SceneDescription(
+      draftEdited,
+      "development",
+      "第二天下午小区楼门口，陈叔叔扶着自行车指向昏暗台阶，林禾停下脚步倾听。",
+    ))
+    expect(computeModule2Lesson3Gates(devDescEdited)).toEqual({
+      step1: true,
+      step2: true,
+      step3: false,
+      step4: false,
+      completed: false,
+    })
+    expect(devDescEdited.lesson3?.panels.opening.descriptionConfirmedAt).toBe(STEP2_TIME)
+    expect(devDescEdited.lesson3?.panelReviews.opening?.versionId).toBe("l3-open-1")
+
+    // 3. 改“起”格画面描述：保留全部图、历史 prompt、承格描述确认与承格选图复核；使起格描述确认、起格选图复核及 G2/G3/G4 联动失效
     const descEdited = must(setModule2Lesson3SceneDescription(
       draftEdited,
       "opening",
@@ -527,8 +596,16 @@ describe("A12 & A13：完成后变更共同设定/参考图/分镜/选图，以�
     expect(computeModule2Lesson3Gates(settingChanged).step1).toBe(false)
     expect(settingChanged.imageVersions.map(v => v.id)).toEqual(["ref-1", "l3-open-1", "l3-dev-1"])
 
-    // A13：重新确认 G1 后，描述仍有效（G2=true），旧图在新设定下经明确复核可继续沿用，历史 lesson3Context 绝不改变
+    // A13：重新确认 G1 后，两格描述确认仍在，依次对旧图明确复核后阶梯解锁 G2（「起」）与 G3（「承」），历史 lesson3Context 绝不改变
     let reconfirmed = must(confirmModule2Lesson3Context(settingChanged, LATER))
+    expect(computeModule2Lesson3Gates(reconfirmed)).toEqual({
+      step1: true,
+      step2: false,
+      step3: false,
+      step4: false,
+      completed: false,
+    })
+    reconfirmed = must(confirmModule2Lesson3PanelReview(reconfirmed, "opening", LATER))
     expect(computeModule2Lesson3Gates(reconfirmed)).toEqual({
       step1: true,
       step2: true,
@@ -536,7 +613,6 @@ describe("A12 & A13：完成后变更共同设定/参考图/分镜/选图，以�
       step4: false,
       completed: false,
     })
-    reconfirmed = must(confirmModule2Lesson3PanelReview(reconfirmed, "opening", LATER))
     reconfirmed = must(confirmModule2Lesson3PanelReview(reconfirmed, "development", LATER))
     expect(computeModule2Lesson3Gates(reconfirmed).step3).toBe(true)
     // 历史生成上下文原封不动，没有被改成“黑色运动裤”
@@ -547,7 +623,7 @@ describe("A12 & A13：完成后变更共同设定/参考图/分镜/选图，以�
     reconfirmed = must(confirmModule2Lesson3Completion(reconfirmed, LATER))
     expect(computeModule2Lesson3Gates(reconfirmed).completed).toBe(true)
 
-    // 3. 更换“起”格选图：保留全部旧图与描述，但最终衔接确认失效，需再确认
+    // 3. 新增第二版并更换“起”格选图：保留全部旧图与描述，此时 opening 有 2 版，未补齐多版本选择依据前拦截 G4 完成
     const openVer2 = buildLesson3UploadedVersion(reconfirmed, {
       id: "l3-open-2",
       slot: "opening",
@@ -565,15 +641,14 @@ describe("A12 & A13：完成后变更共同设定/参考图/分镜/选图，以�
       step4: false,
       completed: false,
     })
-    // 顺便核对第 4 关选填的真实修改记录可保存且往返
-    withSecondOpen = must(setModule2Lesson3OptionalIteration(withSecondOpen, {
-      slot: "opening",
-      beforeVersionId: "l3-open-1",
-      afterVersionId: "l3-open-2",
-      problem: "第一版枕头边缘偏暗",
-      changedConditions: "在提示词里强调路灯白光清楚照在枕头上",
-      judgment: "第二版白光位置更清楚",
-    }))
+    expect(confirmModule2Lesson3Completion(withSecondOpen, LATER).ok).toBe(false)
+    // 补齐第 1 格多版本选择依据后即可确认完成 G4
+    withSecondOpen = must(updateModule2Lesson3VersionChoiceReview(withSecondOpen, "opening", {
+      comparisonVersionId: "l3-open-1",
+      selectedVersionId: "l3-open-2",
+      adjustmentSummary: "在提示词里强调路灯白光清楚照在枕头上",
+      choiceReason: "v2 比 v1 完整露出了床头枕头上的白光亮斑",
+    }, LATER))
     withSecondOpen = must(confirmModule2Lesson3Completion(withSecondOpen, LATER))
     expect(computeModule2Lesson3Gates(withSecondOpen).completed).toBe(true)
 
@@ -779,8 +854,9 @@ describe("A25：旧漫画图提示词补核对（confirmed-existing / supplement
     expect(p.imageVersions.find(v => v.id === "legacy-open")).toEqual(legacyOpen)
     expect(p.imageVersions.find(v => v.id === "legacy-dev")).toEqual(legacyDevEmpty)
 
-    // opening 可以复核通过，但 development 因 unknown 不能通过 G3
+    // opening 可以复核通过并解锁 G2，但 development 因 unknown 不能通过 G3
     p = must(confirmModule2Lesson3PanelReview(p, "opening", STEP3_TIME))
+    expect(computeModule2Lesson3Gates(p).step2).toBe(true)
     const unknownReviewAttempt = confirmModule2Lesson3PanelReview(p, "development", STEP3_TIME)
     expect(unknownReviewAttempt.ok).toBe(false)
     expect(computeModule2Lesson3Gates(p).step3).toBe(false)
@@ -844,3 +920,327 @@ describe("A25：旧漫画图提示词补核对（confirmed-existing / supplement
     })
   })
 })
+
+describe("课时 3 第 1 关就地工作设定（不反写前课 + 留痕 + 兼容旧结构 v3）", () => {
+  it("不含新工作设定字段的既有 v3 lesson3 JSON 仍能无损通过 validateModule2PortfolioV3 并保留门禁确认", async () => {
+    const refAsset = await makePngAsset(ONE_PIXEL_PNG)
+    const comicAsset = await makePngAsset(SECOND_PIXEL_PNG)
+    const done = buildCompletedLesson3Portfolio(refAsset.assetId, comicAsset.assetId)
+
+    const legacyV3Json = JSON.parse(JSON.stringify(done)) as Record<string, unknown>
+    const rawL3 = legacyV3Json.lesson3 as Record<string, unknown>
+    delete rawL3.workingNarrative
+    delete rawL3.workingSharedSettings
+    delete rawL3.workingReferenceVersionId
+
+    const validated = validateModule2PortfolioV3(legacyV3Json)
+    expect(validated.ok).toBe(true)
+    if (!validated.ok) return
+    expect(validated.value.lesson3?.workingNarrative).toBeNull()
+    expect(validated.value.lesson3?.workingSharedSettings).toBeNull()
+    expect(validated.value.lesson3?.workingReferenceVersionId).toBeNull()
+    expect(computeModule2Lesson3Gates(validated.value).completed).toBe(true)
+  })
+
+  it("就地修改起承分镜、共同设定与角色参考图时，课时 1 和课时 2 原数据与完成态 100% 不变，留痕与上下文同步生效，并可一键恢复", async () => {
+    const refAsset = await makePngAsset(ONE_PIXEL_PNG)
+    const refAsset2 = await makePngAsset(SECOND_PIXEL_PNG)
+    let p = buildLesson2CompletedPortfolio(refAsset.assetId)
+
+    // 快照冻结前课课时 1 与课时 2 的原始记录
+    const originalStoryboard = JSON.parse(JSON.stringify(p.storyboard))
+    const originalLesson1 = JSON.parse(JSON.stringify(p.lesson1))
+    const originalLesson2 = JSON.parse(JSON.stringify(p.lesson2))
+    const originalLesson2SelectedRef = p.selectedVersions["character-reference"]
+
+    // 在档案中追加第二张角色参考图版本 ref-2（模拟第 1 关上传新参考图）
+    const refVer2 = buildModule2Lesson2ImageVersion({
+      id: "ref-2",
+      slot: "character-reference",
+      sourceSnapshotId: p.sourceSnapshot!.id,
+      mainAssetId: refAsset2.assetId,
+      originalAssetId: refAsset2.assetId,
+      prompt: "课时 3 第 1 关补充上传的新角色参考图",
+      referenceAssetIds: [],
+      createdAt: LATER,
+      toolLabel: "",
+      note: "课时 3 上传",
+      lesson2Context: {
+        sourceSnapshotId: p.lesson2!.context.sourceSnapshotId,
+        storyboardSnapshot: { ...p.lesson2!.context.storyboardSnapshot },
+        settingsSnapshot: snapshotModule2Lesson2Settings(p.lesson2!),
+      },
+    })
+    p = addModule2ImageVersion(p, refVer2).portfolio
+    p = must(initializeModule2Lesson3(p, NOW))
+
+    // 1. 就地修改起、承分镜句（尚未改过第 2 关描述时，自动同步起稿描述）
+    expect(setModule2Lesson3WorkingNarrative(p, { opening: "   ", development: "有内容" }).ok).toBe(false)
+    p = must(setModule2Lesson3WorkingNarrative(p, {
+      opening: "本课微调起句：深夜十一点，林禾拉紧窗帘但枕头仍被路灯照亮。",
+      development: "本课微调承句：次日下午楼门口，陈叔叔扶车指出台阶太暗。",
+    }))
+    expect(getModule2Lesson3NarrativeModification(p)).toEqual({
+      modified: true,
+      openingModified: true,
+      developmentModified: true,
+    })
+    expect(getModule2Lesson3EffectiveNarrative(p).opening).toContain("本课微调起句")
+    expect(p.lesson3?.panels.opening.sceneDescription).toContain("本课微调起句")
+
+    // 2. 就地修改四格共同设定（角色名、3-5 特征、2-3 视觉词、3-5 色卡校验）
+    expect(setModule2Lesson3WorkingSharedSettings(p, {
+      characterLabel: "林禾",
+      traits: ["只有两条", "不够三条"],
+      visualWords: ["清晰线条", "冷暖对比"],
+      palette: [{ hex: "#1E293B", label: "" }, { hex: "#F8FAFC", label: "" }, { hex: "#64748B", label: "" }],
+    }, LATER).ok).toBe(false)
+
+    p = must(setModule2Lesson3WorkingSharedSettings(p, {
+      characterLabel: "林禾（本课微调）",
+      traits: ["短黑发微卷", "深蓝拉链外套", "白色帆布鞋", "灰色双肩包"],
+      visualWords: ["柔和水彩", "低饱和色"],
+      palette: [
+        { hex: "#2B3A55", label: "深夜蓝" },
+        { hex: "#F2E5E5", label: "柔白" },
+        { hex: "#CE7777", label: "暖砖红" },
+      ],
+    }, LATER))
+    expect(isModule2Lesson3SettingsModified(p)).toBe(true)
+    expect(getModule2Lesson3EffectiveSettings(p)?.characterLabel).toBe("林禾（本课微调）")
+
+    // 3. 就地切换本课角色参考图为 ref-2
+    p = must(selectModule2Lesson3ReferenceVersion(p, "ref-2"))
+    expect(isModule2Lesson3ReferenceModified(p)).toBe(true)
+    expect(getModule2Lesson3EffectiveReferenceVersion(p)?.id).toBe("ref-2")
+
+    // 核心铁律验证：课时 1 与课时 2 原数据、原选图指针与完成态 100% 未被改动！
+    expect(p.storyboard).toEqual(originalStoryboard)
+    expect(p.lesson1).toEqual(originalLesson1)
+    expect(p.lesson2).toEqual(originalLesson2)
+    expect(p.selectedVersions["character-reference"]).toBe(originalLesson2SelectedRef)
+    expect(computeModule2Lesson1Gates(p).completed).toBe(true)
+    expect(computeModule2Lesson2Gates(p).completed).toBe(true)
+
+    // 4. 确认第 1 关后，捕获第 3 关上传上下文冻结的是课时 3 当前生效的新分镜、新设定与新参考图 ref-2
+    p = must(confirmModule2Lesson3Context(p, LATER))
+    expect(computeModule2Lesson3Gates(p).step1).toBe(true)
+    const uploadCtx = captureModule2Lesson3UploadContext(p, "opening", LATER)
+    expect(uploadCtx?.sentencesSnapshot.opening).toContain("本课微调起句")
+    expect(uploadCtx?.settingsSnapshot.characterLabel).toBe("林禾（本课微调）")
+    expect(uploadCtx?.settingsSnapshot.visualWords).toEqual(["柔和水彩", "低饱和色"])
+    expect(uploadCtx?.availableReference).toEqual({
+      versionId: "ref-2",
+      mainAssetId: refAsset2.assetId,
+    })
+
+    // 5. 学习包往返完整保留 workingNarrative / workingSharedSettings / workingReferenceVersionId
+    const withRev = { ...p, revision: 9 }
+    const packed = await prepareModule2LearningPackage({
+      flush: async () => withRev,
+      readSnapshot: async () => ({
+        revision: 9,
+        portfolio: withRev,
+        assets: [refAsset, refAsset2],
+        missingAssetIds: [],
+      }),
+      now: new Date(LATER),
+    })
+    expect(packed.ok).toBe(true)
+    if (!packed.ok) return
+    const unpacked = await readCqpackArchive(packed.bytes, LATER)
+    expect(isModule2Lesson3SettingsModified(unpacked.portfolio)).toBe(true)
+    expect(isModule2Lesson3ReferenceModified(unpacked.portfolio)).toBe(true)
+    expect(getModule2Lesson3NarrativeModification(unpacked.portfolio).modified).toBe(true)
+
+    // 6. 一键恢复课时 1 原句、课时 2 原设定与原参考图，留痕自动收口清除，且使已确认 G1 进入待重确认状态
+    let restored = must(resetModule2Lesson3WorkingNarrative(unpacked.portfolio))
+    restored = must(resetModule2Lesson3WorkingSharedSettings(restored))
+    restored = must(resetModule2Lesson3ReferenceVersion(restored))
+    expect(restored.lesson3?.workingNarrative).toBeNull()
+    expect(restored.lesson3?.workingSharedSettings).toBeNull()
+    expect(restored.lesson3?.workingReferenceVersionId).toBeNull()
+    expect(getModule2Lesson3NarrativeModification(restored).modified).toBe(false)
+    expect(isModule2Lesson3SettingsModified(restored)).toBe(false)
+    expect(isModule2Lesson3ReferenceModified(restored)).toBe(false)
+    expect(computeModule2Lesson3Gates(restored).step1).toBe(false)
+  })
+})
+
+describe("课时 3 第 4 关按格多版本选择依据门禁、换选失效与旧 v3 兼容", () => {
+  it("单版本免填过 G4；多版本必选拦截与通过；起承两格独立保存互不覆盖；更换选定版本触发重新核对；兼容旧 optionalIteration 并完整往返 .cqpack", async () => {
+    const refAsset = await makePngAsset(ONE_PIXEL_PNG)
+    const comicAsset = await makePngAsset(SECOND_PIXEL_PNG)
+
+    // 1. 两格均为单版本时：无需填写对比记录即可直接通过 G4
+    let p = buildCompletedLesson3Portfolio(refAsset.assetId, comicAsset.assetId)
+    expect(doesModule2Lesson3SlotRequireVersionChoiceReview(p, "opening")).toBe(false)
+    expect(doesModule2Lesson3SlotVersionChoiceReviewRequire(p)).toEqual([false, false])
+    expect(isModule2Lesson3SlotVersionChoiceReviewValid(p, "opening")).toBe(true)
+    expect(isModule2Lesson3SlotVersionChoiceReviewValid(p, "development")).toBe(true)
+    expect(computeModule2Lesson3Gates(p).completed).toBe(true)
+
+    // 2. 给「起」和「承」分别添加第 2 个版本并选定 v2：此时两格均变为 count >= 2，未填依据前拦截 G4
+    const openV2 = buildLesson3UploadedVersion(p, {
+      id: "l3-open-2",
+      slot: "opening",
+      assetId: comicAsset.assetId,
+      prompt: "起格 v2 实际提示词：补充写清枕头白光",
+      confirmedAt: LATER,
+    })
+    const devV2 = buildLesson3UploadedVersion(p, {
+      id: "l3-dev-2",
+      slot: "development",
+      assetId: comicAsset.assetId,
+      prompt: "承格 v2 实际提示词：补充写清陈叔叔指台阶",
+      confirmedAt: LATER,
+    })
+    p = addModule2ImageVersion(p, openV2).portfolio
+    p = addModule2ImageVersion(p, devV2).portfolio
+    p = must(selectModule2Lesson3PanelVersion(p, "opening", "l3-open-2", LATER))
+    p = must(selectModule2Lesson3PanelVersion(p, "development", "l3-dev-2", LATER))
+
+    expect(doesModule2Lesson3SlotRequireVersionChoiceReview(p, "opening")).toBe(true)
+    expect(doesModule2Lesson3SlotRequireVersionChoiceReview(p, "development")).toBe(true)
+    expect(isModule2Lesson3SlotVersionChoiceReviewValid(p, "opening")).toBe(false)
+    expect(isModule2Lesson3SlotVersionChoiceReviewValid(p, "development")).toBe(false)
+    expect(computeModule2Lesson3Gates(p).step3).toBe(true)
+    expect(computeModule2Lesson3Gates(p).completed).toBe(false)
+    expect(confirmModule2Lesson3Connection(p, LATER).ok).toBe(false)
+
+    // 非法对比版本（与选定版相同或跨槽位）直接拒绝
+    expect(updateModule2Lesson3VersionChoiceReview(p, "opening", {
+      comparisonVersionId: "l3-open-2",
+      adjustmentSummary: "微调",
+      choiceReason: "更好",
+    }, LATER).ok).toBe(false)
+    expect(updateModule2Lesson3VersionChoiceReview(p, "opening", {
+      comparisonVersionId: "l3-dev-1",
+      adjustmentSummary: "微调",
+      choiceReason: "更好",
+    }, LATER).ok).toBe(false)
+
+    // 先实时保存草稿（只填一句，另一句为空）：草稿合法可落盘，但门禁仍为 false
+    p = must(updateModule2Lesson3VersionChoiceReview(p, "opening", {
+      comparisonVersionId: "l3-open-1",
+      adjustmentSummary: "补充写清窗帘缝隙白光落在床头枕头上",
+      choiceReason: "   ",
+    }, LATER))
+    expect(validateModule2PortfolioV3(JSON.parse(JSON.stringify(p))).ok).toBe(true)
+    expect(isModule2Lesson3SlotVersionChoiceReviewValid(p, "opening")).toBe(false)
+    expect(confirmModule2Lesson3Connection(p, LATER).ok).toBe(false)
+
+    // 填齐「起」格两句：此时「起」有效，但「承」未填仍拦截 G4
+    p = must(updateModule2Lesson3VersionChoiceReview(p, "opening", {
+      comparisonVersionId: "l3-open-1",
+      adjustmentSummary: "补充写清窗帘缝隙白光落在床头枕头上",
+      choiceReason: "v2 比 v1 完整露出了枕头亮斑，构图更清楚",
+    }, LATER))
+    expect(isModule2Lesson3SlotVersionChoiceReviewValid(p, "opening")).toBe(true)
+    expect(isModule2Lesson3SlotVersionChoiceReviewValid(p, "development")).toBe(false)
+    expect(confirmModule2Lesson3Connection(p, LATER).ok).toBe(false)
+
+    // 填齐「承」格两句：两格独立保存互不覆盖，确认完成后通过 G4
+    p = must(updateModule2Lesson3VersionChoiceReview(p, "development", {
+      comparisonVersionId: "l3-dev-1",
+      adjustmentSummary: "附了本课角色参考图并写明陈叔叔扶车指台阶",
+      choiceReason: "v2 角色短黑发深蓝外套更稳，台阶位置一眼能看懂",
+    }, LATER))
+    expect(p.lesson3?.connectionReview.versionChoiceReviews.opening?.choiceReason).toContain("枕头亮斑")
+    expect(p.lesson3?.connectionReview.versionChoiceReviews.development?.choiceReason).toContain("台阶位置")
+
+    p = must(confirmModule2Lesson3Connection(p, LATER))
+    expect(computeModule2Lesson3Gates(p).completed).toBe(true)
+
+    // 修改任一格 versionChoiceReviews 语义内容时，使旧 confirmedAt 失效，直到重新点击完成确认
+    const editedReason = must(updateModule2Lesson3VersionChoiceReview(p, "opening", {
+      comparisonVersionId: "l3-open-1",
+      adjustmentSummary: "补充写清窗帘缝隙白光落在床头枕头上",
+      choiceReason: "v2 比 v1 完整露出了枕头亮斑与拉窗帘手势",
+    }, "2026-11-12T09:10:00.000Z"))
+    expect(editedReason.lesson3?.connectionReview.confirmedAt).toBeNull()
+    expect(computeModule2Lesson3Gates(editedReason).completed).toBe(false)
+    p = must(confirmModule2Lesson3Connection(editedReason, "2026-11-12T09:15:00.000Z"))
+    expect(computeModule2Lesson3Gates(p).completed).toBe(true)
+
+    // 3. 后续更换该格选定版本（从 v2 换选回 v1）：原 versionChoiceReviews.opening 因 selectedVersionId 不匹配而失效，触发重新核对
+    const switchedBackToV1 = must(selectModule2Lesson3PanelVersion(p, "opening", "l3-open-1", "2026-11-12T09:20:00.000Z"))
+    expect(isModule2Lesson3SlotVersionChoiceReviewValid(switchedBackToV1, "opening")).toBe(false)
+    expect(isModule2Lesson3SlotVersionChoiceReviewValid(switchedBackToV1, "development")).toBe(true)
+    expect(computeModule2Lesson3Gates(switchedBackToV1).completed).toBe(false)
+    expect(confirmModule2Lesson3Connection(switchedBackToV1, "2026-11-12T09:21:00.000Z").ok).toBe(false)
+
+    // 重新核对绑定新选定 v1（对比 v2）后可再次完成 G4
+    let reboundV1 = must(updateModule2Lesson3VersionChoiceReview(switchedBackToV1, "opening", {
+      comparisonVersionId: "l3-open-2",
+      selectedVersionId: "l3-open-1",
+      adjustmentSummary: "对比两版构图远近后改选初版",
+      choiceReason: "v1 全景更完整地交代了夜晚卧室窗户与床的位置关系",
+    }, "2026-11-12T09:22:00.000Z"))
+    reboundV1 = must(confirmModule2Lesson3Connection(reboundV1, "2026-11-12T09:23:00.000Z"))
+    expect(computeModule2Lesson3Gates(reboundV1).completed).toBe(true)
+
+    // 4. .cqpack 学习包往返 100% 保留两格 versionChoiceReviews
+    const withRev = { ...reboundV1, revision: 16 }
+    const packed = await prepareModule2LearningPackage({
+      flush: async () => withRev,
+      readSnapshot: async () => ({
+        revision: 16,
+        portfolio: withRev,
+        assets: [refAsset, comicAsset],
+        missingAssetIds: [],
+      }),
+      now: new Date("2026-11-12T09:25:00.000Z"),
+    })
+    expect(packed.ok).toBe(true)
+    if (!packed.ok) return
+    const unpacked = await readCqpackArchive(packed.bytes, "2026-11-12T09:30:00.000Z")
+    expect(unpacked.portfolio.lesson3?.connectionReview.versionChoiceReviews).toEqual({
+      opening: {
+        comparisonVersionId: "l3-open-2",
+        selectedVersionId: "l3-open-1",
+        adjustmentSummary: "对比两版构图远近后改选初版",
+        choiceReason: "v1 全景更完整地交代了夜晚卧室窗户与床的位置关系",
+        updatedAt: "2026-11-12T09:22:00.000Z",
+      },
+      development: {
+        comparisonVersionId: "l3-dev-1",
+        selectedVersionId: "l3-dev-2",
+        adjustmentSummary: "附了本课角色参考图并写明陈叔叔扶车指台阶",
+        choiceReason: "v2 角色短黑发深蓝外套更稳，台阶位置一眼能看懂",
+        updatedAt: LATER,
+      },
+    })
+    expect(computeModule2Lesson3Gates(unpacked.portfolio).completed).toBe(true)
+
+    // 5. 旧结构 v3（无 versionChoiceReviews、带旧 optionalIteration）经 validateModule2PortfolioV3 无损兼容归一化
+    const singleVerDone = buildCompletedLesson3Portfolio(refAsset.assetId, comicAsset.assetId)
+    const oldBrowserV3 = JSON.parse(JSON.stringify(singleVerDone)) as Record<string, unknown>
+    const oldConn = (oldBrowserV3.lesson3 as Record<string, unknown>).connectionReview as Record<string, unknown>
+    delete oldConn.versionChoiceReviews
+    oldConn.optionalIteration = {
+      slot: "opening",
+      beforeVersionId: "l3-open-1",
+      afterVersionId: "l3-open-1",
+      problem: "旧版遗留问题",
+      changedConditions: "旧版遗留条件",
+      judgment: "旧版遗留判断",
+    }
+    const compatChecked = validateModule2PortfolioV3(oldBrowserV3)
+    expect(compatChecked.ok).toBe(true)
+    if (compatChecked.ok) {
+      expect(compatChecked.value.lesson3?.connectionReview.versionChoiceReviews).toEqual({
+        opening: null,
+        development: null,
+      })
+      expect(computeModule2Lesson3Gates(compatChecked.value).completed).toBe(true)
+    }
+  })
+})
+
+function doesModule2Lesson3SlotVersionChoiceReviewRequire(p: Module2Portfolio): [boolean, boolean] {
+  return [
+    doesModule2Lesson3SlotRequireVersionChoiceReview(p, "opening"),
+    doesModule2Lesson3SlotRequireVersionChoiceReview(p, "development"),
+  ]
+}

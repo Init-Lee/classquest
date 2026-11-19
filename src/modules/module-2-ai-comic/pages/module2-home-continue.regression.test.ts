@@ -38,7 +38,7 @@ import {
 import {
   confirmModule2Lesson3Completion,
   confirmModule2Lesson3Context,
-  confirmModule2Lesson3Descriptions,
+  confirmModule2Lesson3PanelDescription,
   initializeModule2Lesson3,
   selectModule2Lesson3PanelVersion,
   setModule2Lesson3ConnectionText,
@@ -224,15 +224,15 @@ describe("模块 2 首页续学", () => {
       hint: "当前在课时 3 第 2 关",
     })
 
-    l3 = unwrap(confirmModule2Lesson3Descriptions(l3, NOW))
+    // 仅确认「起」格画面描述但尚未选定「起」图时，仍停留在第 2 关「画出第 1 格“起”」
+    l3 = unwrap(confirmModule2Lesson3PanelDescription(l3, "opening", NOW))
     expect(resolveModule2HomeContinue(l3)).toEqual({
       label: "继续学习",
-      path: "/module/2/lesson/3/step/3",
-      hint: "当前在课时 3 第 3 关",
+      path: "/module/2/lesson/3/step/2",
+      hint: "当前在课时 3 第 2 关",
     })
 
     const openCtx = captureModule2Lesson3UploadContext(l3, "opening", NOW)!
-    const devCtx = captureModule2Lesson3UploadContext(l3, "development", NOW)!
     const openVer = buildModule2Lesson3ImageVersion({
       id: "open-v1",
       slot: "opening",
@@ -247,6 +247,17 @@ describe("模块 2 首页续学", () => {
       note: "",
       lesson3Context: openCtx,
     })
+    l3 = addModule2ImageVersion(l3, openVer).portfolio
+    l3 = unwrap(selectModule2Lesson3PanelVersion(l3, "opening", "open-v1", NOW))
+    // 第 2 关「起」单格闭环完成后，首页续学推进到第 3 关「画出第 2 格“承”」
+    expect(resolveModule2HomeContinue(l3)).toEqual({
+      label: "继续学习",
+      path: "/module/2/lesson/3/step/3",
+      hint: "当前在课时 3 第 3 关",
+    })
+
+    l3 = unwrap(confirmModule2Lesson3PanelDescription(l3, "development", NOW))
+    const devCtx = captureModule2Lesson3UploadContext(l3, "development", NOW)!
     const devVer = buildModule2Lesson3ImageVersion({
       id: "dev-v1",
       slot: "development",
@@ -261,8 +272,7 @@ describe("模块 2 首页续学", () => {
       note: "",
       lesson3Context: devCtx,
     })
-    l3 = addModule2ImageVersion(addModule2ImageVersion(l3, openVer).portfolio, devVer).portfolio
-    l3 = unwrap(selectModule2Lesson3PanelVersion(l3, "opening", "open-v1", NOW))
+    l3 = addModule2ImageVersion(l3, devVer).portfolio
     l3 = unwrap(selectModule2Lesson3PanelVersion(l3, "development", "dev-v1", NOW))
     expect(resolveModule2HomeContinue(l3)).toEqual({
       label: "继续学习",

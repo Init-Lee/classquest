@@ -39,8 +39,8 @@ module-2-ai-comic/
 │   ├── lesson2-selectors.ts                 # 课时 2 快照比较与 G1—G4，不相信 completed
 │   ├── lesson2-update.ts                    # 课时 2 只初始化一次、变更失效、复核和读回重算（同步重算课时 3 派生缓存）
 │   ├── lesson2-update.regression.test.ts    # A01—A10：迁移、独立视觉方向、门禁与往返
-│   ├── lesson3-selectors.ts                 # 课时 3 前课承接、G1—G4 纯函数门禁、旧图提示词核对判定与差异计算
-│   ├── lesson3-update.ts                    # 课时 3 初始化一次、失效矩阵、选图复核与旧图提示词补核对
+│   ├── lesson3-selectors.ts                 # 课时 3 前课承接、G1—G4 纯函数门禁（含按格多版本选择依据必选判定）、旧图提示词核对判定与差异计算
+│   ├── lesson3-update.ts                    # 课时 3 初始化一次、失效矩阵、选图复核、按格多版本选择依据实时更新与旧图提示词补核对
 │   ├── lesson3-update.regression.test.ts    # 课时 3 v3 迁移、门禁、失效矩阵、旧图补核对与学习包往返回归
 │   ├── image-versions.ts                    # 档案内图片版本与资产清单追加；课时 2 与课时 3 上传上下文冻结与版本工厂
 │   └── image-submit.ts                      # 按课时判别的图片上传捕获联合（lesson2-upload / lesson3-upload）、提交参数与学生四句短句
@@ -150,23 +150,24 @@ module-2-ai-comic/
 │   │   ├── lesson3-chrome.tsx           # 课时 3 关卡标题头与右下进入下一关按钮（等待协调器落盘后再跳转）
 │   │   ├── Lesson3KnowledgePanel.tsx    # 右侧滑出画画锦囊折叠栏（默认收起，Esc 可关，开合不落盘）
 │   │   ├── Lesson3ZoomableImage.tsx     # 统一 object-contain 等比完整图片与带图注放大灯箱（Esc 关闭并回焦触发按钮）
-│   │   ├── Lesson3SlotTabs.tsx          # 「起」「承」醒目文件夹页签切换与每格状态徽章
-│   │   ├── Lesson3UpstreamDiffBanner.tsx # 前课小说、分镜句、共同设定或参考图更新时的具体变化项复核横幅
-│   │   ├── Lesson3SharedSettingsCard.tsx # 课时 2 四格共同设定只读摘要与紧凑速览卡片
-│   │   ├── Lesson3VersionList.tsx       # 已存起/承版本列表、旧图提示词三选一补核对面板与设定变更复核按钮
+│   │   ├── Lesson3UpstreamDiffBanner.tsx # 本课或前课分镜句、共同设定、参考图更新时的变化项复核横幅（引导在本课第 1 关就地确认）
+│   │   ├── Lesson3SharedSettingsCard.tsx # 课时 3 四格共同设定摘要（左右并排展示、本课就地微调与留痕、紧凑速览）
+│   │   ├── Lesson3PanelWorkshop.tsx     # 第 2 关「起」与第 3 关「承」共用的单格 4 子步骤全流程工作台（按需提示词重整、已添加缩略图带与三态主按钮、第 3 关默认折叠「起」对照及双参考图下载/勾选）
+│   │   ├── Lesson3VersionList.tsx       # 已存起/承版本卡片画廊、旧图提示词三选一补核对面板与设定变更复核按钮
 │   │   ├── Lesson3TeacherDemoBanner.tsx # 教师讲解模式内存演示横幅与第 4 批样例/对照挂载位
 │   │   └── Lesson3CompletePanel.tsx     # 完成弹窗：三项目标、保存状态（区分学生本机与教师内存）、保存学习包、课时 4 待开放（预留阶段快照插槽）
 │   ├── steps/
-│   │   ├── Step1NarrativeTask.tsx       # 第 1 关：起承分镜便签 + 原文切换 + 角色参考图与共同设定核对
-│   │   ├── Step2SceneDescription.tsx    # 第 2 关：起承页签、唯一画面描述框、默认折叠待生成提示词与手动重新整理
-│   │   ├── Step3GenerateAndSelect.tsx   # 第 3 关：起承页签、生成准备与参考图下载、逐张提示词/附图核对上传、版本选定与旧图补核对
-│   │   └── Step4CheckConnection.tsx     # 第 4 关：起承两图等大并排对照、唯一必填衔接说明、选填修改记录与 commitWhenSaved 完成发布
-│   ├── config.ts                            # 课时 3 四关标题、路径与 40 分钟分配
-│   ├── copy.ts                              # 学生端固定引导文案、缺图统一提示、学习目标与锦囊条目
-│   ├── guards.ts                            # 调用 lesson3-selectors（含资产可读性验证）的路由守卫与缺项诊断
+│   │   ├── Step1NarrativeTask.tsx       # 第 1 关：起承分镜就地微调与留痕 + 常驻展开小说原文 + 角色参考图切换上传与共同设定左右并排微调
+│   │   ├── Step2OpeningPanel.tsx        # 第 2 关：专注走完第 1 格「起」全流程闭环（描述与提示词 → 外部生成 → 添加核对 → 选定「起」）
+│   │   ├── Step3DevelopmentPanel.tsx    # 第 3 关：对照已选定的第 1 格「起」，走完第 2 格「承」全流程闭环并选定「承」
+│   │   └── Step4CheckConnection.tsx     # 第 4 关：左栏纯净「起 + 承」双图并排对看卡 + 右栏三页签文件夹（按格多版本选择依据实时写入 + 前后衔接检查说明 + commitWhenSaved 完成发布）
+│   ├── config.ts                            # 课时 3 四关标题、路径、40 分钟分配（5 + 14 + 14 + 7）与单格元数据
+│   ├── copy.ts                              # 学生端固定引导文案、第 3 关对照「起」引导语、缺图统一提示、学习目标与锦囊条目
+│   ├── guards.ts                            # 调用 lesson3-selectors（按格闭环 G2「起」/ G3「承」+ 资产可读性验证）的路由守卫与缺项诊断
 │   ├── lesson3-asset-check.ts               # 页面/服务边界实际核实参考图与起/承版本二进制可读性及 objectURL 预览
+│   ├── panel-substep.ts                     # 单格工作台 4 子步骤的 sessionStorage 停留状态（按 portfolioId + slot 隔离，不落盘）与可点击计算
 │   ├── prompt-draft.ts                      # 按六段教学顺序组装单格待生成提示词草稿（兼容非人类主角，零硬编码人物/时段/比例）
-│   ├── lesson3-page.regression.test.ts      # 课时 3 提示词、门禁、旧图补核对、复核与视觉交互契约回归测试
+│   ├── lesson3-page.regression.test.ts      # 课时 3 四关配置、按格闭环门禁、4 子步骤、旧图补核对、复核与视觉交互契约回归测试
 │   └── routes.tsx                           # 课时 3 四关路由外壳、首次初始化一次、资产核实等待与关卡进度条
 ├── pages/
 │   ├── Module2HomePage.tsx                  # 模块首页；支持课时 1—3 进入与续学；课时 1、2 完成后可下载阶段快照

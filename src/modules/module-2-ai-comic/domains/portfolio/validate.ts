@@ -1,6 +1,6 @@
 /**
  * 文件说明：模块 2 学习档案 v1 / v2 / v3 运行时白名单校验与统一解码。
- * 职责：v1、v2、v3 分开独立白名单重建。坏 v1 / 坏 v2 直接拒绝，不用默认值硬修补；合法 v1 迁 v2 再迁 v3，合法 v2 迁 v3，合法 v3 保留 lesson3、lesson3-upload、lesson3Context、promptConfirmedAt、versionPromptReviews 等全部新字段。高于 3 的版本直接拒绝且保留旧档案。结构合法不等于课堂完成。
+ * 职责：v1、v2、v3 分开独立白名单重建。坏 v1 / 坏 v2 直接拒绝，不用默认值硬修补；合法 v1 迁 v2 再迁 v3，合法 v2 迁 v3，合法 v3 保留 lesson3、lesson3-upload、lesson3Context、promptConfirmedAt、versionPromptReviews、versionChoiceReviews 等全部新字段，并对旧结构 v3（缺省 versionChoiceReviews 或带旧 optionalIteration）做无损兼容归一化。高于 3 的版本直接拒绝且保留旧档案。结构合法不等于课堂完成。
  * 更新触发：档案字段、长度上限、引用规则、schemaVersion、课时 3 状态或迁移入口变化时，需要同步更新本文件、migrate.ts 与回归测试。
  *
  * 安全约定：只读取输入对象的自有属性（hasOwnProperty），`__proto__`、`constructor` 等危险键既不读取也不复制，
@@ -47,7 +47,6 @@ import {
   type Lesson3ContextConfirmation,
   type Lesson3ContextSnapshot,
   type Lesson3GenerationContext,
-  type Lesson3OptionalIterationRecord,
   type Lesson3PanelReview,
   type Lesson3PanelSemanticSnapshot,
   type Lesson3PanelSlot,
@@ -57,7 +56,9 @@ import {
   type Lesson3ReviewNeeded,
   type Lesson3SelectedPairSnapshot,
   type Lesson3TwoFrameSentences,
+  type Lesson3VersionChoiceReview,
   type Lesson3VersionPromptReview,
+  type Lesson3WorkingSharedSettings,
   type Module2Lesson1State,
   type Module2Lesson1StepId,
   type Module2Lesson2StepId,
@@ -997,25 +998,54 @@ function parseLesson3SelectedPair(c: Collector, value: unknown, path: string): L
   }
 }
 
-function parseLesson3OptionalIteration(c: Collector, value: unknown, path: string): Lesson3OptionalIterationRecord | null {
-  if (value === null) return null
+function parseLesson3VersionChoiceReview(
+  c: Collector,
+  value: unknown,
+  path: string,
+): Lesson3VersionChoiceReview | null {
+  if (value === null || value === undefined) return null
   if (!isRecord(value)) {
     c.add(path, "须为对象或 null")
     return null
   }
-  const problem = readString(c, value, "problem", path, MODULE2_FIELD_LIMITS.iterationText)
-  const changedConditions = readString(c, value, "changedConditions", path, MODULE2_FIELD_LIMITS.iterationText)
-  const judgment = readString(c, value, "judgment", path, MODULE2_FIELD_LIMITS.iterationText)
-  rejectEmbeddedBinary(c, problem, `${path}.problem`)
-  rejectEmbeddedBinary(c, changedConditions, `${path}.changedConditions`)
-  rejectEmbeddedBinary(c, judgment, `${path}.judgment`)
+  const adjustmentSummary = readString(c, value, "adjustmentSummary", path, MODULE2_FIELD_LIMITS.iterationText)
+  const choiceReason = readString(c, value, "choiceReason", path, MODULE2_FIELD_LIMITS.iterationText)
+  rejectEmbeddedBinary(c, adjustmentSummary, `${path}.adjustmentSummary`)
+  rejectEmbeddedBinary(c, choiceReason, `${path}.choiceReason`)
   return {
-    slot: readEnum(c, value, "slot", path, MODULE2_LESSON3_SLOTS),
-    beforeVersionId: readNonEmptyString(c, value, "beforeVersionId", path, MODULE2_FIELD_LIMITS.id),
-    afterVersionId: readNonEmptyString(c, value, "afterVersionId", path, MODULE2_FIELD_LIMITS.id),
-    problem,
-    changedConditions,
-    judgment,
+    comparisonVersionId: readNonEmptyString(c, value, "comparisonVersionId", path, MODULE2_FIELD_LIMITS.id),
+    selectedVersionId: readNonEmptyString(c, value, "selectedVersionId", path, MODULE2_FIELD_LIMITS.id),
+    adjustmentSummary,
+    choiceReason,
+    updatedAt: readIso(c, value, "updatedAt", path),
+  }
+}
+
+function parseLesson3VersionChoiceReviews(
+  c: Collector,
+  source: Record_,
+  path: string,
+): Lesson3ConnectionReview["versionChoiceReviews"] {
+  // 平滑兼容已有 v3 档案：缺省 versionChoiceReviews（或为 null/undefined，或仅含旧 optionalIteration）时自动归一化补齐
+  if (!Object.prototype.hasOwnProperty.call(source, "versionChoiceReviews")) {
+    return { opening: null, development: null }
+  }
+  const raw = own(source, "versionChoiceReviews")
+  if (raw === null || raw === undefined) {
+    return { opening: null, development: null }
+  }
+  const reviewsPath = `${path}.versionChoiceReviews`
+  if (!isRecord(raw)) {
+    c.add(reviewsPath, "须为对象")
+    return { opening: null, development: null }
+  }
+  return {
+    opening: Object.prototype.hasOwnProperty.call(raw, "opening")
+      ? parseLesson3VersionChoiceReview(c, own(raw, "opening"), `${reviewsPath}.opening`)
+      : null,
+    development: Object.prototype.hasOwnProperty.call(raw, "development")
+      ? parseLesson3VersionChoiceReview(c, own(raw, "development"), `${reviewsPath}.development`)
+      : null,
   }
 }
 
@@ -1037,7 +1067,7 @@ function parseLesson3ConnectionReview(c: Collector, value: unknown, path: string
     contextSnapshot: rawContext === null
       ? null
       : parseLesson3ContextSnapshot(c, rawContext, `${path}.contextSnapshot`),
-    optionalIteration: parseLesson3OptionalIteration(c, own(source, "optionalIteration"), `${path}.optionalIteration`),
+    versionChoiceReviews: parseLesson3VersionChoiceReviews(c, source, path),
   }
 }
 
@@ -1110,6 +1140,78 @@ function parseLesson3ReviewNeeded(c: Collector, value: unknown, path: string): L
   }
 }
 
+function parseLesson3WorkingNarrative(
+  c: Collector,
+  source: Record_,
+  key: string,
+  base: string,
+): Lesson3TwoFrameSentences | null {
+  if (!Object.prototype.hasOwnProperty.call(source, key)) return null
+  const raw = own(source, key)
+  if (raw === null || raw === undefined) return null
+  const path = `${base}.${key}`
+  if (!isRecord(raw)) {
+    c.add(path, "须为对象或 null")
+    return null
+  }
+  const opening = readNonEmptyString(c, raw, "opening", path, MODULE2_FIELD_LIMITS.sceneSentence)
+  const development = readNonEmptyString(c, raw, "development", path, MODULE2_FIELD_LIMITS.sceneSentence)
+  rejectEmbeddedBinary(c, opening, `${path}.opening`)
+  rejectEmbeddedBinary(c, development, `${path}.development`)
+  return { opening, development }
+}
+
+function parseLesson3WorkingSharedSettings(
+  c: Collector,
+  source: Record_,
+  key: string,
+  base: string,
+): Lesson3WorkingSharedSettings | null {
+  if (!Object.prototype.hasOwnProperty.call(source, key)) return null
+  const raw = own(source, key)
+  if (raw === null || raw === undefined) return null
+  const path = `${base}.${key}`
+  if (!isRecord(raw)) {
+    c.add(path, "须为对象或 null")
+    return null
+  }
+  const characterLabel = readNonEmptyString(c, raw, "characterLabel", path, MODULE2_FIELD_LIMITS.characterLabel)
+  const traits = parseStringList(c, raw, "traits", path, MODULE2_FIELD_LIMITS.trait, MODULE2_FIELD_LIMITS.traitsMax)
+  const supportingNote = readString(c, raw, "supportingNote", path, MODULE2_FIELD_LIMITS.supportingNote)
+  const visualWords = parseStringList(c, raw, "visualWords", path, MODULE2_FIELD_LIMITS.visualWord, MODULE2_FIELD_LIMITS.visualWordsMax)
+  const palette = parsePalette(c, raw, path)
+  if (palette.length < 3) {
+    c.add(`${path}.palette`, "须包含 3—5 个有效色值")
+  }
+  rejectEmbeddedBinary(c, characterLabel, `${path}.characterLabel`)
+  rejectEmbeddedBinary(c, supportingNote, `${path}.supportingNote`)
+  traits.forEach((item, index) => rejectEmbeddedBinary(c, item, `${path}.traits[${index}]`))
+  visualWords.forEach((item, index) => rejectEmbeddedBinary(c, item, `${path}.visualWords[${index}]`))
+  palette.forEach((item, index) => rejectEmbeddedBinary(c, item.label, `${path}.palette[${index}].label`))
+
+  return {
+    characterLabel,
+    traits,
+    supportingNote,
+    visualWords,
+    palette,
+    referenceStyleId: readNullableString(c, raw, "referenceStyleId", path, MODULE2_FIELD_LIMITS.referenceStyleId),
+    updatedAt: readIso(c, raw, "updatedAt", path),
+  }
+}
+
+function parseOptionalNullableId(
+  c: Collector,
+  source: Record_,
+  key: string,
+  base: string,
+): string | null {
+  if (!Object.prototype.hasOwnProperty.call(source, key)) return null
+  const raw = own(source, key)
+  if (raw === null || raw === undefined) return null
+  return readNonEmptyString(c, source, key, base, MODULE2_FIELD_LIMITS.id)
+}
+
 function parseLesson3(c: Collector, source: Record_, path: string): Module2Lesson3State | null {
   const raw = own(source, "lesson3")
   if (raw === undefined) {
@@ -1139,6 +1241,9 @@ function parseLesson3(c: Collector, source: Record_, path: string): Module2Lesso
     step: (step === 1 || step === 2 || step === 3 || step === 4 ? step : 1) as Module2Lesson3StepId,
     completed: readBoolean(c, raw, "completed", base),
     completedAt: readNullableIso(c, raw, "completedAt", base),
+    workingNarrative: parseLesson3WorkingNarrative(c, raw, "workingNarrative", base),
+    workingSharedSettings: parseLesson3WorkingSharedSettings(c, raw, "workingSharedSettings", base),
+    workingReferenceVersionId: parseOptionalNullableId(c, raw, "workingReferenceVersionId", base),
     contextConfirmation: parseLesson3ContextConfirmation(c, own(raw, "contextConfirmation"), `${base}.contextConfirmation`),
     panels,
     panelReviews,
@@ -1225,6 +1330,15 @@ function checkLesson3References(c: Collector, portfolio: Module2Portfolio): void
   const lesson3 = portfolio.lesson3
   if (!lesson3) return
 
+  if (lesson3.workingReferenceVersionId) {
+    const workingRef = versionMap.get(lesson3.workingReferenceVersionId)
+    if (!workingRef) {
+      c.add("portfolio.lesson3.workingReferenceVersionId", `引用的版本不存在：${lesson3.workingReferenceVersionId}`)
+    } else if (workingRef.slot !== "character-reference") {
+      c.add("portfolio.lesson3.workingReferenceVersionId", "本课角色参考图必须引用 character-reference 槽位版本")
+    }
+  }
+
   const checkContextSnapshot = (ctx: Lesson3ContextSnapshot, path: string) => {
     if (!snapshotIds.has(ctx.sourceSnapshotId)) {
       c.add(`${path}.sourceSnapshotId`, `引用的来源不存在：${ctx.sourceSnapshotId}`)
@@ -1273,13 +1387,21 @@ function checkLesson3References(c: Collector, portfolio: Module2Portfolio): void
     checkContextSnapshot(lesson3.connectionReview.contextSnapshot, "portfolio.lesson3.connectionReview.contextSnapshot")
   }
 
-  const optIter = lesson3.connectionReview.optionalIteration
-  if (optIter) {
-    if (!versionMap.has(optIter.beforeVersionId)) {
-      c.add("portfolio.lesson3.connectionReview.optionalIteration.beforeVersionId", `引用的版本不存在：${optIter.beforeVersionId}`)
+  for (const slot of MODULE2_LESSON3_SLOTS) {
+    const choiceReview = lesson3.connectionReview.versionChoiceReviews[slot]
+    if (!choiceReview) continue
+    const reviewPath = `portfolio.lesson3.connectionReview.versionChoiceReviews.${slot}`
+    const compVer = versionMap.get(choiceReview.comparisonVersionId)
+    if (!compVer) {
+      c.add(`${reviewPath}.comparisonVersionId`, `引用的版本不存在：${choiceReview.comparisonVersionId}`)
+    } else if (compVer.slot !== slot) {
+      c.add(`${reviewPath}.comparisonVersionId`, `对比版本槽位须为 ${slot}`)
     }
-    if (!versionMap.has(optIter.afterVersionId)) {
-      c.add("portfolio.lesson3.connectionReview.optionalIteration.afterVersionId", `引用的版本不存在：${optIter.afterVersionId}`)
+    const selVer = versionMap.get(choiceReview.selectedVersionId)
+    if (!selVer) {
+      c.add(`${reviewPath}.selectedVersionId`, `引用的版本不存在：${choiceReview.selectedVersionId}`)
+    } else if (selVer.slot !== slot) {
+      c.add(`${reviewPath}.selectedVersionId`, `选定版本槽位须为 ${slot}`)
     }
   }
 

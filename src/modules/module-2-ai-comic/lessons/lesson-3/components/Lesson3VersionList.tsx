@@ -1,11 +1,11 @@
 /**
- * 文件说明：模块 2 课时 3 第 3 关已保存图片版本列表、旧图提示词补核对与选图复核组件。
- * 职责：列出本档案属于当前槽位（opening 或 development）的全部 imageVersions；展示等比缩略图（可点开放大）、版本号 vN、保存时间、像素尺寸、附图标记（已附参考图 / 未附参考图 / 旧版本·附图未知）和默认折叠的「查看本图提示词」；对非本课新上传的旧图提供完整的 versionPromptReviews 三选一补核对面板（确认原提示词 / 补录实际提示词 / 无法核实），绝不改写原版本历史记录；支持「选用这张」及设定更新后的「设定已更新，点此复核继续选用这张」。
- * 更新触发：当版本卡片元数据展示、旧图提示词补核对交互或设定变更复核按钮逻辑变化时，需要同步更新本文件与 lesson3-page.regression.test.ts。
+ * 文件说明：模块 2 课时 3 单格已保存图片版本画廊、旧图提示词补核对与选图复核组件。
+ * 职责：用于第 2 关「起」与第 3 关「承」的子步骤 4「选定本格画面」；列出本档案属于当前槽位（opening 或 development）的全部 imageVersions；展示等比缩略图（object-contain 可点开放大）、版本号 vN、保存时间、像素尺寸、精准附图标记（已附角色图+“起”画面 / 已附角色参考图 / 已附“起”画面 / 已附参考图 / 未附参考图 / 旧版本·附图未知）和默认折叠的「查看本图提示词」；对非本课新上传的旧图提供完整的 versionPromptReviews 三选一补核对面板（确认原提示词 / 补录实际提示词 / 无法核实），绝不改写原版本历史记录；支持「选用这张」及设定或描述更新后的「设定已更新，点此复核继续选用这张」。
+ * 更新触发：当版本卡片画廊布局、元数据展示、附图徽章口径、旧图提示词补核对交互或单格设定变更复核按钮逻辑变化时，需要同步更新本文件与 lesson3-page.regression.test.ts。
  */
 
 import { useState } from "react"
-import { AlertCircle, CheckCircle2, RefreshCw } from "lucide-react"
+import { AlertCircle, CheckCircle2, ImagePlus, RefreshCw } from "lucide-react"
 import { Badge } from "@/shared/ui/badge"
 import { Button } from "@/shared/ui/button"
 import { Input } from "@/shared/ui/input"
@@ -13,7 +13,8 @@ import { Textarea } from "@/shared/ui/textarea"
 import { useModule2State } from "@/modules/module-2-ai-comic/app/providers/Module2Provider"
 import {
   computeModule2Lesson3Gates,
-  module2Lesson3PanelSelectionReady,
+  computeModule2Lesson3PanelGate,
+  module2Lesson3PanelDescriptionConfirmed,
   normalizeModule2Lesson3Text,
   verifyModule2Lesson3VersionPrompt,
   type Module2Lesson3GateOptions,
@@ -267,11 +268,13 @@ export function Lesson3VersionList({
   slot,
   versionPreviews,
   gateOptions,
+  onJumpToAddStep,
 }: {
   portfolio: Module2Portfolio
   slot: Lesson3PanelSlot
   versionPreviews: Readonly<Record<string, Lesson3VersionPreviewEntry>>
   gateOptions: Module2Lesson3GateOptions
+  onJumpToAddStep?: () => void
 }) {
   const { updatePortfolio } = useModule2State()
   const [actionNotice, setActionNotice] = useState<string>("")
@@ -284,6 +287,9 @@ export function Lesson3VersionList({
   const selectedId = portfolio.selectedVersions[slot] ?? null
   const slotLabel = slot === "opening" ? "起" : "承"
   const gates = computeModule2Lesson3Gates(portfolio, gateOptions)
+  const panelDescConfirmed = Boolean(
+    lesson3 && module2Lesson3PanelDescriptionConfirmed(lesson3.panels[slot]),
+  )
 
   const handleSelectVersion = (versionId: string, number: number) => {
     setActionNotice("")
@@ -326,10 +332,27 @@ export function Lesson3VersionList({
   return (
     <section aria-label={`${slotLabel}格已保存图片版本`} className="min-w-0 space-y-3 rounded-xl border bg-card p-4 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold">
-          3. 已保存的「{slotLabel}」格版本（{slotVersions.length}）
-        </h2>
-        <span className="text-xs text-muted-foreground">新上传图片不会自动选定，请点「选用这张」</span>
+        <div className="space-y-0.5">
+          <h2 className="text-base font-semibold">
+            已保存的「{slotLabel}」格画面版本（{slotVersions.length}）
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            新上传图片不会自动选定，请对比后点击「选用这张」确定本格采用哪一版
+          </p>
+        </div>
+
+        {onJumpToAddStep && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-8 gap-1.5 text-xs"
+            onClick={onJumpToAddStep}
+          >
+            <ImagePlus className="h-3.5 w-3.5" />
+            继续添加对比版本
+          </Button>
+        )}
       </div>
 
       {actionNotice && (
@@ -339,11 +362,24 @@ export function Lesson3VersionList({
       )}
 
       {displayEntries.length === 0 ? (
-        <p className="rounded-lg border border-dashed bg-muted/20 p-6 text-center text-sm text-muted-foreground">
-          当前「{slotLabel}」格还没有已保存的图片版本。在上方核对并保存后，版本会出现在这里。
-        </p>
+        <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed bg-muted/20 p-6 text-center">
+          <p className="text-sm text-muted-foreground">
+            当前「{slotLabel}」格还没有已保存的图片版本。请先到上一步添加图片并完成提示词核对。
+          </p>
+          {onJumpToAddStep && (
+            <Button type="button" size="sm" variant="outline" onClick={onJumpToAddStep}>
+              返回第 3 步添加图片
+            </Button>
+          )}
+        </div>
       ) : (
-        <ul className="space-y-4">
+        <ul
+          className={
+            displayEntries.length > 1
+              ? "grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2"
+              : "space-y-4"
+          }
+        >
           {displayEntries.map(({ version, number }) => {
             const preview = versionPreviews[version.id] ?? {
               versionId: version.id,
@@ -353,14 +389,15 @@ export function Lesson3VersionList({
               height: null,
             }
             const isSelected = selectedId === version.id
-            const refBadgeText = resolveLesson3ReferenceBadgeText(version)
+            const refBadgeText = resolveLesson3ReferenceBadgeText(version, portfolio)
             const legacyReview = lesson3?.versionPromptReviews[version.id] ?? null
             const promptVerified = lesson3 ? verifyModule2Lesson3VersionPrompt(version, lesson3) : null
-            const selectionReady = isSelected && module2Lesson3PanelSelectionReady(portfolio, slot, gateOptions)
+            const selectionReady = isSelected && computeModule2Lesson3PanelGate(portfolio, slot, gateOptions)
             const needsSettingReconfirm = Boolean(
               isSelected
               && lesson3
-              && gates.step2
+              && gates.step1
+              && panelDescConfirmed
               && preview.status === "ready"
               && promptVerified?.verified
               && !selectionReady,
@@ -373,7 +410,7 @@ export function Lesson3VersionList({
             return (
               <li
                 key={version.id}
-                className={`min-w-0 rounded-xl border p-3.5 transition-colors ${
+                className={`flex min-w-0 flex-col rounded-xl border p-3.5 transition-colors ${
                   isSelected ? "border-primary/60 bg-primary/[0.03]" : "bg-background"
                 }`}
               >

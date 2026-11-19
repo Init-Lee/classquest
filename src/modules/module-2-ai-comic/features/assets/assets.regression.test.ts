@@ -379,7 +379,7 @@ describe("课时 3 面板上传前置校验、深拷贝冻结与 prepareModule2I
           selectedPair: null,
           descriptionSnapshot: null,
           contextSnapshot: null,
-          optionalIteration: null,
+          versionChoiceReviews: { opening: null, development: null },
         },
         versionPromptReviews: {},
         reviewNeeded: { source: false, storyboard: false, sharedSettings: false, openingPanel: true, developmentPanel: true, connection: false },

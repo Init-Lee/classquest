@@ -57,6 +57,7 @@ import { uploadModule2ReferenceImage } from "@/modules/module-2-ai-comic/feature
 import { readCqpackArchive } from "@/modules/module-2-ai-comic/features/learning-package/package-read"
 import { prepareModule2LearningPackage } from "@/modules/module-2-ai-comic/features/learning-package/prepare-learning-package"
 import { unzipCqpack } from "@/modules/module-2-ai-comic/features/learning-package/package-zip"
+import { resolveLesson3ReferenceBadgeText } from "@/modules/module-2-ai-comic/lessons/lesson-3/guards"
 import { createModule2DbProvider, MODULE2_STORES } from "@/modules/module-2-ai-comic/infra/persistence/indexeddb/connection"
 import { Module2AssetRepository } from "@/modules/module-2-ai-comic/infra/persistence/repositories/asset.repository"
 import { Module2PortfolioRepository } from "@/modules/module-2-ai-comic/infra/persistence/repositories/portfolio.repository"
@@ -350,6 +351,23 @@ describe("课时 3 图片通路扩展与保存协调器回归（A05–A10、A16�
     expect(vWithRef.referenceAssetIds).toEqual([refAsset.assetId])
     expect(vWithRef.toolLabel).toBe("可灵 AI")
 
+    // 3. 第 3 关承格同时勾选附了角色参考图 + 第 1 格“起”已选画面上传：去重保存双参考图资产 ID 并与徽章联动
+    const openVerAssetId = vNoRef.mainAssetId
+    const withDualRefs = await uploadPanel(DEV_PNG_BYTES, {
+      slot: "development",
+      prompt: "同时附了角色参考图与第1格起画面的承格提示词",
+      promptConfirmedAt: DEV_CONFIRM_TIME,
+      referenceAssetIds: [refAsset.assetId, openVerAssetId, refAsset.assetId],
+      toolName: "即梦",
+    })
+    expect(withDualRefs.status).toBe("saved")
+    const afterDual = coordinator.getCurrent()!
+    const vDual = afterDual.imageVersions.find(v => v.id === withDualRefs.versionId)!
+    expect(vDual.referenceAssetIds).toEqual([refAsset.assetId, openVerAssetId])
+    expect(resolveLesson3ReferenceBadgeText(vNoRef, afterDual)).toBe("未附参考图")
+    expect(resolveLesson3ReferenceBadgeText(vWithRef, afterDual)).toBe("已附角色参考图")
+    expect(resolveLesson3ReferenceBadgeText(vDual, afterDual)).toBe("已附角色图+“起”画面")
+
     const packed = await prepareModule2LearningPackage({
       flush: () => coordinator.flush(),
       readSnapshot: id => env.repo.readExportSnapshot(id),
@@ -360,6 +378,10 @@ describe("课时 3 图片通路扩展与保存协调器回归（A05–A10、A16�
     const restored = await readCqpackArchive(packed.bytes, EXPORT_TIME)
     expect(restored.portfolio.imageVersions.find(v => v.id === withoutRef.versionId)?.referenceAssetIds).toEqual([])
     expect(restored.portfolio.imageVersions.find(v => v.id === withRef.versionId)?.referenceAssetIds).toEqual([refAsset.assetId])
+    expect(restored.portfolio.imageVersions.find(v => v.id === withDualRefs.versionId)?.referenceAssetIds).toEqual([
+      refAsset.assetId,
+      openVerAssetId,
+    ])
   })
 
   it("A07：图片异步准备与提交期间修改两格描述、草稿和衔接文字并切换页签，文字绝不丢失，图片仍落入捕获时的 slot 且冻结快照不被改写", async () => {

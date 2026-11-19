@@ -6,7 +6,10 @@
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react"
 import { useModule2State } from "@/modules/module-2-ai-comic/app/providers/Module2Provider"
-import type { Module2Lesson3GateOptions } from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-selectors"
+import {
+  getModule2Lesson3EffectiveReferenceVersionId,
+  type Module2Lesson3GateOptions,
+} from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-selectors"
 import type {
   AssetId,
   ImageVersion,
@@ -44,21 +47,24 @@ const DEFAULT_STATE: Lesson3AssetsVerificationState = {
 
 const Lesson3AssetsContext = createContext<Lesson3AssetsVerificationState>(DEFAULT_STATE)
 
-/** 收集课时 3 需要核实可读性与生成预览的相关 ImageVersion（选定角色参考图 + 全部 opening/development 版本）。 */
+/** 收集课时 3 需要核实可读性与生成预览的相关 ImageVersion（全部角色参考图版本 + 全部 opening/development 版本）。 */
 export function collectLesson3RelevantVersions(portfolio: Module2Portfolio | null): ImageVersion[] {
   if (!portfolio) return []
   const result: ImageVersion[] = []
   const seen = new Set<string>()
-  const refId = portfolio.selectedVersions["character-reference"]
-  if (refId) {
-    const refVer = portfolio.imageVersions.find(v => v.id === refId && v.slot === "character-reference")
+  const effectiveRefId = getModule2Lesson3EffectiveReferenceVersionId(portfolio)
+  if (effectiveRefId) {
+    const refVer = portfolio.imageVersions.find(v => v.id === effectiveRefId && v.slot === "character-reference")
     if (refVer) {
       seen.add(refVer.id)
       result.push(refVer)
     }
   }
   for (const version of portfolio.imageVersions) {
-    if ((version.slot === "opening" || version.slot === "development") && !seen.has(version.id)) {
+    if (
+      (version.slot === "character-reference" || version.slot === "opening" || version.slot === "development")
+      && !seen.has(version.id)
+    ) {
       seen.add(version.id)
       result.push(version)
     }
@@ -99,9 +105,10 @@ export async function verifyLesson3CriticalAssetsOnce(
   readAsset: (assetId: AssetId) => Promise<Module2StoredAsset | null>,
 ): Promise<Module2Lesson3GateOptions> {
   const relevant = collectLesson3RelevantVersions(portfolio)
+  const effectiveRefId = getModule2Lesson3EffectiveReferenceVersionId(portfolio)
   const assetIds = new Set<AssetId>()
   for (const version of relevant) {
-    const isSelected = portfolio.selectedVersions["character-reference"] === version.id
+    const isSelected = effectiveRefId === version.id
       || portfolio.selectedVersions.opening === version.id
       || portfolio.selectedVersions.development === version.id
     if (isSelected) {

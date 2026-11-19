@@ -1,7 +1,7 @@
 /**
- * 文件说明：模块 2 课时 3「画出“起”和“承”」的路由门禁守卫与缺项诊断纯函数。
- * 职责：复用 lesson3-selectors 的真实门禁 G1—G4（支持传入外部资产可读性验证结果 gateOptions），判定学生能否打开课时 3、能否进入指定关卡、关卡是否完成，以及各关主按钮未就绪时的具体中文原因；教师讲解模式放行四关浏览，不把演示浏览当作学生完成。
- * 更新触发：当课时 3 的前置解锁条件、四关先后依赖、教师模式放行规则或各关按钮旁缺项提示语变化时，需要同步更新本文件与 lesson3-page.regression.test.ts。
+ * 文件说明：模块 2 课时 3「画出“起”和“承”」的路由门禁守卫与单格闭环、多版本依据缺项诊断纯函数。
+ * 职责：复用 lesson3-selectors 的真实门禁 G1—G4（G2 为「起」全流程闭环，G3 为「起 + 承」全流程闭环，G4 含按格多版本选择依据动态必选检查，支持传入外部资产可读性验证结果 gateOptions），判定学生能否打开课时 3、能否进入指定关卡、关卡是否完成，以及第 1 关、第 2 关（「起」还差什么）、第 3 关（「承」还差什么）与第 4 关主按钮未就绪时的具体中文原因；教师讲解模式放行四关浏览，不把演示浏览当作学生完成。
+ * 更新触发：当课时 3 的前置解锁条件、按格子闭环的四关先后依赖、按格多版本选择依据规则、教师模式放行规则或各关按钮旁缺项提示语变化时，需要同步更新本文件与 lesson3-page.regression.test.ts。
  */
 
 import { canAccessModule2Lesson, isModule2LessonAvailable } from "@/modules/module-2-ai-comic/app/lesson-registry"
@@ -11,8 +11,10 @@ import {
   canResumeModule2Lesson3,
   computeModule2Lesson3Gates,
   computeModule2Lesson3UpstreamDiff,
+  doesModule2Lesson3SlotRequireVersionChoiceReview,
   getModule2AvailableReferenceVersion,
   getModule2Lesson3FurthestStep,
+  isModule2Lesson3SlotVersionChoiceReviewValid,
   module2Lesson3PanelDescriptionConfirmed,
   module2Lesson3PanelSelectionReady,
   normalizeModule2Lesson3Text,
@@ -32,6 +34,31 @@ import {
 } from "@/modules/module-2-ai-comic/lessons/lesson-3/copy"
 
 export const MODULE2_LESSON3_ENTRY_PATH = "/module/2/lesson/3"
+
+export type Lesson3Step4FolderTabId = "opening" | "development" | "connection"
+
+/**
+ * 第 4 关三页签文件夹智能初始页签规则：
+ * 首次进入第 4 关时，若「起」需要填多版本对比且尚未填完，默认选中页签 1；
+ * 否则若「承」需要填多版本对比且尚未填完，默认选中页签 2；
+ * 否则默认直接选中页签 3「前后衔接总检」。
+ */
+export function resolveInitialStep4Tab(portfolio: Module2Portfolio | null): Lesson3Step4FolderTabId {
+  if (!portfolio) return "connection"
+  if (
+    doesModule2Lesson3SlotRequireVersionChoiceReview(portfolio, "opening")
+    && !isModule2Lesson3SlotVersionChoiceReviewValid(portfolio, "opening")
+  ) {
+    return "opening"
+  }
+  if (
+    doesModule2Lesson3SlotRequireVersionChoiceReview(portfolio, "development")
+    && !isModule2Lesson3SlotVersionChoiceReviewValid(portfolio, "development")
+  ) {
+    return "development"
+  }
+  return "connection"
+}
 
 export function isValidModule2Lesson3Step(stepId: number): boolean {
   return MODULE2_LESSON3_STEPS.some(step => step.id === stepId)
@@ -75,8 +102,8 @@ export function isModule2Lesson3StepComplete(
 
 export function getModule2Lesson3GuardReason(stepId: number): string {
   if (stepId === 2) return "请先在第 1 关确认沿用“起”“承”两格分镜与共同设定。"
-  if (stepId === 3) return "请先在第 2 关填写并确认“起”“承”两格的画面描述。"
-  if (stepId === 4) return "请先在第 3 关为“起”和“承”各选定一张记录完整的图片。"
+  if (stepId === 3) return "请先在第 2 关完成第 1 格“起”的画面描述、生成与选图。"
+  if (stepId === 4) return "请先在第 3 关完成第 2 格“承”的画面描述、生成与选图。"
   return "请先完成前一关。"
 }
 
@@ -132,14 +159,14 @@ export function lesson3Step1BlockReason(
   if (!portfolio || !portfolio.lesson3) return "课时 3 还没有开始。"
   if (options.readabilityVerified === false) return "正在核对角色参考图状态，请稍候……"
   if (!computeModule2Lesson1Gates(portfolio).completed) {
-    return "课时 1 的小说或分镜尚未确认完整，请先回课时 1 核对。"
+    return "前课小说或基础分镜尚未完成确认。"
   }
   const sentences = snapshotModule2Lesson3Sentences(portfolio)
   if (sentences.opening === "" || sentences.development === "") {
-    return "“起”或“承”的分镜句为空，请先回课时 1 补全分镜。"
+    return "“起”或“承”的分镜句为空，请在左上方卡片点击「修改」补全两格分镜。"
   }
   if (!computeModule2Lesson2Gates(portfolio).completed) {
-    return "课时 2 的四格共同设定尚未确认完整，请先回课时 2 第 4 关确认。"
+    return "前课四格共同设定尚未完成确认。"
   }
   if (!getModule2AvailableReferenceVersion(portfolio, options)) {
     return LESSON3_IMAGE_MISSING_TEXT
@@ -147,32 +174,10 @@ export function lesson3Step1BlockReason(
   return ""
 }
 
-/** 第 2 关「两格描述已准备好，进入下一关」未就绪原因。 */
-export function lesson3Step2BlockReason(
-  portfolio: Module2Portfolio | null,
-  options: Module2Lesson3GateOptions = {},
-): string {
-  if (!portfolio || !portfolio.lesson3) return "课时 3 还没有开始。"
-  if (options.readabilityVerified === false) return "正在核对图片状态，请稍候……"
-  const gates = computeModule2Lesson3Gates(portfolio, options)
-  if (!gates.step1) {
-    return "前课分镜或共同设定有更新，请先回第 1 关确认沿用。"
-  }
-  const openingEmpty = normalizeModule2Lesson3Text(portfolio.lesson3.panels.opening.sceneDescription) === ""
-  const developmentEmpty = normalizeModule2Lesson3Text(portfolio.lesson3.panels.development.sceneDescription) === ""
-  if (openingEmpty && developmentEmpty) {
-    return "请填写“起”和“承”两格要画出的画面描述。"
-  }
-  if (openingEmpty) {
-    return "请补全“起”格要画出的画面描述。"
-  }
-  if (developmentEmpty) {
-    return "请补全“承”格要画出的画面描述。"
-  }
-  return ""
-}
-
-/** 诊断单格在第 3 关距离“选图就绪”还差什么（用于标签提示与总按钮缺项列表）。 */
+/**
+ * 诊断单个漫画槽位（第 2 关「起」opening 或第 3 关「承」development）距离单格闭环就绪还差什么：
+ * - 若选定图曾因设定或描述更新导致 panelReviews[slot] 失效，明确要求学生在版本卡片点击复核按钮，不静默绕过复核。
+ */
 export function diagnoseLesson3SlotSelection(
   portfolio: Module2Portfolio,
   slot: Lesson3PanelSlot,
@@ -182,9 +187,15 @@ export function diagnoseLesson3SlotSelection(
   const slotLabel = slot === "opening" ? "「起」格" : "「承」格"
   const lesson3 = portfolio.lesson3
   if (!lesson3) return `${slotLabel}尚未初始化。`
-  if (!module2Lesson3PanelDescriptionConfirmed(lesson3.panels[slot])) {
-    return `${slotLabel}的画面描述尚未确认，请先回第 2 关确认描述。`
+
+  const panel = lesson3.panels[slot]
+  if (normalizeModule2Lesson3Text(panel.sceneDescription) === "") {
+    return `请先在「1. 画面与提示词」填写${slotLabel}要画出的画面描述并点击确认。`
   }
+  if (!module2Lesson3PanelDescriptionConfirmed(panel)) {
+    return `${slotLabel}的画面描述尚未确认，请先在「1. 画面与提示词」点击「确认画面与提示词，下一步」。`
+  }
+
   const selectedId = portfolio.selectedVersions[slot]
   if (!selectedId) {
     return `请为${slotLabel}选用一张已保存的图片。`
@@ -220,9 +231,40 @@ export function diagnoseLesson3SlotSelection(
   return ""
 }
 
+/** 第 2 关（画出第 1 格“起”）「“起”已选定，进入下一关画“承”」未就绪原因（诊断「起」还差什么）。 */
+export function lesson3Step2BlockReason(
+  portfolio: Module2Portfolio | null,
+  options: Module2Lesson3GateOptions = {},
+): string {
+  if (!portfolio || !portfolio.lesson3) return "课时 3 还没有开始。"
+  if (options.readabilityVerified === false) return "正在核对图片状态，请稍候……"
+  const gates = computeModule2Lesson3Gates(portfolio, options)
+  if (!gates.step1) {
+    return "分镜或共同设定有更新，请先回第 1 关确认沿用。"
+  }
+  return diagnoseLesson3SlotSelection(portfolio, "opening", options, false)
+}
+
+/** 第 3 关（画出第 2 格“承”）「“承”已选定，进入下一关检查衔接」未就绪原因（诊断「承」及前置「起」还差什么）。 */
+export function lesson3Step3BlockReason(
+  portfolio: Module2Portfolio | null,
+  options: Module2Lesson3GateOptions = {},
+): string {
+  if (!portfolio || !portfolio.lesson3) return "课时 3 还没有开始。"
+  if (options.readabilityVerified === false) return "正在核对图片状态，请稍候……"
+  const gates = computeModule2Lesson3Gates(portfolio, options)
+  if (!gates.step1) {
+    return "分镜或共同设定有更新，请先回第 1 关确认沿用。"
+  }
+  if (!gates.step2) {
+    const openingIssue = diagnoseLesson3SlotSelection(portfolio, "opening", options, false)
+    return openingIssue ? `第 2 关${openingIssue}` : "请先回第 2 关完成第 1 格“起”的画面描述与选图。"
+  }
+  return diagnoseLesson3SlotSelection(portfolio, "development", options, false)
+}
+
 /**
- * 第 3 关「两格已选定，检查衔接」未就绪原因列表：
- * - 注意：若选定图曾因设定更新导致 panelReviews[slot] 失效，必须要求学生先在版本卡片上主动点击复核按钮，不能静默绕过复核。
+ * 汇总第 2 关「起」与第 3 关「承」两格尚未就绪的全部缺项列表（供第 4 关回退提示或综合诊断使用）。
  */
 export function lesson3Step3MissingItems(
   portfolio: Module2Portfolio | null,
@@ -232,10 +274,7 @@ export function lesson3Step3MissingItems(
   if (options.readabilityVerified === false) return ["正在核对图片状态，请稍候……"]
   const gates = computeModule2Lesson3Gates(portfolio, options)
   if (!gates.step1) {
-    return ["前课分镜或共同设定有变化，请先回第 1 关确认沿用。"]
-  }
-  if (!gates.step2) {
-    return ["“起”或“承”的画面描述尚未确认，请先回第 2 关确认两格描述。"]
+    return ["分镜或共同设定有变化，请先回第 1 关确认沿用。"]
   }
   const items: string[] = []
   const openingIssue = diagnoseLesson3SlotSelection(portfolio, "opening", options, false)
@@ -255,7 +294,13 @@ export function lesson3Step4BlockReason(
   const gates = computeModule2Lesson3Gates(portfolio, options)
   if (!gates.step3) {
     const missing = lesson3Step3MissingItems(portfolio, options)
-    return missing[0] ?? "请先完成前三关，确保“起”和“承”两格选图及提示词记录齐全。"
+    return missing[0] ?? "请先完成第 2 关“起”与第 3 关“承”的选图和提示词核对。"
+  }
+  if (!isModule2Lesson3SlotVersionChoiceReviewValid(portfolio, "opening")) {
+    return "「第 1 格·起」上传了多个版本，请先切到对应标签页补齐两句选择依据。"
+  }
+  if (!isModule2Lesson3SlotVersionChoiceReviewValid(portfolio, "development")) {
+    return "「第 2 格·承」上传了多个版本，请先切到对应标签页补齐两句选择依据。"
   }
   if (normalizeModule2Lesson3Text(portfolio.lesson3.connectionReview.text) === "") {
     return "请结合两幅画面填写「前后衔接检查说明」。"
@@ -276,28 +321,61 @@ export function buildLesson3UpstreamChangedLabels(
     items.push(`小说来源或题目已更新（上次确认：${portfolio.lesson3.contextConfirmation.storyTitle || "未命名"}）`)
   }
   if (diff.openingSentenceChanged) {
-    items.push("课时 1 的「起」格分镜句已修改")
+    items.push("本课采用的「起」格分镜句已修改")
   }
   if (diff.developmentSentenceChanged) {
-    items.push("课时 1 的「承」格分镜句已修改")
+    items.push("本课采用的「承」格分镜句已修改")
   }
   if (diff.settingsChanged) {
-    items.push("课时 2 的四格共同设定（角色外观、视觉词或色卡）已更新")
+    items.push("本课采用的四格共同设定（角色外观、视觉词或色卡）已更新")
   }
   if (diff.referenceChanged) {
-    items.push("课时 2 选定的角色参考图已更换或状态变化")
+    items.push("本课采用的角色参考图已更换或状态变化")
   }
   if (diff.prerequisiteInvalid && items.length === 0) {
-    items.push("前课确认状态未完成，请先回前课补齐确认")
+    items.push("当前分镜或角色参考图尚未就绪，请在第 1 关核对并调整")
   }
   return items
 }
 
-/** 根据图片版本来源与实际附图记录计算附图标记文案。 */
-export function resolveLesson3ReferenceBadgeText(version: ImageVersion): string {
-  if (version.recordOrigin === "lesson3-upload") {
-    return version.referenceAssetIds.length > 0 ? "已附参考图" : "未附参考图"
+/** 根据图片版本来源、实际附图资产与当前档案角色参考图/起格画面资产对比，计算精准附图标记文案。 */
+export function resolveLesson3ReferenceBadgeText(
+  version: ImageVersion,
+  portfolio?: Module2Portfolio | null,
+): string {
+  if (version.referenceAssetIds.length === 0) {
+    return version.recordOrigin === "lesson3-upload" ? "未附参考图" : "旧版本·附图未知"
   }
-  return version.referenceAssetIds.length > 0 ? "已附参考图" : "旧版本·附图未知"
-}
+  if (!portfolio) {
+    return "已附参考图"
+  }
 
+  const charRefAssetIds = new Set<string>()
+  if (version.lesson3Context?.availableReference?.mainAssetId) {
+    charRefAssetIds.add(version.lesson3Context.availableReference.mainAssetId)
+  }
+  for (const item of portfolio.imageVersions) {
+    if (item.slot === "character-reference") {
+      charRefAssetIds.add(item.mainAssetId)
+      charRefAssetIds.add(item.originalAssetId)
+    }
+  }
+
+  const openingAssetIds = new Set<string>()
+  if (version.slot !== "opening") {
+    for (const item of portfolio.imageVersions) {
+      if (item.slot === "opening") {
+        openingAssetIds.add(item.mainAssetId)
+        openingAssetIds.add(item.originalAssetId)
+      }
+    }
+  }
+
+  const hasCharRef = version.referenceAssetIds.some(id => charRefAssetIds.has(id))
+  const hasOpening = version.referenceAssetIds.some(id => openingAssetIds.has(id))
+
+  if (hasCharRef && hasOpening) return "已附角色图+“起”画面"
+  if (hasCharRef) return "已附角色参考图"
+  if (hasOpening) return "已附“起”画面"
+  return "已附参考图"
+}

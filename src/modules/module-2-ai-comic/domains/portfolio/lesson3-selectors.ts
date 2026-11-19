@@ -1,12 +1,14 @@
 /**
- * 文件说明：模块 2 课时 3「画出起和承」的纯比较选择器、门禁 G1—G4 重算与变更差异计算。
- * 职责：直接复用课时 1 与课时 2 选择器读取前课门禁、原作、四句分镜、共同设定和角色参考图；对 G1—G4 按真实字段、引用关系和语义快照重算，绝不相信 lesson3.completed 缓存；同时提供旧图提示词核对判定与前课变更差异查询。不依赖任何 IO、React 或 IndexedDB。
- * 更新触发：课时 3 门禁条件、快照比较口径、旧图提示词补核对规则、外部可读性选项或复核提示派生规则变化时，需要同步更新本文件、lesson3-update.ts 与相关回归测试。
+ * 文件说明：模块 2 课时 3「画出起和承」的纯比较选择器、当前生效设定读取、单格闭环门禁、多版本选择依据门禁、G1—G4 重算与变更差异计算。
+ * 职责：统一提供课时 3 当前生效的起/承分镜句、四格共同设定与角色参考图版本选择器（优先读取课时 3 就地微调的工作设定，缺省时沿用课时 1/2 原设定，并提供相比前课原设定的微调留痕判定）；提供单格全流程闭环门禁 computeModule2Lesson3PanelGate、按格多版本对比记录必选判定与有效性校验，并对 G1（明确任务）—G2（完成「起」闭环）—G3（完成「承」闭环）—G4（检查衔接与多版本依据完成）按真实字段、引用关系和语义快照重算，绝不相信 lesson3.completed 缓存；同时提供旧图提示词核对判定与确认快照变更差异查询。不依赖任何 IO、React 或 IndexedDB。
+ * 更新触发：课时 3 就地工作设定、单格闭环、按格多版本对比门禁与四关门禁条件、快照比较口径、旧图提示词补核对规则、外部可读性选项或复核提示派生规则变化时，需要同步更新本文件、lesson3-update.ts 与相关回归测试。
  */
 
 import { computeModule2Lesson1Gates } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
 import {
+  canonicalizeModule2Hex,
   computeModule2Lesson2Gates,
+  normalizeModule2Lesson2List,
   normalizeModule2Lesson2Text,
   settingsSnapshotsEqual,
   snapshotModule2Lesson2Settings,
@@ -15,6 +17,7 @@ import {
   MODULE2_LESSON3_SLOTS,
   type AssetId,
   type ImageVersion,
+  type Lesson2PaletteColor,
   type Lesson2SettingsSnapshot,
   type Lesson3ContextSnapshot,
   type Lesson3PanelReview,
@@ -30,6 +33,21 @@ import {
   type Module2Lesson3StepId,
   type Module2Portfolio,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+
+export interface Lesson3EffectiveSharedSettings {
+  characterLabel: string
+  traits: string[]
+  supportingNote: string
+  visualWords: string[]
+  palette: Lesson2PaletteColor[]
+  referenceStyleId: string | null
+}
+
+export interface Lesson3NarrativeModificationState {
+  modified: boolean
+  openingModified: boolean
+  developmentModified: boolean
+}
 
 export interface Module2Lesson3Gates {
   step1: boolean
@@ -90,10 +108,46 @@ export function sameModule2Lesson3Text(left: string, right: string): boolean {
   return normalizeModule2Lesson3Text(left) === normalizeModule2Lesson3Text(right)
 }
 
-export function snapshotModule2Lesson3Sentences(portfolio: Module2Portfolio): Lesson3TwoFrameSentences {
+/** 读取课时 1 原分镜中的起、承两句（未经课时 3 微调的原始值）。 */
+export function getModule2Lesson3UpstreamNarrative(portfolio: Module2Portfolio): Lesson3TwoFrameSentences {
   return {
-    opening: normalizeModule2Lesson3Text(portfolio.storyboard.frames.opening.sceneSentence),
-    development: normalizeModule2Lesson3Text(portfolio.storyboard.frames.development.sceneSentence),
+    opening: portfolio.storyboard.frames.opening.sceneSentence,
+    development: portfolio.storyboard.frames.development.sceneSentence,
+  }
+}
+
+/** 读取课时 3 当前生效的起、承两句分镜（若在本课就地微调过则优先取 workingNarrative，否则沿用课时 1 原句）。 */
+export function getModule2Lesson3EffectiveNarrative(portfolio: Module2Portfolio): Lesson3TwoFrameSentences {
+  const working = portfolio.lesson3?.workingNarrative
+  if (working) {
+    return {
+      opening: working.opening,
+      development: working.development,
+    }
+  }
+  return getModule2Lesson3UpstreamNarrative(portfolio)
+}
+
+/** 判断课时 3 当前生效的起、承分镜句是否相比课时 1 原句发生过本课微调（供留痕徽章与对照展示）。 */
+export function getModule2Lesson3NarrativeModification(
+  portfolio: Module2Portfolio,
+): Lesson3NarrativeModificationState {
+  const upstream = getModule2Lesson3UpstreamNarrative(portfolio)
+  const effective = getModule2Lesson3EffectiveNarrative(portfolio)
+  const openingModified = !sameModule2Lesson3Text(upstream.opening, effective.opening)
+  const developmentModified = !sameModule2Lesson3Text(upstream.development, effective.development)
+  return {
+    modified: openingModified || developmentModified,
+    openingModified,
+    developmentModified,
+  }
+}
+
+export function snapshotModule2Lesson3Sentences(portfolio: Module2Portfolio): Lesson3TwoFrameSentences {
+  const effective = getModule2Lesson3EffectiveNarrative(portfolio)
+  return {
+    opening: normalizeModule2Lesson3Text(effective.opening),
+    development: normalizeModule2Lesson3Text(effective.development),
   }
 }
 
@@ -102,21 +156,113 @@ export function twoFrameSentencesEqual(left: Lesson3TwoFrameSentences, right: Le
     && sameModule2Lesson3Text(left.development, right.development)
 }
 
+function canonicalEffectivePaletteHexes(palette: readonly Lesson2PaletteColor[]): string[] {
+  const result: string[] = []
+  for (const color of palette) {
+    const hex = canonicalizeModule2Hex(color.hex)
+    if (!hex || result.includes(hex)) continue
+    result.push(hex)
+  }
+  return result
+}
+
+/** 读取课时 3 当前生效的四格共同设定（优先读取 lesson3.workingSharedSettings，否则沿用课时 2 共同设定）。 */
+export function getModule2Lesson3EffectiveSettings(
+  portfolio: Module2Portfolio,
+): Lesson3EffectiveSharedSettings | null {
+  const working = portfolio.lesson3?.workingSharedSettings
+  if (working) {
+    return {
+      characterLabel: working.characterLabel,
+      traits: [...working.traits],
+      supportingNote: working.supportingNote,
+      visualWords: [...working.visualWords],
+      palette: working.palette.map(item => ({ ...item })),
+      referenceStyleId: working.referenceStyleId,
+    }
+  }
+  const lesson2 = portfolio.lesson2
+  if (!lesson2) return null
+  return {
+    characterLabel: lesson2.character.label,
+    traits: [...lesson2.character.traits],
+    supportingNote: lesson2.character.supportingNote,
+    visualWords: [...lesson2.appearance.words],
+    palette: lesson2.appearance.palette.map(item => ({ ...item })),
+    referenceStyleId: lesson2.appearance.referenceStyleId,
+  }
+}
+
+/** 将课时 3 当前生效的四格共同设定收敛为稳定语义快照。 */
+export function snapshotModule2Lesson3EffectiveSettings(
+  portfolio: Module2Portfolio,
+): Lesson2SettingsSnapshot | null {
+  const effective = getModule2Lesson3EffectiveSettings(portfolio)
+  if (!effective) return null
+  return {
+    characterLabel: normalizeModule2Lesson2Text(effective.characterLabel),
+    traits: normalizeModule2Lesson2List(effective.traits),
+    visualWords: normalizeModule2Lesson2List(effective.visualWords),
+    paletteHexes: canonicalEffectivePaletteHexes(effective.palette),
+    referenceStyleId: effective.referenceStyleId,
+    supportingNote: normalizeModule2Lesson2Text(effective.supportingNote),
+  }
+}
+
+/** 判断课时 3 当前生效的四格共同设定相比课时 2 初始设定是否在本课做过微调。 */
+export function isModule2Lesson3SettingsModified(portfolio: Module2Portfolio): boolean {
+  const lesson2 = portfolio.lesson2
+  const working = portfolio.lesson3?.workingSharedSettings
+  if (!lesson2 || !working) return false
+  const effectiveSnap = snapshotModule2Lesson3EffectiveSettings(portfolio)
+  const upstreamSnap = snapshotModule2Lesson2Settings(lesson2)
+  if (!effectiveSnap) return false
+  if (!settingsSnapshotsEqual(effectiveSnap, upstreamSnap)) return true
+  if (working.palette.length !== lesson2.appearance.palette.length) return true
+  return working.palette.some((color, index) => {
+    const upstreamColor = lesson2.appearance.palette[index]
+    return !upstreamColor || normalizeModule2Lesson2Text(color.label) !== normalizeModule2Lesson2Text(upstreamColor.label)
+  })
+}
+
 export function referenceSnapshotsEqual(left: Lesson3ReferenceSnapshot, right: Lesson3ReferenceSnapshot): boolean {
   return left.versionId === right.versionId && left.mainAssetId === right.mainAssetId
 }
 
-/** 获取当前选定的课时 2 角色参考图版本（必须存在于 imageVersions、槽位正确且资产在库存内）。 */
-export function getModule2AvailableReferenceVersion(
+/** 读取课时 3 当前生效的角色参考图版本 ID（优先取 lesson3.workingReferenceVersionId，否则继承课时 2 选定参考图）。 */
+export function getModule2Lesson3EffectiveReferenceVersionId(portfolio: Module2Portfolio): string | null {
+  return portfolio.lesson3?.workingReferenceVersionId
+    ?? portfolio.selectedVersions["character-reference"]
+    ?? null
+}
+
+/** 判断课时 3 当前采用的角色参考图是否相比课时 2 原选参考图在本课做过更换。 */
+export function isModule2Lesson3ReferenceModified(portfolio: Module2Portfolio): boolean {
+  const workingId = portfolio.lesson3?.workingReferenceVersionId ?? null
+  if (!workingId) return false
+  const upstreamId = portfolio.selectedVersions["character-reference"] ?? null
+  return workingId !== upstreamId
+}
+
+/** 获取课时 3 当前生效且可用的角色参考图版本（必须存在于 imageVersions、槽位正确且资产在库存内可读）。 */
+export function getModule2Lesson3EffectiveReferenceVersion(
   portfolio: Module2Portfolio,
   options: Module2Lesson3GateOptions = {},
 ): ImageVersion | null {
-  const refVersionId = portfolio.selectedVersions["character-reference"]
+  const refVersionId = getModule2Lesson3EffectiveReferenceVersionId(portfolio)
   if (!refVersionId) return null
   const version = portfolio.imageVersions.find(item => item.id === refVersionId)
   if (!version || version.slot !== "character-reference") return null
   if (!isVersionAssetsInInventoryAndReadable(portfolio, version, options)) return null
   return version
+}
+
+/** 兼容别名：统一返回课时 3 当前生效且可用的角色参考图版本。 */
+export function getModule2AvailableReferenceVersion(
+  portfolio: Module2Portfolio,
+  options: Module2Lesson3GateOptions = {},
+): ImageVersion | null {
+  return getModule2Lesson3EffectiveReferenceVersion(portfolio, options)
 }
 
 function isVersionAssetsInInventoryAndReadable(
@@ -139,23 +285,23 @@ function isVersionAssetsInInventoryAndReadable(
 }
 
 /**
- * 构建当前前课（原作、起承两句、共同设定、角色参考图）的语义快照。
- * 若前课尚未提供完整来源、课时 2 状态或可用参考图，返回 null。
+ * 构建课时 3 当前生效上下文（原作、起承两句、共同设定、角色参考图）的语义快照。
+ * 若前课尚未提供完整来源、共同设定或可用参考图，返回 null。
  */
 export function snapshotModule2Lesson3Context(
   portfolio: Module2Portfolio,
   options: Module2Lesson3GateOptions = {},
 ): Lesson3ContextSnapshot | null {
   const source = portfolio.sourceSnapshot
-  const lesson2 = portfolio.lesson2
-  if (!source || !lesson2) return null
-  const refVersion = getModule2AvailableReferenceVersion(portfolio, options)
+  const settingsSnapshot = snapshotModule2Lesson3EffectiveSettings(portfolio)
+  if (!source || !settingsSnapshot) return null
+  const refVersion = getModule2Lesson3EffectiveReferenceVersion(portfolio, options)
   if (!refVersion) return null
   return {
     sourceSnapshotId: source.id,
     storyTitle: normalizeModule2Lesson3Text(source.storyTitle),
     sentences: snapshotModule2Lesson3Sentences(portfolio),
-    settingsSnapshot: snapshotModule2Lesson2Settings(lesson2),
+    settingsSnapshot,
     referenceSnapshot: {
       versionId: refVersion.id,
       mainAssetId: refVersion.mainAssetId,
@@ -206,20 +352,19 @@ export function module2Lesson3PanelDescriptionConfirmed(panel: Lesson3PanelState
   return sameModule2Lesson3Text(desc, panel.descriptionConfirmedValue)
 }
 
-/** 判断单格待生成 promptDraft 是否落后于当前描述或共同设定（供 UI 提示可重新整理，不自动覆盖）。 */
+/** 判断单格待生成 promptDraft 是否落后于当前生效分镜句、画面描述或共同设定（供 UI 提示可重新整理，不自动覆盖）。 */
 export function isModule2Lesson3PromptDraftStale(
   portfolio: Module2Portfolio,
   slot: Lesson3PanelSlot,
 ): boolean {
   const lesson3 = portfolio.lesson3
-  const lesson2 = portfolio.lesson2
-  if (!lesson3 || !lesson2) return false
+  const currentSettings = snapshotModule2Lesson3EffectiveSettings(portfolio)
+  if (!lesson3 || !currentSettings) return false
   const panel = lesson3.panels[slot]
   const basis = panel.promptDraftBasis
   if (!basis) return false
-  const currentSentence = normalizeModule2Lesson3Text(portfolio.storyboard.frames[slot].sceneSentence)
+  const currentSentence = snapshotModule2Lesson3Sentences(portfolio)[slot]
   const currentDescription = normalizeModule2Lesson3Text(panel.sceneDescription)
-  const currentSettings: Lesson2SettingsSnapshot = snapshotModule2Lesson2Settings(lesson2)
   return !sameModule2Lesson3Text(basis.sceneSentence, currentSentence)
     || !sameModule2Lesson3Text(basis.sceneDescription, currentDescription)
     || !settingsSnapshotsEqual(basis.settingsSnapshot, currentSettings)
@@ -229,8 +374,8 @@ export function isModule2Lesson3PromptDraftStale(
  * 检查某张图片版本的提示词核对状态：
  * - lesson3-upload：要求版本自身 prompt 非空且 promptConfirmedAt 非空；
  * - 旧图（legacy-v1 / lesson2-upload）：查看 lesson3.versionPromptReviews[version.id]，
- *   仅 status 为 confirmed-existing（且原 prompt 快照与当前原 prompt 一致且非空）或 supplemented（且 actualPromptText 非空）可通过 G3；
- *   unknown 或未核对一律不能通过 G3。
+ *   仅 status 为 confirmed-existing（且原 prompt 快照与当前原 prompt 一致且非空）或 supplemented（且 actualPromptText 非空）可通过单格闭环门禁；
+ *   unknown 或未核对一律不能通过单格闭环门禁。
  */
 export function verifyModule2Lesson3VersionPrompt(
   version: ImageVersion,
@@ -320,14 +465,22 @@ export function lesson3PanelSemanticSnapshotsEqual(
     && referenceSnapshotsEqual(left.referenceSnapshot, right.referenceSnapshot)
 }
 
-/** 单格选图、槽位、可读性、提示词核对及当前语义复核是否全部匹配。 */
-export function module2Lesson3PanelSelectionReady(
-  portfolio: Module2Portfolio,
+/**
+ * 单格全流程闭环门禁检查（用于 G2「起」与 G3「承」）：
+ * a) 该格 sceneDescription 非空，且与 descriptionConfirmedValue 语义一致；
+ * b) selectedVersions[slot] 非空，存在于 imageVersions 且 slot 匹配，且库存与外部可读性检查通过；
+ * c) 该选定版本的提示词核对已就绪（lesson3-upload 带确认时间，或旧图为 confirmed-existing / supplemented 且有效文本非空）；
+ * d) panelReviews[slot] 与当前选定 versionId、当前该格描述及当前课时 3 生效共同设定语义快照完全匹配。
+ */
+export function computeModule2Lesson3PanelGate(
+  portfolio: Module2Portfolio | null,
   slot: Lesson3PanelSlot,
   options: Module2Lesson3GateOptions = {},
 ): boolean {
-  const lesson3 = portfolio.lesson3
-  if (!lesson3) return false
+  const lesson3 = portfolio?.lesson3
+  if (!portfolio || !lesson3) return false
+  if (!module2Lesson3PanelDescriptionConfirmed(lesson3.panels[slot])) return false
+
   const selectedId = portfolio.selectedVersions[slot]
   if (!selectedId) return false
   const version = portfolio.imageVersions.find(item => item.id === selectedId)
@@ -344,11 +497,62 @@ export function module2Lesson3PanelSelectionReady(
   return lesson3PanelSemanticSnapshotsEqual(review.semanticSnapshot, expectedSemantic)
 }
 
+/** 单格描述确认、选图、槽位、可读性、提示词核对及当前语义复核是否全部匹配（委托 computeModule2Lesson3PanelGate）。 */
+export function module2Lesson3PanelSelectionReady(
+  portfolio: Module2Portfolio,
+  slot: Lesson3PanelSlot,
+  options: Module2Lesson3GateOptions = {},
+): boolean {
+  return computeModule2Lesson3PanelGate(portfolio, slot, options)
+}
+
+/** 判断指定格是否需要填写多版本选择依据记录（同格版本数 >= 2 时必填，<= 1 免填）。 */
+export function doesModule2Lesson3SlotRequireVersionChoiceReview(
+  portfolio: Module2Portfolio,
+  slot: Lesson3PanelSlot,
+): boolean {
+  return countModule2Lesson3PanelVersions(portfolio, slot) >= 2
+}
+
+/**
+ * 校验指定格的多版本选择依据记录是否有效：
+ * - 同格版本数 <= 1：无需填写，直接视为满足；
+ * - 同格版本数 >= 2：必须存在非空的 versionChoiceReviews[slot]，且：
+ *   1) selectedVersionId === portfolio.selectedVersions[slot]；
+ *   2) comparisonVersionId !== selectedVersionId，且 comparisonVersionId 存在于本档案该 slot 的 imageVersions 中；
+ *   3) adjustmentSummary.trim() 非空且 choiceReason.trim() 非空。
+ */
+export function isModule2Lesson3SlotVersionChoiceReviewValid(
+  portfolio: Module2Portfolio,
+  slot: Lesson3PanelSlot,
+): boolean {
+  if (!doesModule2Lesson3SlotRequireVersionChoiceReview(portfolio, slot)) {
+    return true
+  }
+  const lesson3 = portfolio.lesson3
+  const selectedId = portfolio.selectedVersions[slot]
+  if (!lesson3 || !selectedId) return false
+
+  const review = lesson3.connectionReview.versionChoiceReviews[slot]
+  if (!review) return false
+  if (review.selectedVersionId !== selectedId) return false
+  if (review.comparisonVersionId === review.selectedVersionId) return false
+
+  const comparisonExistsInSlot = portfolio.imageVersions.some(
+    version => version.id === review.comparisonVersionId && version.slot === slot,
+  )
+  if (!comparisonExistsInSlot) return false
+
+  return review.adjustmentSummary.trim().length > 0 && review.choiceReason.trim().length > 0
+}
+
 function connectionConfirmationMatches(
   portfolio: Module2Portfolio,
   lesson3: Module2Lesson3State,
   currentContext: Lesson3ContextSnapshot,
 ): boolean {
+  if (!isModule2Lesson3SlotVersionChoiceReviewValid(portfolio, "opening")) return false
+  if (!isModule2Lesson3SlotVersionChoiceReviewValid(portfolio, "development")) return false
   const conn = lesson3.connectionReview
   if (normalizeModule2Lesson3Text(conn.text) === "") return false
   if (conn.confirmedAt === null || !conn.selectedPair || !conn.descriptionSnapshot || !conn.contextSnapshot) {
@@ -371,11 +575,11 @@ function connectionConfirmationMatches(
 }
 
 /**
- * 课时 3 四关门禁重算（绝不信任 lesson3.completed 缓存）：
- * - G1：前课有效 + 参考图可用 + 起承两句非空 + contextConfirmation 与当前原作、起承两句、共同设定、参考图匹配。
- * - G2：G1 + 起承两段 sceneDescription 非空且与各自 descriptionConfirmedValue 匹配。
- * - G3：G2 + selectedVersions.opening/development 属于本档案且 slot 正确、资产可读 + 必要提示词核对通过 + 两格 panelReviews 匹配当前版本与语义快照。
- * - G4：G3 + 非空衔接反思 + 绑定当前两图、两段描述与共同设定上下文的最终确认匹配。
+ * 课时 3 四关门禁重算（按格子全流程闭环切分，绝不信任 lesson3.completed 缓存）：
+ * - G1（解锁第 2 关「画出第 1 格“起”」）：前课有效 + 本课生效角色参考图可读可用 + 生效起承两句非空 + contextConfirmation 匹配。
+ * - G2（完成第 2 关「起」，解锁第 3 关「画出第 2 格“承”」）：G1 通过 + opening 单格闭环门禁通过。
+ * - G3（完成第 3 关「承」，解锁第 4 关「检查前后衔接」）：G2 通过 + development 单格闭环门禁通过。
+ * - G4（完成本课）：G3 通过 + 两格多版本选择依据满足（单版免填 / 多版有效）+ 非空衔接反思 + 绑定当前两图、两段描述与共同设定上下文的最终确认匹配。
  */
 export function computeModule2Lesson3Gates(
   portfolio: Module2Portfolio | null,
@@ -396,12 +600,8 @@ export function computeModule2Lesson3Gates(
   if (!currentContext || !lesson3.contextConfirmation) return empty
 
   const step1 = lesson3ContextSnapshotsEqual(lesson3.contextConfirmation, currentContext)
-  const step2 = step1
-    && module2Lesson3PanelDescriptionConfirmed(lesson3.panels.opening)
-    && module2Lesson3PanelDescriptionConfirmed(lesson3.panels.development)
-  const step3 = step2
-    && module2Lesson3PanelSelectionReady(portfolio, "opening", options)
-    && module2Lesson3PanelSelectionReady(portfolio, "development", options)
+  const step2 = step1 && computeModule2Lesson3PanelGate(portfolio, "opening", options)
+  const step3 = step2 && computeModule2Lesson3PanelGate(portfolio, "development", options)
   const step4 = step3 && connectionConfirmationMatches(portfolio, lesson3, currentContext)
 
   return {
@@ -424,7 +624,7 @@ export function getModule2Lesson3FurthestStep(
   return 1
 }
 
-/** 计算当前前课内容相对于课时 3 已确认上下文的具体差异，供复核提示展示。 */
+/** 计算当前生效设定内容相对于课时 3 已确认上下文的具体差异，供复核提示展示。 */
 export function computeModule2Lesson3UpstreamDiff(
   portfolio: Module2Portfolio,
   options: Module2Lesson3GateOptions = {},
@@ -444,16 +644,16 @@ export function computeModule2Lesson3UpstreamDiff(
   }
   const source = portfolio.sourceSnapshot
   const sentences = snapshotModule2Lesson3Sentences(portfolio)
-  const lesson2 = portfolio.lesson2
-  const ref = getModule2AvailableReferenceVersion(portfolio, options)
+  const effectiveSettings = snapshotModule2Lesson3EffectiveSettings(portfolio)
+  const ref = getModule2Lesson3EffectiveReferenceVersion(portfolio, options)
 
   const sourceChanged = !source
     || source.id !== confirmed.sourceSnapshotId
     || !sameModule2Lesson3Text(source.storyTitle, confirmed.storyTitle)
   const openingSentenceChanged = !sameModule2Lesson3Text(sentences.opening, confirmed.sentences.opening)
   const developmentSentenceChanged = !sameModule2Lesson3Text(sentences.development, confirmed.sentences.development)
-  const settingsChanged = !lesson2
-    || !settingsSnapshotsEqual(snapshotModule2Lesson2Settings(lesson2), confirmed.settingsSnapshot)
+  const settingsChanged = !effectiveSettings
+    || !settingsSnapshotsEqual(effectiveSettings, confirmed.settingsSnapshot)
   const referenceChanged = !ref
     || ref.id !== confirmed.referenceSnapshot.versionId
     || ref.mainAssetId !== confirmed.referenceSnapshot.mainAssetId
@@ -514,10 +714,11 @@ export function buildModule2Lesson3PromptDraftBasis(
   slot: Lesson3PanelSlot,
   sceneDescription: string,
 ): Lesson3PromptDraftBasis | null {
-  if (!portfolio.lesson2) return null
+  const settingsSnapshot = snapshotModule2Lesson3EffectiveSettings(portfolio)
+  if (!settingsSnapshot) return null
   return {
-    sceneSentence: normalizeModule2Lesson3Text(portfolio.storyboard.frames[slot].sceneSentence),
+    sceneSentence: snapshotModule2Lesson3Sentences(portfolio)[slot],
     sceneDescription: normalizeModule2Lesson3Text(sceneDescription),
-    settingsSnapshot: snapshotModule2Lesson2Settings(portfolio.lesson2),
+    settingsSnapshot,
   }
 }

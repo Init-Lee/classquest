@@ -9,7 +9,11 @@ import {
   normalizeModule2Lesson2List,
   normalizeModule2Lesson2Text,
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-selectors"
-import { normalizeModule2Lesson3Text } from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-selectors"
+import {
+  getModule2Lesson3EffectiveNarrative,
+  getModule2Lesson3EffectiveSettings,
+  normalizeModule2Lesson3Text,
+} from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-selectors"
 import type {
   Lesson2PaletteColor,
   Lesson3PanelSlot,
@@ -109,24 +113,25 @@ export function buildModule2Lesson3PromptDraft(input: Lesson3PromptDraftInput): 
   ].join("\n")
 }
 
-/** 从当前档案与指定槽位读取本人设定组装提示词草稿（可传入实时编辑中的 sceneDescription）。 */
+/** 从当前档案与指定槽位读取课时 3 当前生效的分镜句与共同设定组装提示词草稿（可传入实时编辑中的 sceneDescription）。 */
 export function buildModule2Lesson3PromptDraftFromPortfolio(
   portfolio: Module2Portfolio,
   slot: Lesson3PanelSlot,
   overrideDescription?: string,
 ): string {
-  const sceneSentence = portfolio.storyboard.frames[slot].sceneSentence
+  const effectiveNarrative = getModule2Lesson3EffectiveNarrative(portfolio)
+  const sceneSentence = effectiveNarrative[slot]
   const sceneDescription = overrideDescription ?? portfolio.lesson3?.panels[slot].sceneDescription ?? sceneSentence
-  const lesson2 = portfolio.lesson2
+  const effectiveSettings = getModule2Lesson3EffectiveSettings(portfolio)
 
   return buildModule2Lesson3PromptDraft({
     slot,
     sceneSentence,
     sceneDescription,
-    characterLabel: lesson2?.character.label ?? "",
-    traits: lesson2?.character.traits ?? [],
-    supportingNote: lesson2?.character.supportingNote ?? "",
-    visualWords: lesson2?.appearance.words ?? portfolio.visualDirection.words,
-    palette: lesson2?.appearance.palette ?? [],
+    characterLabel: effectiveSettings?.characterLabel ?? "",
+    traits: effectiveSettings?.traits ?? [],
+    supportingNote: effectiveSettings?.supportingNote ?? "",
+    visualWords: effectiveSettings?.visualWords ?? portfolio.visualDirection.words,
+    palette: effectiveSettings?.palette ?? [],
   })
 }

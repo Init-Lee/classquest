@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 学习档案的 TypeScript 类型与空档案工厂。
- * 职责：保留课时 1 的 v1 输入形状与课时 2 的 v2 输入形状；定义当前最新档案 v3（根上的 lesson2、lesson3、图片版本来源、逐图提示词核对与旧图提示词补核对）。createNewModule2Portfolio 生成尚未开始课时 2 和课时 3 的 v3 空档案草稿。
- * 更新触发：档案 schemaVersion、课时 1/2/3 状态字段、图片版本来源、生成上下文、旧图提示词补核对枚举或空档案初值变化时，需要同步更新本文件、validate.ts、migrate.ts 与相关回归测试。
+ * 职责：保留课时 1 的 v1 输入形状与课时 2 的 v2 输入形状；定义当前最新档案 v3（根上的 lesson2、lesson3、图片版本来源、逐图提示词核对、旧图提示词补核对与按格多版本选择依据）。createNewModule2Portfolio 生成尚未开始课时 2 和课时 3 的 v3 空档案草稿。
+ * 更新触发：档案 schemaVersion、课时 1/2/3 状态字段、图片版本来源、生成上下文、旧图提示词补核对枚举、按格多版本选择依据结构或空档案初值变化时，需要同步更新本文件、validate.ts、migrate.ts 与相关回归测试。
  *
  * 注意：这里只是静态类型。外部输入必须经 validate.ts 按 v1 / v2 / v3 分开白名单校验，禁止用类型断言冒充校验。
  */
@@ -308,7 +308,7 @@ export interface Lesson3PromptDraftBasis {
   settingsSnapshot: Lesson2SettingsSnapshot
 }
 
-/** 第 2 关单格（起 / 承）画面描述与待生成提示词草稿。 */
+/** 单格（起 / 承）画面描述与待生成提示词草稿（第 2 关专注「起」，第 3 关专注「承」）。 */
 export interface Lesson3PanelState {
   sceneDescription: string
   promptDraft: string
@@ -317,7 +317,7 @@ export interface Lesson3PanelState {
   descriptionConfirmedValue: string | null
 }
 
-/** 第 3 关单格选图复核所绑定的当前语义快照。 */
+/** 单格选图复核所绑定的当前语义快照。 */
 export interface Lesson3PanelSemanticSnapshot {
   sourceSnapshotId: string
   sceneSentence: string
@@ -327,7 +327,7 @@ export interface Lesson3PanelSemanticSnapshot {
 }
 
 /**
- * 第 3 关单格选图复核记录。
+ * 单格选图复核记录。
  * 用于确认当前选图（含设定变化后继续沿用的旧图）符合当前描述与共同设定；绝不回改版本自身的历史上下文。
  */
 export interface Lesson3PanelReview {
@@ -363,25 +363,35 @@ export interface Lesson3SelectedPairSnapshot {
   developmentVersionId: string
 }
 
-/** 第 4 关选填的本课真实修改记录（同格存在前后两版时选填，不阻塞本课完成）。 */
-export interface Lesson3OptionalIterationRecord {
-  slot: Lesson3PanelSlot
-  beforeVersionId: string
-  afterVersionId: string
-  problem: string
-  changedConditions: string
-  judgment: string
+/** 第 4 关单格多版本选择依据记录（同格版本数 >= 2 时必填，单版本免填）。 */
+export interface Module2Lesson3VersionChoiceReview {
+  /** 拿来对比的同 slot 另一版本 ID。 */
+  comparisonVersionId: string
+  /** 当前最终选定的版本 ID。 */
+  selectedVersionId: string
+  /** 必填短句：调整了什么提示词或附图条件（若只是重新抽卡微调也可如实写）。 */
+  adjustmentSummary: string
+  /** 必填短句：为什么最终选定当前版 / 画面比对比版好在哪里。 */
+  choiceReason: string
+  updatedAt: string
 }
 
-/** 第 4 关「检查前后衔接」反思与最终完成确认快照。 */
-export interface Lesson3ConnectionReview {
+export type Lesson3VersionChoiceReview = Module2Lesson3VersionChoiceReview
+
+/** 第 4 关「检查前后衔接」反思、按格多版本选择依据与最终完成确认快照。 */
+export interface Module2Lesson3ConnectionReview {
   text: string
   confirmedAt: string | null
   selectedPair: Lesson3SelectedPairSnapshot | null
   descriptionSnapshot: Lesson3TwoFrameSentences | null
   contextSnapshot: Lesson3ContextSnapshot | null
-  optionalIteration: Lesson3OptionalIterationRecord | null
+  versionChoiceReviews: {
+    opening: Module2Lesson3VersionChoiceReview | null
+    development: Module2Lesson3VersionChoiceReview | null
+  }
 }
+
+export type Lesson3ConnectionReview = Module2Lesson3ConnectionReview
 
 /** 课时 3 复核提示派生缓存。门禁判定仍只按真实字段与快照重算，不单靠这些布尔值。 */
 export interface Lesson3ReviewNeeded {
@@ -394,8 +404,22 @@ export interface Lesson3ReviewNeeded {
 }
 
 /**
+ * 课时 3 在本课就地微调的四格共同设定工作副本。
+ * 仅作用于课时 3，绝不反写 portfolio.lesson2 或清除课时 2 已完成状态。
+ */
+export interface Lesson3WorkingSharedSettings {
+  characterLabel: string
+  traits: string[]
+  supportingNote: string
+  visualWords: string[]
+  palette: Lesson2PaletteColor[]
+  referenceStyleId: string | null
+  updatedAt: string
+}
+
+/**
  * 课时 3「画出起和承」状态。
- * 注意：根上的 selectedVersions 仍是唯一可写选图指针，此处不保存第二套可写选图指针。
+ * 注意：根上的 selectedVersions 仍是唯一可写选图指针，本课可独立维护 workingReferenceVersionId 而不破坏课时 2 选图门禁。
  */
 export interface Module2Lesson3State {
   contentVersion: 1
@@ -404,6 +428,12 @@ export interface Module2Lesson3State {
   /** 派生缓存。门禁绝不信任缓存，一律按字段、引用和快照重算。 */
   completed: boolean
   completedAt: string | null
+  /** 本课就地微调的起、承两格分镜句；为 null 或旧 v3 档案缺省时沿用课时 1 storyboard 的起承两句。 */
+  workingNarrative?: Lesson3TwoFrameSentences | null
+  /** 本课就地微调的四格共同设定；为 null 或旧 v3 档案缺省时沿用课时 2 的共同设定。 */
+  workingSharedSettings?: Lesson3WorkingSharedSettings | null
+  /** 本课当前选用的角色参考图版本 ID；为 null 或旧 v3 档案缺省时沿用 selectedVersions["character-reference"]。 */
+  workingReferenceVersionId?: string | null
   contextConfirmation: Lesson3ContextConfirmation | null
   panels: Record<Lesson3PanelSlot, Lesson3PanelState>
   panelReviews: Record<Lesson3PanelSlot, Lesson3PanelReview | null>

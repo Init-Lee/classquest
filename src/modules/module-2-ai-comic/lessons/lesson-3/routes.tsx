@@ -38,8 +38,8 @@ import {
 } from "@/modules/module-2-ai-comic/lessons/lesson-3/lesson3-asset-check"
 import { Lesson3TeacherDemoBanner } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3TeacherDemoBanner"
 import Step1NarrativeTask from "./steps/Step1NarrativeTask"
-import Step2SceneDescription from "./steps/Step2SceneDescription"
-import Step3GenerateAndSelect from "./steps/Step3GenerateAndSelect"
+import Step2OpeningPanel from "./steps/Step2OpeningPanel"
+import Step3DevelopmentPanel from "./steps/Step3DevelopmentPanel"
 import Step4CheckConnection from "./steps/Step4CheckConnection"
 
 function Lesson3Frame({ children }: { children: React.ReactNode }) {
@@ -261,8 +261,8 @@ export default function Module2Lesson3Routes() {
         <Routes>
           <Route index element={<Navigate to="step/1" replace />} />
           <Route path="step/1" element={<Step1NarrativeTask />} />
-          <Route path="step/2" element={<Step2SceneDescription />} />
-          <Route path="step/3" element={<Step3GenerateAndSelect />} />
+          <Route path="step/2" element={<Step2OpeningPanel />} />
+          <Route path="step/3" element={<Step3DevelopmentPanel />} />
           <Route path="step/4" element={<Step4CheckConnection />} />
           <Route path="*" element={<Navigate to="step/1" replace />} />
         </Routes>

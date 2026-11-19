@@ -389,7 +389,7 @@ describe("坏包不改旧档案", () => {
           selectedPair: null,
           descriptionSnapshot: null,
           contextSnapshot: null,
-          optionalIteration: null,
+          versionChoiceReviews: { opening: null, development: null },
         },
         versionPromptReviews: {
           "legacy-open-v1": {

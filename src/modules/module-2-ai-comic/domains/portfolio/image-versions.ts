@@ -13,8 +13,9 @@ import {
   snapshotModule2Lesson2Storyboard,
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-selectors"
 import {
-  getModule2AvailableReferenceVersion,
+  getModule2Lesson3EffectiveReferenceVersion,
   normalizeModule2Lesson3Text,
+  snapshotModule2Lesson3EffectiveSettings,
   snapshotModule2Lesson3Sentences,
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-selectors"
 import {
@@ -189,16 +190,14 @@ export function captureModule2Lesson3UploadContext(
   if (!isValidModule2IsoTimestamp(confirmedAt)) return null
 
   const emptySettings = createModule2ImageGenerationContext(sourceSnapshotId).settingsSnapshot
-  const availableRefVersion = getModule2AvailableReferenceVersion(portfolio)
+  const availableRefVersion = getModule2Lesson3EffectiveReferenceVersion(portfolio)
   const rawDescription = portfolio.lesson3?.panels[slot].sceneDescription ?? ""
 
   return cloneModule2Lesson3GenerationContext({
     sourceSnapshotId,
     slot,
     sentencesSnapshot: snapshotModule2Lesson3Sentences(portfolio),
-    settingsSnapshot: portfolio.lesson2
-      ? snapshotModule2Lesson2Settings(portfolio.lesson2)
-      : emptySettings,
+    settingsSnapshot: snapshotModule2Lesson3EffectiveSettings(portfolio) ?? emptySettings,
     sceneDescriptionSnapshot: normalizeModule2Lesson3Text(rawDescription),
     availableReference: availableRefVersion
       ? {

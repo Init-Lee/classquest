@@ -1,16 +1,35 @@
 /**
  * 文件说明：模块 2 课时 3 第 1 关「明确两格叙事任务」页面组件（预计 5 分钟）。
- * 职责：左栏只读展示课时 1 的「起」「承」两格分镜便签、轻量思考提示（无必填问答框）以及可展开切换查看的本人小说原文；右栏展示课时 2 选定的角色参考图（object-contain 等比完整显示 + 点击放大灯箱）与四格共同设定摘要；提供回前课改分镜或改设定的清晰链接；右下主按钮「沿用这两格，进入下一关」写入 contextConfirmation 并等待保存落定后进入第 2 关。
- * 更新触发：当第 1 关版式、思考引导文案、回前课跳转路径或 G1 确认写入逻辑调整时，需要同步更新本文件。
+ * 职责：左栏展示本课采用的「起」「承」两格分镜（支持就地微调并显示「本课已微调」留痕与课时 1 原句对照，不回溯反写课时 1）、轻量思考提示以及默认常驻展开的「我的小说原文《……》」；右栏展示本课选定的角色参考图（支持切换已存参考图版本或上传新参考图，独立记录在 lesson3 中不破坏课时 2 完成态）与左右并排的四格共同设定摘要（支持就地微调）；右下主按钮「沿用这两格，进入下一关」写入 contextConfirmation 并等待保存落定后进入第 2 关。
+ * 更新触发：当第 1 关版式、本课工作设定就地编辑与留痕逻辑、参考图切换上传流程或 G1 确认写入逻辑调整时，需要同步更新本文件。
  */
 
-import { useState } from "react"
-import { BookOpen, ExternalLink, Lightbulb } from "lucide-react"
-import { useNavigate } from "react-router-dom"
+import { useRef, useState } from "react"
+import { BookOpen, ImagePlus, Lightbulb, Loader2, Pencil, RotateCcw } from "lucide-react"
+import { Badge } from "@/shared/ui/badge"
 import { Button } from "@/shared/ui/button"
+import { Textarea } from "@/shared/ui/textarea"
 import { useModule2State } from "@/modules/module-2-ai-comic/app/providers/Module2Provider"
-import { confirmModule2Lesson3Context } from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-update"
+import { MODULE2_IMAGE_STUDENT_MESSAGES } from "@/modules/module-2-ai-comic/domains/portfolio/image-submit"
+import {
+  getModule2Lesson3EffectiveNarrative,
+  getModule2Lesson3EffectiveReferenceVersionId,
+  getModule2Lesson3EffectiveSettings,
+  getModule2Lesson3NarrativeModification,
+  getModule2Lesson3UpstreamNarrative,
+  isModule2Lesson3ReferenceModified,
+  normalizeModule2Lesson3Text,
+} from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-selectors"
+import {
+  confirmModule2Lesson3Context,
+  resetModule2Lesson3ReferenceVersion,
+  resetModule2Lesson3WorkingNarrative,
+  selectModule2Lesson3ReferenceVersion,
+  setModule2Lesson3WorkingNarrative,
+} from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-update"
 import type { FourPart } from "@/modules/module-2-ai-comic/domains/portfolio/types"
+import { uploadModule2ReferenceImage } from "@/modules/module-2-ai-comic/features/assets/upload-reference-image"
+import { buildModule2Lesson2PromptDraft } from "@/modules/module-2-ai-comic/lessons/lesson-2/prompt-draft"
 import {
   LESSON3_ALL_PARTS,
   LESSON3_STEP1_THINKING_PROMPT,
@@ -27,20 +46,57 @@ import { Lesson3UpstreamDiffBanner } from "@/modules/module-2-ai-comic/lessons/l
 import { Lesson3ZoomableImage } from "@/modules/module-2-ai-comic/lessons/lesson-3/components/Lesson3ZoomableImage"
 
 export default function Step1NarrativeTask() {
-  const { portfolio } = useModule2State()
+  const {
+    portfolio,
+    updatePortfolio,
+    captureReferenceImageUpload,
+    submitPreparedImage,
+    trackImageWork,
+  } = useModule2State()
   const { gateOptions, versionPreviews } = useLesson3Assets()
-  const navigate = useNavigate()
+
   const [novelPart, setNovelPart] = useState<FourPart>("opening")
+
+  // 左侧起承两格分镜就地编辑态
+  const [editingNarrative, setEditingNarrative] = useState(false)
+  const [openingDraft, setOpeningDraft] = useState("")
+  const [developmentDraft, setDevelopmentDraft] = useState("")
+  const [narrativeError, setNarrativeError] = useState("")
+  const [narrativeNotice, setNarrativeNotice] = useState("")
+
+  // 右上角色参考图就地切换与上传态
+  const [editingReference, setEditingReference] = useState(false)
+  const [uploadingRef, setUploadingRef] = useState(false)
+  const [refNotice, setRefNotice] = useState("")
+  const [refError, setRefError] = useState("")
+  const refFileInputRef = useRef<HTMLInputElement>(null)
+  const uploadingRefLock = useRef(false)
+
+  // 右下共同设定卡片是否处于编辑未保存态
+  const [editingSettings, setEditingSettings] = useState(false)
 
   if (!portfolio) return null
 
+  const hasLesson3 = Boolean(portfolio.lesson3)
   const source = portfolio.sourceSnapshot
-  const openingSentence = portfolio.storyboard.frames.opening.sceneSentence.trim()
-  const developmentSentence = portfolio.storyboard.frames.development.sceneSentence.trim()
+  const effectiveNarrative = getModule2Lesson3EffectiveNarrative(portfolio)
+  const upstreamNarrative = getModule2Lesson3UpstreamNarrative(portfolio)
+  const narrativeMod = getModule2Lesson3NarrativeModification(portfolio)
 
-  const refVersionId = portfolio.selectedVersions["character-reference"] ?? null
-  const refVersion = refVersionId
-    ? portfolio.imageVersions.find(v => v.id === refVersionId && v.slot === "character-reference") ?? null
+  const openingSentence = effectiveNarrative.opening.trim()
+  const developmentSentence = effectiveNarrative.development.trim()
+
+  const effectiveSettings = getModule2Lesson3EffectiveSettings(portfolio)
+  const effectiveRefId = getModule2Lesson3EffectiveReferenceVersionId(portfolio)
+  const upstreamRefId = portfolio.selectedVersions["character-reference"] ?? null
+  const refModified = isModule2Lesson3ReferenceModified(portfolio)
+
+  const allRefVersions = portfolio.imageVersions
+    .filter(v => v.slot === "character-reference")
+    .map((version, index) => ({ version, number: index + 1 }))
+
+  const refVersion = effectiveRefId
+    ? portfolio.imageVersions.find(v => v.id === effectiveRefId && v.slot === "character-reference") ?? null
     : null
   const refPreview = refVersion
     ? (versionPreviews[refVersion.id] ?? {
@@ -58,7 +114,162 @@ export default function Step1NarrativeTask() {
         height: null,
       }
 
-  const blockReason = lesson3Step1BlockReason(portfolio, gateOptions)
+  const baseBlockReason = lesson3Step1BlockReason(portfolio, gateOptions)
+  const pendingInlineEdit = editingNarrative || editingSettings
+  const blockReason = pendingInlineEdit
+    ? "请先点击卡片内的「保存修改」或「取消」，再进入下一关。"
+    : baseBlockReason
+
+  const handleOpenNarrativeEditor = () => {
+    setNarrativeError("")
+    setNarrativeNotice("")
+    setOpeningDraft(effectiveNarrative.opening)
+    setDevelopmentDraft(effectiveNarrative.development)
+    setEditingNarrative(true)
+  }
+
+  const handleSaveNarrative = () => {
+    setNarrativeError("")
+    setNarrativeNotice("")
+    let failReason = ""
+    updatePortfolio((current) => {
+      const res = setModule2Lesson3WorkingNarrative(
+        current,
+        { opening: openingDraft, development: developmentDraft },
+        gateOptions,
+      )
+      if (!res.ok) {
+        failReason = res.reason
+        return current
+      }
+      return res.portfolio
+    })
+    if (failReason) {
+      setNarrativeError(failReason)
+      return
+    }
+    setEditingNarrative(false)
+    setNarrativeNotice("本课两格分镜描述已保存（课时 1 原分镜保持不变）。")
+  }
+
+  const handleResetNarrativeToLesson1 = () => {
+    setNarrativeError("")
+    setNarrativeNotice("")
+    let failReason = ""
+    updatePortfolio((current) => {
+      const res = resetModule2Lesson3WorkingNarrative(current, gateOptions)
+      if (!res.ok) {
+        failReason = res.reason
+        return current
+      }
+      return res.portfolio
+    })
+    if (failReason) {
+      setNarrativeError(failReason)
+      return
+    }
+    setEditingNarrative(false)
+    setNarrativeNotice("已恢复为课时 1 原分镜句。")
+  }
+
+  const handleSelectReferenceVersion = (versionId: string, label: string) => {
+    setRefError("")
+    setRefNotice("")
+    let failReason = ""
+    updatePortfolio((current) => {
+      const res = selectModule2Lesson3ReferenceVersion(current, versionId, gateOptions)
+      if (!res.ok) {
+        failReason = res.reason
+        return current
+      }
+      return res.portfolio
+    })
+    if (failReason) {
+      setRefError(failReason)
+      return
+    }
+    setRefNotice(`已切换为${label}作为课时 3 角色参考图（课时 2 原选状态不变）。`)
+  }
+
+  const handleResetReferenceToLesson2 = () => {
+    setRefError("")
+    setRefNotice("")
+    let failReason = ""
+    updatePortfolio((current) => {
+      const res = resetModule2Lesson3ReferenceVersion(current, gateOptions)
+      if (!res.ok) {
+        failReason = res.reason
+        return current
+      }
+      return res.portfolio
+    })
+    if (failReason) {
+      setRefError(failReason)
+      return
+    }
+    setRefNotice("已切回课时 2 原选角色参考图。")
+  }
+
+  const handleUploadNewReferenceImage = async (file: File | null) => {
+    if (!file || uploadingRefLock.current) return
+    uploadingRefLock.current = true
+    setUploadingRef(true)
+    setRefError("")
+    setRefNotice(MODULE2_IMAGE_STUDENT_MESSAGES.processing)
+
+    try {
+      const generatedPrompt = effectiveSettings
+        ? buildModule2Lesson2PromptDraft({
+            label: effectiveSettings.characterLabel,
+            traits: effectiveSettings.traits,
+            words: effectiveSettings.visualWords,
+            palette: effectiveSettings.palette,
+          })
+        : ""
+      const fallbackPrompt = normalizeModule2Lesson3Text(generatedPrompt) || "课时 3 补充上传角色参考图"
+
+      const captured = captureReferenceImageUpload({
+        prompt: fallbackPrompt,
+        slot: "character-reference",
+        note: "课时 3 第 1 关上传角色参考图",
+      })
+      if (!captured.ok) {
+        setRefNotice("")
+        setRefError(captured.message)
+        return
+      }
+
+      const work = uploadModule2ReferenceImage(
+        file,
+        captured.capture,
+        submitPreparedImage,
+        message => setRefNotice(message),
+      )
+      trackImageWork(work)
+      const result = await work
+
+      if (result.status !== "saved" || !result.versionId) {
+        setRefNotice("")
+        setRefError(result.message || result.studentMessages.saveFailed)
+        return
+      }
+
+      const newVersionId = result.versionId
+      updatePortfolio((current) => {
+        if (!current.lesson3) return current
+        const selected = selectModule2Lesson3ReferenceVersion(current, newVersionId, gateOptions)
+        return selected.ok ? selected.portfolio : current
+      })
+      setRefNotice("新参考图已上传并设为课时 3 当前参考图（课时 2 原锁定状态保持不变）。")
+    } finally {
+      uploadingRefLock.current = false
+      setUploadingRef(false)
+      if (refFileInputRef.current) refFileInputRef.current.value = ""
+    }
+  }
+
+  const canSaveNarrative = normalizeModule2Lesson3Text(openingDraft) !== ""
+    && normalizeModule2Lesson3Text(developmentDraft) !== ""
 
   return (
     <div className="min-w-0 max-w-full">
@@ -68,52 +279,214 @@ export default function Step1NarrativeTask() {
       <Lesson3StepHeader
         step={1}
         title="明确两格叙事任务"
-        lead="对照前课确定的“起”“承”分镜与共同设定，看清前两格怎样接起来讲清楚故事的开头。约 5 分钟。"
+        lead="对照前课确定的“起”“承”分镜与共同设定，看清前两格怎样接起来讲清楚故事的开头。如需微调可直接在本页修改，不影响前课记录。约 5 分钟。"
       />
 
       <div className="grid min-w-0 grid-cols-1 items-start gap-6 md:grid-cols-2">
-        {/* 左栏：起承两格分镜便签 + 思考提示 + 可展开本人小说原文 */}
+        {/* 左栏：起承两格分镜（支持本课就地微调与留痕） + 常驻展开的本人小说原文 */}
         <div className="min-w-0 space-y-4">
-          <section aria-label="前课起承两格分镜" className="space-y-3 rounded-xl border bg-card p-4 shadow-sm">
+          <section aria-label="本课起承两格分镜" className="space-y-3 rounded-xl border bg-card p-4 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold">本课要画的前两格（来自课时 1 分镜）</h2>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="h-7 gap-1 px-2 text-xs"
-                onClick={() => navigate("/module/2/lesson/1/step/3")}
-              >
-                回课时 1 修改分镜
-                <ExternalLink className="h-3 w-3" />
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-semibold">本课要画的前两格</h2>
+                {narrativeMod.modified && (
+                  <Badge variant="secondary" className="border-amber-300 bg-amber-50 text-amber-900">
+                    本课已微调
+                  </Badge>
+                )}
+              </div>
+
+              {hasLesson3 && !editingNarrative && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {narrativeMod.modified && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                      onClick={handleResetNarrativeToLesson1}
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      恢复课时 1 原句
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1 px-2.5 text-xs"
+                    onClick={handleOpenNarrativeEditor}
+                  >
+                    <Pencil className="h-3 w-3" />
+                    修改
+                  </Button>
+                </div>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 gap-3">
-              <article className="rounded-lg border border-sky-200 bg-sky-50/80 p-3.5 dark:border-sky-900 dark:bg-sky-950/35">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center rounded-md bg-sky-600 px-2 py-0.5 text-xs font-semibold text-white">
-                    第 1 格 · 起
-                  </span>
-                  <span className="text-xs text-muted-foreground">交代开头处境或困扰</span>
-                </div>
-                <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">
-                  {openingSentence || "（尚未填写“起”的分镜句）"}
-                </p>
-              </article>
+            {narrativeNotice && !editingNarrative && (
+              <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50/80 px-2.5 py-1.5 text-xs text-emerald-900">
+                {narrativeNotice}
+              </p>
+            )}
 
-              <article className="rounded-lg border border-indigo-200 bg-indigo-50/80 p-3.5 dark:border-indigo-900 dark:bg-indigo-950/35">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center rounded-md bg-indigo-600 px-2 py-0.5 text-xs font-semibold text-white">
-                    第 2 格 · 承
-                  </span>
-                  <span className="text-xs text-muted-foreground">增加新情况或新线索</span>
-                </div>
-                <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">
-                  {developmentSentence || "（尚未填写“承”的分镜句）"}
+            {editingNarrative ? (
+              <div className="space-y-3 rounded-lg border bg-muted/15 p-3">
+                <p className="text-xs text-muted-foreground">
+                  修改只保存在课时 3 的本课设定中，不会改动课时 1 已确认的原分镜。
                 </p>
-              </article>
-            </div>
+
+                <div className="space-y-1.5 rounded-lg border border-sky-200 bg-sky-50/80 p-3 dark:border-sky-900 dark:bg-sky-950/35">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="m2-l3-edit-opening-sentence"
+                      className="inline-flex items-center rounded-md bg-sky-600 px-2 py-0.5 text-xs font-semibold text-white"
+                    >
+                      第 1 格 · 起
+                    </label>
+                    <span className="text-xs text-muted-foreground">交代开头处境或困扰</span>
+                  </div>
+                  <Textarea
+                    id="m2-l3-edit-opening-sentence"
+                    rows={2}
+                    maxLength={500}
+                    value={openingDraft}
+                    onChange={(event) => {
+                      setOpeningDraft(event.target.value)
+                      setNarrativeError("")
+                    }}
+                    placeholder="填写第 1 格「起」的分镜句（必填）"
+                    className="bg-background text-sm"
+                  />
+                  {upstreamNarrative.opening.trim() !== "" && (
+                    <p className="break-words text-xs text-muted-foreground">
+                      课时 1 原句：{upstreamNarrative.opening}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5 rounded-lg border border-indigo-200 bg-indigo-50/80 p-3 dark:border-indigo-900 dark:bg-indigo-950/35">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="m2-l3-edit-development-sentence"
+                      className="inline-flex items-center rounded-md bg-indigo-600 px-2 py-0.5 text-xs font-semibold text-white"
+                    >
+                      第 2 格 · 承
+                    </label>
+                    <span className="text-xs text-muted-foreground">增加新情况或新线索</span>
+                  </div>
+                  <Textarea
+                    id="m2-l3-edit-development-sentence"
+                    rows={2}
+                    maxLength={500}
+                    value={developmentDraft}
+                    onChange={(event) => {
+                      setDevelopmentDraft(event.target.value)
+                      setNarrativeError("")
+                    }}
+                    placeholder="填写第 2 格「承」的分镜句（必填）"
+                    className="bg-background text-sm"
+                  />
+                  {upstreamNarrative.development.trim() !== "" && (
+                    <p className="break-words text-xs text-muted-foreground">
+                      课时 1 原句：{upstreamNarrative.development}
+                    </p>
+                  )}
+                </div>
+
+                {narrativeError && (
+                  <p role="alert" className="rounded-md border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs text-red-700">
+                    {narrativeError}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 gap-1 px-2 text-xs"
+                    onClick={() => {
+                      setOpeningDraft(upstreamNarrative.opening)
+                      setDevelopmentDraft(upstreamNarrative.development)
+                      setNarrativeError("")
+                    }}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    填入课时 1 原句
+                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8 text-xs"
+                      onClick={() => {
+                        setNarrativeError("")
+                        setEditingNarrative(false)
+                      }}
+                    >
+                      取消
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={!canSaveNarrative}
+                      className="h-8 text-xs"
+                      onClick={handleSaveNarrative}
+                    >
+                      保存修改
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3">
+                <article className="rounded-lg border border-sky-200 bg-sky-50/80 p-3.5 dark:border-sky-900 dark:bg-sky-950/35">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center rounded-md bg-sky-600 px-2 py-0.5 text-xs font-semibold text-white">
+                      第 1 格 · 起
+                    </span>
+                    <span className="text-xs text-muted-foreground">交代开头处境或困扰</span>
+                  </div>
+                  <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">
+                    {openingSentence || "（尚未填写“起”的分镜句）"}
+                  </p>
+                  {narrativeMod.openingModified && (
+                    <details className="mt-2 text-xs text-muted-foreground">
+                      <summary className="cursor-pointer select-none hover:text-foreground">
+                        查看课时 1 原句
+                      </summary>
+                      <p className="mt-1 whitespace-pre-wrap break-words rounded border bg-background/80 px-2.5 py-1.5">
+                        课时 1 原句：{upstreamNarrative.opening || "（空）"}
+                      </p>
+                    </details>
+                  )}
+                </article>
+
+                <article className="rounded-lg border border-indigo-200 bg-indigo-50/80 p-3.5 dark:border-indigo-900 dark:bg-indigo-950/35">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center rounded-md bg-indigo-600 px-2 py-0.5 text-xs font-semibold text-white">
+                      第 2 格 · 承
+                    </span>
+                    <span className="text-xs text-muted-foreground">增加新情况或新线索</span>
+                  </div>
+                  <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">
+                    {developmentSentence || "（尚未填写“承”的分镜句）"}
+                  </p>
+                  {narrativeMod.developmentModified && (
+                    <details className="mt-2 text-xs text-muted-foreground">
+                      <summary className="cursor-pointer select-none hover:text-foreground">
+                        查看课时 1 原句
+                      </summary>
+                      <p className="mt-1 whitespace-pre-wrap break-words rounded border bg-background/80 px-2.5 py-1.5">
+                        课时 1 原句：{upstreamNarrative.development || "（空）"}
+                      </p>
+                    </details>
+                  )}
+                </article>
+              </div>
+            )}
 
             <div className="flex items-start gap-2.5 rounded-lg border border-primary/25 bg-primary/5 p-3 text-sm">
               <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
@@ -126,18 +499,17 @@ export default function Step1NarrativeTask() {
             </div>
           </section>
 
-          <details className="group rounded-xl border bg-card p-4 shadow-sm">
-            <summary className="flex cursor-pointer select-none items-center justify-between gap-2 text-sm font-semibold">
-              <span className="inline-flex items-center gap-2">
-                <BookOpen className="h-4 w-4 text-primary" />
-                查看我的小说原文
+          {/* 左下：我的小说原文（默认常驻展开，无折叠开关） */}
+          <section aria-label="我的小说原文" className="space-y-3 rounded-xl border bg-card p-4 shadow-sm">
+            <div className="flex items-center gap-2">
+              <BookOpen className="h-4 w-4 shrink-0 text-primary" />
+              <h2 className="text-sm font-semibold">
+                我的小说原文
                 {source?.storyTitle ? `《${source.storyTitle}》` : ""}
-              </span>
-              <span className="text-xs font-normal text-muted-foreground group-open:hidden">点击展开</span>
-              <span className="hidden text-xs font-normal text-muted-foreground group-open:inline">点击收起</span>
-            </summary>
+              </h2>
+            </div>
 
-            <div className="mt-3 space-y-3 border-t pt-3">
+            <div className="space-y-3 border-t pt-3">
               {source ? (
                 <>
                   <div role="tablist" aria-label="切换小说四段" className="flex flex-wrap gap-1">
@@ -161,7 +533,7 @@ export default function Step1NarrativeTask() {
                       )
                     })}
                   </div>
-                  <div className="max-h-60 overflow-y-auto rounded-lg border bg-muted/20 p-3">
+                  <div className="max-h-64 overflow-y-auto rounded-lg border bg-muted/20 p-3">
                     <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
                       {source.parts[novelPart] || "（本段暂无内容）"}
                     </p>
@@ -171,43 +543,209 @@ export default function Step1NarrativeTask() {
                 <p className="text-sm text-muted-foreground">尚未导入确认本人小说。</p>
               )}
             </div>
-          </details>
+          </section>
         </div>
 
-        {/* 右栏：课时 2 选定角色参考图 + 四格共同设定摘要 + 主操作按钮靠右在下 */}
+        {/* 右栏：选定的角色参考图（支持就地切换/上传新图） + 四格共同设定摘要（左右并排 + 就地微调） + 主操作按钮 */}
         <div className="min-w-0 space-y-4">
           <section aria-label="选定的角色参考图" className="space-y-3 rounded-xl border bg-card p-4 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold">课时 2 选定的角色参考图</h2>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="h-7 gap-1 px-2 text-xs"
-                onClick={() => navigate("/module/2/lesson/2/step/4")}
-              >
-                回课时 2 修改共同设定
-                <ExternalLink className="h-3 w-3" />
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-semibold">选定的角色参考图</h2>
+                {refModified && (
+                  <Badge variant="secondary" className="border-amber-300 bg-amber-50 text-amber-900">
+                    本课已更换参考图
+                  </Badge>
+                )}
+              </div>
+
+              {hasLesson3 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {refModified && upstreamRefId && !editingReference && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                      onClick={handleResetReferenceToLesson2}
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      切回课时 2 原参考图
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1 px-2.5 text-xs"
+                    onClick={() => {
+                      setRefError("")
+                      setRefNotice("")
+                      setEditingReference(prev => !prev)
+                    }}
+                  >
+                    <Pencil className="h-3 w-3" />
+                    {editingReference ? "收起" : "更换参考图"}
+                  </Button>
+                </div>
+              )}
             </div>
+
+            {refNotice && (
+              <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50/80 px-2.5 py-1.5 text-xs text-emerald-900">
+                {refNotice}
+              </p>
+            )}
+            {refError && (
+              <p role="alert" className="rounded-md border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs text-red-700">
+                {refError}
+              </p>
+            )}
 
             <Lesson3ZoomableImage
               status={refPreview.status}
               url={refPreview.url}
-              alt="课时 2 选定的角色参考图"
-              title="课时 2 选定的角色参考图"
+              alt="本课选定的角色参考图"
+              title="本课选定的角色参考图"
               caption={
-                portfolio.lesson2?.character.label
-                  ? `主要角色：${portfolio.lesson2.character.label}`
+                effectiveSettings?.characterLabel
+                  ? `主要角色：${effectiveSettings.characterLabel}`
                   : "用于保持后续各格主要角色外观一致"
               }
               width={refPreview.width}
               height={refPreview.height}
               imgClassName="max-h-64"
             />
+
+            {editingReference && hasLesson3 && (
+              <div className="space-y-3 rounded-lg border bg-muted/15 p-3 text-xs sm:text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-muted-foreground">
+                    可直接切换已存参考图或上传新图，仅更新课时 3 当前参考图，不破坏课时 2 完成态。
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <input
+                      ref={refFileInputRef}
+                      id="m2-l3-step1-ref-upload"
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="sr-only"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0] ?? null
+                        event.target.value = ""
+                        void handleUploadNewReferenceImage(file)
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={uploadingRef}
+                      className="h-8 gap-1.5 bg-background text-xs"
+                      onClick={() => refFileInputRef.current?.click()}
+                    >
+                      {uploadingRef ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          正在上传…
+                        </>
+                      ) : (
+                        <>
+                          <ImagePlus className="h-3.5 w-3.5" />
+                          上传新参考图
+                        </>
+                      )}
+                    </Button>
+                    {refModified && upstreamRefId && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={uploadingRef}
+                        className="h-8 gap-1 px-2 text-xs"
+                        onClick={handleResetReferenceToLesson2}
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        切回课时 2 原参考图
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                {allRefVersions.length > 0 && (
+                  <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {allRefVersions.map(({ version, number }) => {
+                      const candPreview = versionPreviews[version.id] ?? {
+                        versionId: version.id,
+                        status: "loading" as const,
+                        url: null,
+                        width: null,
+                        height: null,
+                      }
+                      const isCurrent = version.id === effectiveRefId
+                      const isLesson2Orig = version.id === upstreamRefId
+
+                      return (
+                        <li
+                          key={version.id}
+                          className={`flex flex-col justify-between gap-2 rounded-lg border p-2.5 ${
+                            isCurrent ? "border-primary/60 bg-primary/[0.04]" : "bg-background"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1">
+                            <span className="text-xs font-semibold">参考图 v{number}</span>
+                            <div className="flex flex-wrap gap-1">
+                              {isLesson2Orig && (
+                                <Badge variant="outline" className="text-[10px]">
+                                  课时 2 原选
+                                </Badge>
+                              )}
+                              {isCurrent && (
+                                <Badge variant="success" className="text-[10px]">
+                                  当前使用
+                                </Badge>
+                              )}
+                            </div>
+                          </div>
+
+                          <Lesson3ZoomableImage
+                            status={candPreview.status}
+                            url={candPreview.url}
+                            alt={`角色参考图 v${number}`}
+                            title={`角色参考图 v${number}`}
+                            width={candPreview.width}
+                            height={candPreview.height}
+                            frameClassName="min-h-24 p-1.5"
+                            imgClassName="max-h-24"
+                          />
+
+                          {!isCurrent && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={uploadingRef}
+                              className="h-7 w-full text-xs"
+                              onClick={() => handleSelectReferenceVersion(version.id, `参考图 v${number}`)}
+                            >
+                              选用这张
+                            </Button>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
           </section>
 
-          <Lesson3SharedSettingsCard portfolio={portfolio} />
+          <Lesson3SharedSettingsCard
+            portfolio={portfolio}
+            editable
+            gateOptions={gateOptions}
+            onEditingChange={setEditingSettings}
+          />
 
           <Lesson3ContinueButton
             enabled={blockReason === ""}

@@ -1,6 +1,6 @@
 /**
  * 文件说明：模块 2 档案运行时校验器回归测试。
- * 职责：锁定合法空草稿与空字段候选可通过、v2 迁 v3 与 v3 全量新字段（lesson3、lesson3-upload、lesson3Context、promptConfirmedAt、versionPromptReviews）白名单无损保留、坏引用 / 重复 ID / 类型错误被拒、未知未来版本（>3）被拒并说明原因、危险键被安全忽略且不污染原型。
+ * 职责：锁定合法空草稿与空字段候选可通过、v2 迁 v3 与 v3 全量新字段（lesson3、lesson3-upload、lesson3Context、promptConfirmedAt、versionPromptReviews、versionChoiceReviews）白名单无损保留、旧结构 v3（无 versionChoiceReviews 或带旧 optionalIteration）平滑兼容归一化、坏引用 / 重复 ID / 类型错误被拒、未知未来版本（>3）被拒并说明原因、危险键被安全忽略且不污染原型。
  * 更新触发：validate.ts 的字段、长度、引用、课时 3 状态或版本规则变化时，需要同步更新本文件。
  */
 
@@ -198,6 +198,9 @@ describe("validateModule2Portfolio：合法输入与白名单保留", () => {
         step: 4,
         completed: true,
         completedAt: LATER,
+        workingNarrative: null,
+        workingSharedSettings: null,
+        workingReferenceVersionId: null,
         contextConfirmation: {
           sourceSnapshotId: "src-1",
           storyTitle: "题目",
@@ -265,7 +268,10 @@ describe("validateModule2Portfolio：合法输入与白名单保留", () => {
             settingsSnapshot: settings,
             referenceSnapshot: { versionId: "ref-1", mainAssetId: ASSET_REF },
           },
-          optionalIteration: null,
+          versionChoiceReviews: {
+            opening: null,
+            development: null,
+          },
         },
         versionPromptReviews: {
           "legacy-open-1": {
@@ -291,6 +297,77 @@ describe("validateModule2Portfolio：合法输入与白名单保留", () => {
     expect(parsed.ok).toBe(true)
     if (!parsed.ok) return
     expect(parsed.value).toEqual(fullV3)
+
+    // 平滑兼容旧结构 v3 lesson3（缺省 workingNarrative / workingSharedSettings / workingReferenceVersionId / versionChoiceReviews，或带旧 optionalIteration）
+    const legacyV3Raw = roundTrip(fullV3) as Record<string, unknown>
+    const rawL3 = legacyV3Raw.lesson3 as Record<string, unknown>
+    const rawConn = rawL3.connectionReview as Record<string, unknown>
+    delete rawL3.workingNarrative
+    delete rawL3.workingSharedSettings
+    delete rawL3.workingReferenceVersionId
+    delete rawConn.versionChoiceReviews
+    rawConn.optionalIteration = {
+      slot: "opening",
+      beforeVersionId: "legacy-open-1",
+      afterVersionId: "legacy-open-1",
+      problem: "旧字段",
+      changedConditions: "旧条件",
+      judgment: "旧判断",
+    }
+    const legacyParsed = validateModule2PortfolioV3(legacyV3Raw)
+    expect(legacyParsed.ok).toBe(true)
+    if (legacyParsed.ok) {
+      expect(legacyParsed.value.lesson3?.workingNarrative).toBeNull()
+      expect(legacyParsed.value.lesson3?.workingSharedSettings).toBeNull()
+      expect(legacyParsed.value.lesson3?.workingReferenceVersionId).toBeNull()
+      expect(legacyParsed.value.lesson3?.connectionReview.versionChoiceReviews).toEqual({
+        opening: null,
+        development: null,
+      })
+      expect("optionalIteration" in (legacyParsed.value.lesson3?.connectionReview ?? {})).toBe(false)
+    }
+
+    // 校验非空 versionChoiceReviews 白名单保留与跨槽位/不存在引用拦截
+    const l3DevV2 = { ...l3Dev, id: "l3-dev-2" }
+    const withChoiceReview: Module2Portfolio = {
+      ...fullV3,
+      imageVersions: [...fullV3.imageVersions, l3DevV2],
+      selectedVersions: { ...fullV3.selectedVersions, development: "l3-dev-2" },
+      lesson3: {
+        ...fullV3.lesson3!,
+        connectionReview: {
+          ...fullV3.lesson3!.connectionReview,
+          selectedPair: { openingVersionId: "legacy-open-1", developmentVersionId: "l3-dev-2" },
+          versionChoiceReviews: {
+            opening: null,
+            development: {
+              comparisonVersionId: "l3-dev-1",
+              selectedVersionId: "l3-dev-2",
+              adjustmentSummary: "补充写清陈叔叔手指台阶的动作",
+              choiceReason: "v2 比 v1 清楚画出了楼道台阶与人物眼神互动",
+              updatedAt: LATER,
+            },
+          },
+        },
+      },
+    }
+    const parsedChoice = validateModule2PortfolioV3(roundTrip(withChoiceReview))
+    expect(parsedChoice.ok).toBe(true)
+    if (parsedChoice.ok) {
+      expect(parsedChoice.value.lesson3?.connectionReview.versionChoiceReviews.development).toEqual({
+        comparisonVersionId: "l3-dev-1",
+        selectedVersionId: "l3-dev-2",
+        adjustmentSummary: "补充写清陈叔叔手指台阶的动作",
+        choiceReason: "v2 比 v1 清楚画出了楼道台阶与人物眼神互动",
+        updatedAt: LATER,
+      })
+    }
+
+    // 对比版本跨槽位（把 opening 的图填进 development）或引用不存在版本时拒绝
+    const wrongSlotChoice = roundTrip(withChoiceReview) as Record<string, unknown>
+    ;(((wrongSlotChoice.lesson3 as Record<string, unknown>).connectionReview as Record<string, unknown>)
+      .versionChoiceReviews as Record<string, Record<string, unknown>>).development.comparisonVersionId = "legacy-open-1"
+    expect(validateModule2PortfolioV3(wrongSlotChoice).ok).toBe(false)
   })
 })
 
