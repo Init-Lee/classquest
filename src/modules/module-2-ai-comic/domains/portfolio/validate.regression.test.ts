@@ -1,12 +1,39 @@
 /**
  * 文件说明：模块 2 档案运行时校验器回归测试。
- * 职责：锁定合法空草稿与空字段候选可通过、v2 迁 v3 与 v3 全量新字段（lesson3、lesson3-upload、lesson3Context、promptConfirmedAt、versionPromptReviews、versionChoiceReviews）白名单无损保留、旧结构 v3（无 versionChoiceReviews 或带旧 optionalIteration）平滑兼容归一化、坏引用 / 重复 ID / 类型错误被拒、未知未来版本（>3）被拒并说明原因、危险键被安全忽略且不污染原型。
- * 更新触发：validate.ts 的字段、长度、引用、课时 3 状态或版本规则变化时，需要同步更新本文件。
+ * 职责：锁定合法空草稿与空字段候选可通过、v2 迁到当前版本、历史 v3 全量字段白名单无损保留、浏览器 IndexedDB 结构化克隆 undefined 键兼容、早期 v4 开发态残留草稿无损归一化与隔离回退、坏引用 / 重复 ID / 类型错误被拒、未知未来版本（>4）被拒并说明原因、危险键被安全忽略且不污染原型。
+ * 更新触发：validate.ts 的字段、长度、引用、课时 3/4 状态或版本规则变化时，需要同步更新本文件。
  */
 
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
+import { readCqpackArchive } from "@/modules/module-2-ai-comic/features/learning-package/package-read"
+import { readModule2Portfolio } from "./lesson2-update"
 import { validateModule2Portfolio, validateModule2PortfolioV2, validateModule2PortfolioV3 } from "./validate"
-import { createNewModule2Portfolio, type ImageVersion, type Module2Portfolio } from "./types"
+import {
+  createNewModule2Portfolio,
+  MODULE2_SCHEMA_VERSION_V3,
+  type ImageVersion,
+  type ImageVersionV3,
+  type Module2Portfolio,
+  type Module2PortfolioV3,
+} from "./types"
+
+function toImageVersionV3(image: ImageVersion): ImageVersionV3 {
+  const { lesson4Context, recordOrigin, ...rest } = image
+  void lesson4Context
+  if (recordOrigin === "lesson4-upload") throw new Error("历史 v3 夹具不能包含课时 4 上传图片")
+  return { ...rest, recordOrigin }
+}
+
+function toPortfolioV3(portfolio: Module2Portfolio): Module2PortfolioV3 {
+  const { lesson4, ...rest } = portfolio
+  void lesson4
+  return {
+    ...rest,
+    schemaVersion: MODULE2_SCHEMA_VERSION_V3,
+    imageVersions: portfolio.imageVersions.map(toImageVersionV3),
+  }
+}
 
 const NOW = "2026-10-25T10:00:00.000Z"
 const LATER = "2026-10-25T10:30:00.000Z"
@@ -61,6 +88,7 @@ function version(id: string, overrides: Partial<ImageVersion> = {}): ImageVersio
     },
     lesson3Context: null,
     promptConfirmedAt: null,
+    lesson4Context: null,
     ...overrides,
   }
 }
@@ -83,13 +111,14 @@ function roundTrip(value: unknown): unknown {
 }
 
 describe("validateModule2Portfolio：合法输入与白名单保留", () => {
-  it("身份全空的首次 v3 草稿合法，lesson2 与 lesson3 初始均为 null", () => {
+  it("身份全空的首次 v4 草稿合法，lesson2、lesson3 与 lesson4 初始均为 null", () => {
     const result = validateModule2Portfolio(roundTrip(createNewModule2Portfolio(undefined, NOW)))
     expect(result.ok).toBe(true)
     if (result.ok) {
-      expect(result.value.schemaVersion).toBe(3)
+      expect(result.value.schemaVersion).toBe(4)
       expect(result.value.lesson2).toBeNull()
       expect(result.value.lesson3).toBeNull()
+      expect(result.value.lesson4).toBeNull()
     }
   })
 
@@ -127,12 +156,14 @@ describe("validateModule2Portfolio：合法输入与白名单保留", () => {
     const decoded = validateModule2Portfolio(v2Raw)
     expect(decoded.ok).toBe(true)
     if (!decoded.ok) return
-    expect(decoded.value.schemaVersion).toBe(3)
+    expect(decoded.value.schemaVersion).toBe(4)
     expect(decoded.value.lesson3).toBeNull()
+    expect(decoded.value.lesson4).toBeNull()
     expect(decoded.value.imageVersions[0]).toMatchObject({
       recordOrigin: "lesson2-upload",
       lesson3Context: null,
       promptConfirmedAt: null,
+      lesson4Context: null,
     })
   })
 
@@ -160,6 +191,7 @@ describe("validateModule2Portfolio：合法输入与白名单保留", () => {
       lesson2Context: null,
       lesson3Context: null,
       promptConfirmedAt: null,
+      lesson4Context: null,
     })
     const l3Dev = version("l3-dev-1", {
       slot: "development",
@@ -183,7 +215,7 @@ describe("validateModule2Portfolio：合法输入与白名单保留", () => {
       promptConfirmedAt: LATER,
     })
 
-    const fullV3: Module2Portfolio = {
+    const fullV3 = toPortfolioV3({
       ...withSource(),
       assetIds: [ASSET_A, ASSET_B, ASSET_REF],
       imageVersions: [refVersion, legacyOpening, l3Dev],
@@ -291,7 +323,7 @@ describe("validateModule2Portfolio：合法输入与白名单保留", () => {
           connection: false,
         },
       },
-    }
+    })
 
     const parsed = validateModule2PortfolioV3(roundTrip(fullV3))
     expect(parsed.ok).toBe(true)
@@ -328,8 +360,8 @@ describe("validateModule2Portfolio：合法输入与白名单保留", () => {
     }
 
     // 校验非空 versionChoiceReviews 白名单保留与跨槽位/不存在引用拦截
-    const l3DevV2 = { ...l3Dev, id: "l3-dev-2" }
-    const withChoiceReview: Module2Portfolio = {
+    const l3DevV2 = toImageVersionV3({ ...l3Dev, id: "l3-dev-2" })
+    const withChoiceReview: Module2PortfolioV3 = {
       ...fullV3,
       imageVersions: [...fullV3.imageVersions, l3DevV2],
       selectedVersions: { ...fullV3.selectedVersions, development: "l3-dev-2" },
@@ -442,6 +474,7 @@ describe("validateModule2Portfolio：拒绝", () => {
     expect(validateModule2Portfolio(roundTrip({
       ...base,
       imageVersions: [{ ...validL3, promptConfirmedAt: null }],
+      lesson4Context: null,
     })).ok).toBe(false)
 
     expect(validateModule2Portfolio(roundTrip({
@@ -489,14 +522,14 @@ describe("validateModule2Portfolio：拒绝", () => {
     expect(validateModule2Portfolio([]).ok).toBe(false)
   })
 
-  it("未知未来 schemaVersion（如 4）拒绝并说明原因；缺失或非 1、2、3 版本也拒绝", () => {
-    const future = { ...(roundTrip(createNewModule2Portfolio()) as object), schemaVersion: 4, futureField: { x: 1 } }
+  it("未知未来 schemaVersion（如 5）拒绝并说明原因；缺失或非 1、2、3、4 版本也拒绝", () => {
+    const future = { ...(roundTrip(createNewModule2Portfolio()) as object), schemaVersion: 5, futureField: { x: 1 } }
     const result = validateModule2Portfolio(future)
     expect(result.ok).toBe(false)
     if (!result.ok) {
       expect(result.reason).toBe("future-version")
       expect(result.message).toContain("更新版本")
-      expect(result.message).toContain("4")
+      expect(result.message).toContain("5")
     }
     const zero = validateModule2Portfolio({ ...(roundTrip(createNewModule2Portfolio()) as object), schemaVersion: 0 })
     expect(!zero.ok && zero.reason).toBe("invalid")
@@ -543,5 +576,323 @@ describe("validateModule2Portfolio：危险键", () => {
   it("只读自有属性：原型链上的字段不能冒充档案字段", () => {
     const inherited = Object.create(roundTrip(createNewModule2Portfolio()) as object)
     expect(validateModule2Portfolio(inherited).ok).toBe(false)
+  })
+})
+
+const LESSON3_V3_FIXTURE = "/Users/percyli/PycharmProjects/AI-Class/build_Plan/module-2/Module2-Lesson4/.cursor/skills/build-classquest-module2-lesson4/assets/fixtures/lesson3-complete-v3.cqpack"
+
+describe("IndexedDB 存量 v3 与早期 v4 开发态草稿兼容（防本机记录读取红字报错）", () => {
+  it("场景 A：浏览器 IndexedDB 结构化克隆的 v3 完成档案（含 undefined 可选键与未选槽位键）平滑升级到 v4", async () => {
+    const unpacked = await readCqpackArchive(readFileSync(LESSON3_V3_FIXTURE), NOW)
+    const baseV3 = toPortfolioV3(unpacked.portfolio) as unknown as Record<string, unknown>
+
+    // 模拟浏览器 IndexedDB Structured Clone（不经 JSON.stringify，保留值为 undefined 的自有属性）
+    const idbV3: Record<string, unknown> = {
+      ...baseV3,
+      selectedVersions: {
+        ...(baseV3.selectedVersions as Record<string, unknown>),
+        turn: undefined,
+        ending: null,
+      },
+      lesson2: {
+        ...(baseV3.lesson2 as Record<string, unknown>),
+        palettePromptCopiedAt: undefined,
+      },
+      imageVersions: (baseV3.imageVersions as Record<string, unknown>[]).map(img => {
+        if (img.recordOrigin === "lesson2-upload") {
+          return { ...img, lesson3Context: undefined, promptConfirmedAt: undefined }
+        }
+        return { ...img, lesson2Context: undefined }
+      }),
+    }
+
+    const result = readModule2Portfolio(idbV3)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.schemaVersion).toBe(4)
+    expect(result.value.lesson1.completed).toBe(true)
+    expect(result.value.lesson2?.completed).toBe(true)
+    expect(result.value.lesson3?.completed).toBe(true)
+    expect(result.value.lesson4).toBeNull()
+    expect(result.value.selectedVersions).toEqual({
+      "character-reference": "ref-bird-v1",
+      opening: "open-1",
+      development: "dev-1",
+    })
+    expect(result.value.imageVersions.every(v => v.lesson4Context === null)).toBe(true)
+  })
+
+  it("场景 B-1：v4 存量记录中旧图片缺 lesson4Context（undefined）或根级缺 lesson4 时安全补 null", async () => {
+    const unpacked = await readCqpackArchive(readFileSync(LESSON3_V3_FIXTURE), NOW)
+    const rawV4 = JSON.parse(JSON.stringify(unpacked.portfolio)) as Record<string, unknown>
+    delete rawV4.lesson4
+    for (const img of rawV4.imageVersions as Record<string, unknown>[]) {
+      delete img.lesson4Context
+    }
+    rawV4.selectedVersions = {
+      ...(rawV4.selectedVersions as Record<string, unknown>),
+      turn: undefined,
+    }
+
+    const result = readModule2Portfolio(rawV4)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.schemaVersion).toBe(4)
+    expect(result.value.lesson3?.completed).toBe(true)
+    expect(result.value.lesson4).toBeNull()
+    expect(result.value.imageVersions.every(v => v.lesson4Context === null)).toBe(true)
+  })
+
+  it("场景 B-2：早期 v4 开发态落盘的课时 4 草稿（缺 boundSourceSnapshotId / versionPromptReviews、旧 contextConfirmation / panelReviews / selectedQuad）无损兼容读取", async () => {
+    const unpacked = await readCqpackArchive(readFileSync(LESSON3_V3_FIXTURE), NOW)
+    const base = JSON.parse(JSON.stringify(unpacked.portfolio)) as Record<string, unknown>
+    const sourceId = unpacked.portfolio.sourceSnapshot!.id
+    const refAssetId = unpacked.portfolio.imageVersions.find(v => v.id === "ref-bird-v1")!.mainAssetId
+    const turnAssetId = `sha256:${"77".repeat(32)}`
+    const endingAssetId = `sha256:${"88".repeat(32)}`
+
+    const settingsSnapshot = unpacked.portfolio.lesson3!.contextConfirmation!.settingsSnapshot
+
+    base.assetIds = [...unpacked.portfolio.assetIds, turnAssetId, endingAssetId]
+    ;(base.imageVersions as Record<string, unknown>[]).push(
+      {
+        id: "turn-dev-1",
+        slot: "turn",
+        sourceSnapshotId: sourceId,
+        mainAssetId: turnAssetId,
+        originalAssetId: turnAssetId,
+        prompt: "早期开发态上传的转格提示词",
+        referenceAssetIds: [refAssetId],
+        createdAt: LATER,
+        toolLabel: "豆包",
+        note: "",
+        recordOrigin: "lesson4-upload",
+        lesson2Context: undefined,
+        lesson3Context: undefined,
+        promptConfirmedAt: LATER,
+        lesson4Context: {
+          sourceSnapshotId: sourceId,
+          slot: "turn",
+          sceneSentence: "转句草稿",
+          sceneDescription: "发条鸟在月光下突然振翅，齿轮发出微光",
+          settingsSnapshot,
+          availableSources: [
+            { role: "character-reference", slot: "character-reference", versionId: "ref-bird-v1", assetId: refAssetId },
+          ],
+          attachedSources: [
+            { role: "character-reference", slot: "character-reference", versionId: "ref-bird-v1", assetId: refAssetId },
+          ],
+          roundId: "round-legacy-turn",
+          confirmedAt: LATER,
+        },
+      },
+      {
+        id: "ending-dev-1",
+        slot: "ending",
+        sourceSnapshotId: sourceId,
+        mainAssetId: endingAssetId,
+        originalAssetId: endingAssetId,
+        prompt: "早期开发态上传的合格提示词",
+        referenceAssetIds: [turnAssetId],
+        createdAt: LATER,
+        toolLabel: "豆包",
+        note: "",
+        recordOrigin: "lesson4-upload",
+        lesson2Context: null,
+        lesson3Context: null,
+        promptConfirmedAt: LATER,
+        lesson4Context: {
+          sourceSnapshotId: sourceId,
+          slot: "ending",
+          sceneSentence: "合句草稿",
+          sceneDescription: "清晨窗台发条鸟安静停驻",
+          settingsSnapshot,
+          availableSources: [
+            { role: "turn", slot: "turn", versionId: "turn-dev-1", assetId: turnAssetId },
+          ],
+          attachedSources: [
+            { role: "turn", slot: "turn", versionId: "turn-dev-1", assetId: turnAssetId },
+          ],
+          roundId: "round-legacy-ending",
+          confirmedAt: LATER,
+        },
+      },
+    )
+    base.selectedVersions = {
+      ...(base.selectedVersions as Record<string, unknown>),
+      turn: "turn-dev-1",
+      ending: "ending-dev-1",
+    }
+
+    // 精确模拟早期开发态写入 IndexedDB 的 lesson4 结构（无 boundSourceSnapshotId、无 versionPromptReviews、旧快照键）
+    base.lesson4 = {
+      contentVersion: 1,
+      startedAt: NOW,
+      step: 4,
+      completed: false,
+      completedAt: null,
+      workingNarrative: { turn: "转句草稿", ending: "合句草稿" },
+      workingSharedSettings: null,
+      workingReferenceVersionId: null,
+      contextConfirmation: {
+        sourceSnapshotId: sourceId,
+        storyTitle: unpacked.portfolio.sourceSnapshot!.storyTitle,
+        sentences: { turn: "转句草稿", ending: "合句草稿" },
+        openingVersionId: "open-1",
+        developmentVersionId: "dev-1",
+        settingsSnapshot,
+        referenceSnapshot: { versionId: "ref-bird-v1", mainAssetId: refAssetId },
+        confirmedAt: NOW,
+      },
+      panels: {
+        turn: {
+          sceneDescription: "发条鸟在月光下突然振翅，齿轮发出微光",
+          promptDraft: "转格草稿",
+          promptDraftBasis: null,
+          descriptionConfirmedAt: NOW,
+          descriptionConfirmedValue: "发条鸟在月光下突然振翅，齿轮发出微光",
+          pendingGenerationRound: undefined,
+        },
+        ending: {
+          sceneDescription: "清晨窗台发条鸟安静停驻",
+          promptDraft: "合格草稿",
+          promptDraftBasis: null,
+          descriptionConfirmedAt: NOW,
+          descriptionConfirmedValue: "清晨窗台发条鸟安静停驻",
+          pendingGenerationRound: null,
+        },
+      },
+      panelReviews: {
+        turn: {
+          versionId: "turn-dev-1",
+          semanticSnapshot: {
+            sourceSnapshotId: sourceId,
+            sceneSentence: "转句草稿",
+            sceneDescription: "发条鸟在月光下突然振翅，齿轮发出微光",
+            settingsSnapshot,
+            referenceSnapshot: { versionId: "ref-bird-v1", mainAssetId: refAssetId },
+            openingVersionId: "open-1",
+            developmentVersionId: "dev-1",
+            priorTurnVersionId: null,
+          },
+          reviewedAt: LATER,
+        },
+        ending: {
+          versionId: "ending-dev-1",
+          semanticSnapshot: {
+            sourceSnapshotId: sourceId,
+            sceneSentence: "合句草稿",
+            sceneDescription: "清晨窗台发条鸟安静停驻",
+            settingsSnapshot,
+            referenceSnapshot: { versionId: "ref-bird-v1", mainAssetId: refAssetId },
+            openingVersionId: "open-1",
+            developmentVersionId: "dev-1",
+            priorTurnVersionId: "turn-dev-1",
+          },
+          reviewedAt: LATER,
+        },
+      },
+      check1: {
+        text: "四格角色外观一致，转折和收束顺畅。",
+        confirmedAt: LATER,
+        selectedQuad: {
+          openingVersionId: "open-1",
+          developmentVersionId: "dev-1",
+          turnVersionId: "turn-dev-1",
+          endingVersionId: "ending-dev-1",
+        },
+        descriptionSnapshot: { turn: "发条鸟在月光下突然振翅，齿轮发出微光", ending: "清晨窗台发条鸟安静停驻" },
+      },
+      reviewNeeded: {
+        source: false,
+        priorPanels: false,
+        storyboard: false,
+        sharedSettings: false,
+        turnPanel: false,
+        endingPanel: false,
+        check1: false,
+      },
+    }
+
+    const result = readModule2Portfolio(base)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.lesson1.completed).toBe(true)
+    expect(result.value.lesson2?.completed).toBe(true)
+    expect(result.value.lesson3?.completed).toBe(true)
+    expect(result.value.lesson4).not.toBeNull()
+    expect(result.value.lesson4?.boundSourceSnapshotId).toBe(sourceId)
+    expect(result.value.lesson4?.versionPromptReviews).toEqual({})
+    expect(result.value.lesson4?.panels.turn.sceneDescription).toBe("发条鸟在月光下突然振翅，齿轮发出微光")
+    expect(result.value.lesson4?.contextConfirmation?.priorPanels).toEqual({
+      openingVersionId: "open-1",
+      developmentVersionId: "dev-1",
+    })
+    expect(result.value.lesson4?.panelReviews.ending?.semanticSnapshot.turnVersionId).toBe("turn-dev-1")
+    expect(result.value.lesson4?.check1.selectedPanels?.turnVersionId).toBe("turn-dev-1")
+  })
+
+  it("场景 B-3：若旧开发态 lesson4 子树本身残缺不兼容但课时 1—3 合法，安全重置 lesson4:null 保住前三课；正式版坏数据或二进制注入仍严格拒绝", async () => {
+    const unpacked = await readCqpackArchive(readFileSync(LESSON3_V3_FIXTURE), NOW)
+    const brokenDevDraft = JSON.parse(JSON.stringify(unpacked.portfolio)) as Record<string, unknown>
+    brokenDevDraft.selectedVersions = {
+      ...(brokenDevDraft.selectedVersions as Record<string, unknown>),
+      turn: "dangling-dev-turn",
+    }
+    brokenDevDraft.lesson4 = {
+      // 无 boundSourceSnapshotId，且结构为残缺旧实验草稿
+      contentVersion: 0,
+      step: 99,
+      panels: null,
+    }
+
+    const recovered = readModule2Portfolio(brokenDevDraft)
+    expect(recovered.ok).toBe(true)
+    if (!recovered.ok) return
+    expect(recovered.value.lesson1.completed).toBe(true)
+    expect(recovered.value.lesson2?.completed).toBe(true)
+    expect(recovered.value.lesson3?.completed).toBe(true)
+    expect(recovered.value.lesson4).toBeNull()
+    expect(recovered.value.selectedVersions.turn).toBeUndefined()
+    expect(recovered.value.selectedVersions.opening).toBe("open-1")
+
+    // 安全底线 1：含嵌入式 data: URI 的旧草稿绝不静默回退吞错
+    const injectedDraft = JSON.parse(JSON.stringify(brokenDevDraft)) as Record<string, unknown>
+    injectedDraft.lesson4 = {
+      contentVersion: 0,
+      evilPayload: "data:image/png;base64,iVBORw0KGgo=",
+    }
+    expect(readModule2Portfolio(injectedDraft).ok).toBe(false)
+
+    // 安全底线 2：正式版 v4（带 boundSourceSnapshotId）若 lesson4 坏引用或非法字段仍严格拒绝
+    const brokenFormalV4 = JSON.parse(JSON.stringify(unpacked.portfolio)) as Record<string, unknown>
+    brokenFormalV4.lesson4 = {
+      boundSourceSnapshotId: unpacked.portfolio.sourceSnapshot!.id,
+      contentVersion: 99,
+    }
+    expect(readModule2Portfolio(brokenFormalV4).ok).toBe(false)
+
+    // 安全底线 3：lesson4-upload 图片缺 lesson4Context 仍严格拒绝
+    const missingUploadCtx = JSON.parse(JSON.stringify(unpacked.portfolio)) as Record<string, unknown>
+    const badAsset = `sha256:${"99".repeat(32)}`
+    missingUploadCtx.assetIds = [...unpacked.portfolio.assetIds, badAsset]
+    ;(missingUploadCtx.imageVersions as Record<string, unknown>[]).push({
+      id: "bad-l4-img",
+      slot: "turn",
+      sourceSnapshotId: unpacked.portfolio.sourceSnapshot!.id,
+      mainAssetId: badAsset,
+      originalAssetId: badAsset,
+      prompt: "提示词",
+      referenceAssetIds: [],
+      createdAt: LATER,
+      toolLabel: "",
+      note: "",
+      recordOrigin: "lesson4-upload",
+      lesson2Context: null,
+      lesson3Context: null,
+      promptConfirmedAt: LATER,
+      lesson4Context: null,
+    })
+    expect(readModule2Portfolio(missingUploadCtx).ok).toBe(false)
   })
 })

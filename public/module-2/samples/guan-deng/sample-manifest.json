@@ -17,7 +17,7 @@
     {
       "id": "opening",
       "label": "起",
-      "image": "comic-panel-01.png",
+      "image": "comic-panel-01.jpg",
       "sourcePart": "opening",
       "sentence": "夜里，主人公在卧室拉紧窗帘，路灯的亮光仍落在枕头上。",
       "caption": "窗帘拉紧了，枕头上还是亮的。",
@@ -27,7 +27,7 @@
     {
       "id": "development",
       "label": "承",
-      "image": "comic-panel-02.png",
+      "image": "comic-panel-02.jpg",
       "sourcePart": "development",
       "sentence": "白天，陈叔叔在楼门口扶着自行车指向台阶，主人公放下手机听他说明情况。",
       "caption": "“灯暗下来，台阶就看不清了。”",
@@ -37,7 +37,7 @@
     {
       "id": "turn",
       "label": "转",
-      "image": "comic-panel-03.png",
+      "image": "comic-panel-03.jpg",
       "sourcePart": "turn",
       "sentence": "夜里，主人公蹲在楼门口查看阴影中的台阶，陈叔叔在旁边指向台阶边沿。",
       "caption": "“灯亮着，台阶仍看不清。能来看看光照到的位置吗？”",
@@ -47,7 +47,7 @@
     {
       "id": "ending",
       "label": "合",
-      "image": "comic-panel-04.png",
+      "image": "comic-panel-04.jpg",
       "sourcePart": "ending",
       "sentence": "调整后，主人公在卧室放下手机，枕边的亮斑已经淡了。",
       "caption": "物业调整后，两处都好些了。我们还要再留意几天。",
@@ -58,7 +58,7 @@
   "styles": [
     {
       "id": "clear",
-      "image": "comic-panel-03.png",
+      "image": "comic-panel-03.jpg",
       "name": "清晰线条与冷暖对比",
       "words": [
         "清晰线条",
@@ -68,7 +68,7 @@
     },
     {
       "id": "watercolor",
-      "image": "style-watercolor.png",
+      "image": "style-watercolor.jpg",
       "name": "柔和水彩与纸张质感",
       "words": [
         "柔和水彩",
@@ -78,7 +78,7 @@
     },
     {
       "id": "ink",
-      "image": "style-ink.png",
+      "image": "style-ink.jpg",
       "name": "黑白线描与强明暗",
       "words": [
         "黑白线描",
@@ -89,72 +89,72 @@
   ],
   "revision": {
     "label": "教师模拟对照",
-    "before": "revision-before.png",
-    "after": "comic-panel-03.png"
+    "before": "revision-before.jpg",
+    "after": "comic-panel-03.jpg"
   },
   "images": [
     {
       "id": "comic-panel-01",
-      "file": "comic-panel-01.png",
-      "mime": "image/png",
+      "file": "comic-panel-01.jpg",
+      "mime": "image/jpeg",
       "width": 1254,
       "height": 1254,
-      "bytes": 1900635,
-      "sha256": "f43926336645f671808beb79036c4202edae0f561c88b5065a2b6644d7add255"
+      "bytes": 356590,
+      "sha256": "a6137083e6c5765f20551747a810e45f4455e95b3d5e27c8bc801f95bef9ceef"
     },
     {
       "id": "comic-panel-02",
-      "file": "comic-panel-02.png",
-      "mime": "image/png",
+      "file": "comic-panel-02.jpg",
+      "mime": "image/jpeg",
       "width": 1254,
       "height": 1254,
-      "bytes": 2897893,
-      "sha256": "cbc1964f3cc2017fa8c29ee8977d714fdbb8704514fc54826ff76e77894f1871"
+      "bytes": 767148,
+      "sha256": "4ce1c3ac605a84b9cd10a86fb6c9b102543a4cd844920a43856c1a5e8931bbf1"
     },
     {
       "id": "comic-panel-03",
-      "file": "comic-panel-03.png",
-      "mime": "image/png",
+      "file": "comic-panel-03.jpg",
+      "mime": "image/jpeg",
       "width": 1254,
       "height": 1254,
-      "bytes": 2632651,
-      "sha256": "f64b4042bcef91937f0f7e1e2f3e9e00a7b315631049323123dc7abf193c912d"
+      "bytes": 672780,
+      "sha256": "8f24464fe36b6fa6a703da1d7422d3ae029ecb46615368c88bebe4f3bb614296"
     },
     {
       "id": "comic-panel-04",
-      "file": "comic-panel-04.png",
-      "mime": "image/png",
+      "file": "comic-panel-04.jpg",
+      "mime": "image/jpeg",
       "width": 1254,
       "height": 1254,
-      "bytes": 1726111,
-      "sha256": "cc059c99573b766317ab5db84fb9d0cf5b782590a2dd863150502f3533d71d4e"
+      "bytes": 334101,
+      "sha256": "3f7661ef26ec9d66e8ff82af6b1a3c9300a747212a30cfae37ca2fd1b99c3d3c"
     },
     {
       "id": "revision-before",
-      "file": "revision-before.png",
-      "mime": "image/png",
+      "file": "revision-before.jpg",
+      "mime": "image/jpeg",
       "width": 1254,
       "height": 1254,
-      "bytes": 2740762,
-      "sha256": "1f971abf40250663569d626d44be2109d8593ddbefec876e1065c479fee8f493"
+      "bytes": 700022,
+      "sha256": "6804586fdd5f063ebcad89d2f9005f6ad1d7114f563bc2131976196be266a685"
     },
     {
       "id": "style-ink",
-      "file": "style-ink.png",
-      "mime": "image/png",
+      "file": "style-ink.jpg",
+      "mime": "image/jpeg",
       "width": 1254,
       "height": 1254,
-      "bytes": 4006438,
-      "sha256": "135ea1f9c42a58a7f336b9048ec9a12a8f002c9758d78e86dcd3908c67e62fe0"
+      "bytes": 971218,
+      "sha256": "6a2a39abb33bd165ace5d5a0f151a5bcd26292be9eb82a9a58be8d57728c7874"
     },
     {
       "id": "style-watercolor",
-      "file": "style-watercolor.png",
-      "mime": "image/png",
+      "file": "style-watercolor.jpg",
+      "mime": "image/jpeg",
       "width": 1254,
       "height": 1254,
-      "bytes": 3428811,
-      "sha256": "b6ff5ea4eec0f4d283b309687b8042933c62c3d3577ff96728c349b04b0641a5"
+      "bytes": 841121,
+      "sha256": "bacb74ec76a4f8e390543eecf45cbed069f0ff22eec0a3389096ebaf5153dd10"
     }
   ]
 }

@@ -4,6 +4,7 @@
  * 更新触发：课时 3 初始化、第 1 关工作设定微调、单格描述与草稿更新、单格选图与旧图复核、旧图提示词补核对、多版本选择依据或完成确认规则变化时，需要同步更新本文件、lesson3-selectors.ts 与回归测试。
  */
 
+import { syncModule2Lesson4Flags } from "@/modules/module-2-ai-comic/domains/portfolio/lesson4-update"
 import {
   canonicalizeModule2Hex,
   normalizeModule2Lesson2List,
@@ -100,7 +101,7 @@ export function syncModule2Lesson3Flags(
   options: Module2Lesson3GateOptions & { now?: string; stampCompletedAt?: boolean } = {},
 ): Module2Portfolio {
   const lesson3 = portfolio.lesson3
-  if (!lesson3) return portfolio
+  if (!lesson3) return portfolio.lesson4 ? syncModule2Lesson4Flags(portfolio) : portfolio
   const gates = computeModule2Lesson3Gates(portfolio, options)
   const furthest = getModule2Lesson3FurthestStep(portfolio, options)
   const step: Module2Lesson3StepId = lesson3.step > furthest ? furthest : lesson3.step
@@ -120,10 +121,10 @@ export function syncModule2Lesson3Flags(
     && lesson3.reviewNeeded.developmentPanel === reviewNeeded.developmentPanel
     && lesson3.reviewNeeded.connection === reviewNeeded.connection
   ) {
-    return portfolio
+    return portfolio.lesson4 ? syncModule2Lesson4Flags(portfolio) : portfolio
   }
 
-  return {
+  const updated: Module2Portfolio = {
     ...portfolio,
     lesson3: {
       ...lesson3,
@@ -133,6 +134,7 @@ export function syncModule2Lesson3Flags(
       reviewNeeded,
     },
   }
+  return updated.lesson4 ? syncModule2Lesson4Flags(updated) : updated
 }
 
 function commitLesson3(

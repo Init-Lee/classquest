@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 课时 3「画出起和承」v3 数据迁移、纯函数门禁、按格多版本选择依据、失效矩阵、旧图提示词补核对与学习包往返回归测试。
- * 职责：覆盖设计包验收场景 A01、A03、A04、A11、A12、A13、A14（纯函数部分）、A15（学习包往返）、A24、A25 以及按格多版本选择依据（单版免填、多版必填、两格独立保存、换选版本触发重新核对、旧 v3 兼容）的全部数据与领域逻辑，锁定 v1->v2->v3 无损迁移、G1—G4 不信缓存重算、草稿修改不污染历史记录、旧图补核对三态及 .cqpack 100% 往返不丢字段。
- * 更新触发：types.ts（v3）、validate.ts、migrate.ts、lesson3-selectors.ts、lesson3-update.ts 或学习包往返规则变化时，需要同步更新本文件。
+ * 职责：覆盖设计包验收场景 A01、A03、A04、A11、A12、A13、A14（纯函数部分）、A15（学习包往返）、A24、A25 以及按格多版本选择依据（单版免填、多版必填、两格独立保存、换选版本触发重新核对、旧 v3 兼容）的全部数据与领域逻辑，锁定历史 v3 仍能单独校验、当前档案经统一解码迁到 v4、G1—G4 不信缓存重算、草稿修改不污染历史记录、旧图补核对三态及 .cqpack 往返不丢字段。
+ * 更新触发：types.ts、validate.ts、migrate.ts 的 schema 版本、lesson3-selectors.ts、lesson3-update.ts 或学习包往返规则变化时，需要同步更新本文件。
  */
 
 import { readFileSync } from "node:fs"
@@ -323,7 +323,7 @@ describe("A01：合法 v1 与 v2 导入迁移到 v3", () => {
     // 1. 合法 v1 解码迁移链 v1 -> v2 -> v3
     const v1 = legacyV1Raw()
     const fromV1 = mustRead(v1)
-    expect(fromV1.schemaVersion).toBe(3)
+    expect(fromV1.schemaVersion).toBe(4)
     expect(fromV1.lesson2).toBeNull()
     expect(fromV1.lesson3).toBeNull()
     expect(fromV1.lesson1.completed).toBe(true)
@@ -334,7 +334,7 @@ describe("A01：合法 v1 与 v2 导入迁移到 v3", () => {
     const v2PackBytes = await buildLegacyV2Cqpack(l2Done, [refAsset])
 
     const imported = await readCqpackArchive(v2PackBytes, LATER)
-    expect(imported.portfolio.schemaVersion).toBe(3)
+    expect(imported.portfolio.schemaVersion).toBe(4)
     expect(imported.portfolio.lesson3).toBeNull()
     expect(imported.portfolio.lesson2?.completed).toBe(true)
     expect(imported.portfolio.selectedVersions["character-reference"]).toBe("ref-1")
@@ -343,6 +343,7 @@ describe("A01：合法 v1 与 v2 导入迁移到 v3", () => {
       recordOrigin: "lesson2-upload",
       lesson3Context: null,
       promptConfirmedAt: null,
+      lesson4Context: null,
     })
     expect(imported.assets).toHaveLength(1)
 
@@ -350,7 +351,7 @@ describe("A01：合法 v1 与 v2 导入迁移到 v3", () => {
     const repo = new Module2PortfolioRepository(createModule2DbProvider(factory))
     await repo.replaceAtomically(imported.portfolio, imported.assets)
     const loaded = await repo.getActivePortfolio()
-    expect(loaded?.schemaVersion).toBe(3)
+    expect(loaded?.schemaVersion).toBe(4)
     expect(loaded?.lesson3).toBeNull()
     expect(loaded?.lesson2?.character.label).toBe("林禾")
   })
@@ -709,8 +710,8 @@ describe("A24：导入未来 schemaVersion:4 或损坏/缺资产包不覆盖当�
     const savedBefore = await repo.getActivePortfolio()
     expect(savedBefore?.revision).toBe(13)
 
-    // 1. 构造 schemaVersion: 4 的未来版本 .cqpack
-    const futureObj = { ...JSON.parse(JSON.stringify(savedBefore)) as Record<string, unknown>, schemaVersion: 4 }
+    // 1. 构造高于当前 v4 的未来版本 .cqpack，确认不会覆盖本机档案
+    const futureObj = { ...JSON.parse(JSON.stringify(savedBefore)) as Record<string, unknown>, schemaVersion: 5 }
     const futureBytes = utf8Bytes(JSON.stringify(futureObj))
     const futureSha = await sha256Hex(futureBytes)
     const futureManifest = {
@@ -790,6 +791,7 @@ describe("A25：旧漫画图提示词补核对（confirmed-existing / supplement
       lesson2Context: null,
       lesson3Context: null,
       promptConfirmedAt: null,
+      lesson4Context: null,
     }
     const legacyDevEmpty: ImageVersion = {
       id: "legacy-dev",
@@ -806,6 +808,7 @@ describe("A25：旧漫画图提示词补核对（confirmed-existing / supplement
       lesson2Context: null,
       lesson3Context: null,
       promptConfirmedAt: null,
+      lesson4Context: null,
     }
     base = addModule2ImageVersion(base, legacyOpen).portfolio
     base = addModule2ImageVersion(base, legacyDevEmpty).portfolio
@@ -927,7 +930,7 @@ describe("课时 3 第 1 关就地工作设定（不反写前课 + 留痕 + 兼�
     const comicAsset = await makePngAsset(SECOND_PIXEL_PNG)
     const done = buildCompletedLesson3Portfolio(refAsset.assetId, comicAsset.assetId)
 
-    const legacyV3Json = JSON.parse(JSON.stringify(done)) as Record<string, unknown>
+    const legacyV3Json = asHistoricalV3Document(done)
     const rawL3 = legacyV3Json.lesson3 as Record<string, unknown>
     delete rawL3.workingNarrative
     delete rawL3.workingSharedSettings
@@ -1126,7 +1129,7 @@ describe("课时 3 第 4 关按格多版本选择依据门禁、换选失效与�
       adjustmentSummary: "补充写清窗帘缝隙白光落在床头枕头上",
       choiceReason: "   ",
     }, LATER))
-    expect(validateModule2PortfolioV3(JSON.parse(JSON.stringify(p))).ok).toBe(true)
+    expect(decodeModule2Portfolio(JSON.parse(JSON.stringify(p))).ok).toBe(true)
     expect(isModule2Lesson3SlotVersionChoiceReviewValid(p, "opening")).toBe(false)
     expect(confirmModule2Lesson3Connection(p, LATER).ok).toBe(false)
 
@@ -1215,7 +1218,7 @@ describe("课时 3 第 4 关按格多版本选择依据门禁、换选失效与�
 
     // 5. 旧结构 v3（无 versionChoiceReviews、带旧 optionalIteration）经 validateModule2PortfolioV3 无损兼容归一化
     const singleVerDone = buildCompletedLesson3Portfolio(refAsset.assetId, comicAsset.assetId)
-    const oldBrowserV3 = JSON.parse(JSON.stringify(singleVerDone)) as Record<string, unknown>
+    const oldBrowserV3 = asHistoricalV3Document(singleVerDone)
     const oldConn = (oldBrowserV3.lesson3 as Record<string, unknown>).connectionReview as Record<string, unknown>
     delete oldConn.versionChoiceReviews
     oldConn.optionalIteration = {
@@ -1237,6 +1240,19 @@ describe("课时 3 第 4 关按格多版本选择依据门禁、换选失效与�
     }
   })
 })
+
+/** 把当前 v4 档案还原成历史 v3 文档，供旧结构兼容测试调用 v3 白名单。 */
+function asHistoricalV3Document(portfolio: Module2Portfolio): Record<string, unknown> {
+  const raw = JSON.parse(JSON.stringify(portfolio)) as Record<string, unknown>
+  raw.schemaVersion = 3
+  delete raw.lesson4
+  if (Array.isArray(raw.imageVersions)) {
+    for (const image of raw.imageVersions) {
+      if (image && typeof image === "object") delete (image as Record<string, unknown>).lesson4Context
+    }
+  }
+  return raw
+}
 
 function doesModule2Lesson3SlotVersionChoiceReviewRequire(p: Module2Portfolio): [boolean, boolean] {
   return [

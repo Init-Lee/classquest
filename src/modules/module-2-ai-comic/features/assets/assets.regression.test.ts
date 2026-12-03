@@ -201,6 +201,7 @@ describe("图片版本入库存", () => {
     },
     lesson3Context: null,
     promptConfirmedAt: null,
+    lesson4Context: null,
   }
     const first = addModule2ImageVersion(base, v1)
     expect(first.portfolio.assetIds).toEqual([asset])

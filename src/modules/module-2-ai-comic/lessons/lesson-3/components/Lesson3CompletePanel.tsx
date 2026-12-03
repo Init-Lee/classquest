@@ -1,6 +1,6 @@
 /**
  * 文件说明：模块 2 课时 3 完成弹窗组件。
- * 职责：在第 4 关学生保存事务真正落定（或教师点击「演示完成」）后弹出，展示三项学习目标回顾（T1 / T2 / T3）、如实区分学生本机保存状态与教师内存「讲解样例已就绪」状态，提供「保存学习包」「返回模块首页」及「课时 4 待开放」说明。阶段快照按钮由第 4 关通过 snapshotSlot 传入：学生仅在 G4 完成时可下载，教师模式下载当前演示快照。
+ * 职责：在第 4 关学生保存事务真正落定（或教师点击「演示完成」）后弹出，展示三项学习目标回顾（T1 / T2 / T3）、如实区分学生本机保存状态与教师内存「讲解样例已就绪」状态，提供「保存学习包」「返回模块首页」和可点击的「进入课时 4」。阶段快照按钮由第 4 关通过 snapshotSlot 传入：学生仅在 G4 完成时可下载，教师模式下载当前演示快照。
  * 更新触发：完成弹窗文案、保存学习包口径、阶段快照插槽或后续开放课时 4 时，需要同步更新本文件。
  */
 
@@ -142,9 +142,17 @@ export function Lesson3CompletePanel({
           <p role="status" className="text-sm text-muted-foreground">{notice}</p>
         )}
 
-        <p className="rounded-md border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
-          课时 4「画出“转”和“合”」待开放
-        </p>
+        <Button
+          type="button"
+          variant="secondary"
+          className="h-auto max-w-full whitespace-normal"
+          onClick={() => {
+            onOpenChange(false)
+            navigate("/module/2/lesson/4")
+          }}
+        >
+          进入课时 4
+        </Button>
       </DialogContent>
     </Dialog>
   )

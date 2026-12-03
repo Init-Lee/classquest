@@ -9,7 +9,7 @@
     {
       "id": "opening",
       "label": "起",
-      "image": "comic-panel-01.png",
+      "image": "comic-panel-01.jpg",
       "sourcePart": "opening",
       "sentence": "夜里，主人公在卧室拉紧窗帘，路灯的亮光仍落在枕头上。",
       "caption": "窗帘拉紧了，枕头上还是亮的。",
@@ -19,7 +19,7 @@
     {
       "id": "development",
       "label": "承",
-      "image": "comic-panel-02.png",
+      "image": "comic-panel-02.jpg",
       "sourcePart": "development",
       "sentence": "白天，陈叔叔在楼门口扶着自行车指向台阶，主人公放下手机听他说明情况。",
       "caption": "“灯暗下来，台阶就看不清了。”",
@@ -29,7 +29,7 @@
     {
       "id": "turn",
       "label": "转",
-      "image": "comic-panel-03.png",
+      "image": "comic-panel-03.jpg",
       "sourcePart": "turn",
       "sentence": "夜里，主人公蹲在楼门口查看阴影中的台阶，陈叔叔在旁边指向台阶边沿。",
       "caption": "“灯亮着，台阶仍看不清。能来看看光照到的位置吗？”",
@@ -39,7 +39,7 @@
     {
       "id": "ending",
       "label": "合",
-      "image": "comic-panel-04.png",
+      "image": "comic-panel-04.jpg",
       "sourcePart": "ending",
       "sentence": "调整后，主人公在卧室放下手机，枕边的亮斑已经淡了。",
       "caption": "物业调整后，两处都好些了。我们还要再留意几天。",
@@ -57,8 +57,8 @@
   "revisionDemonstration": {
     "type": "constructed-comparison",
     "label": "教师模拟对照",
-    "beforeImage": "revision-before.png",
-    "afterImage": "comic-panel-03.png",
+    "beforeImage": "revision-before.jpg",
+    "afterImage": "comic-panel-03.jpg",
     "problem": "台阶被画得均匀明亮，读者难以理解主人公为什么要停下来查看。",
     "evidence": "我蹲下来，台阶边沿只剩一条模糊的线。",
     "proposedChange": "保留人物、构图和点亮的路灯，让最下面一级台阶处于阴影中，保持人物仍可辨认。",

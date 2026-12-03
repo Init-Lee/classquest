@@ -1,6 +1,6 @@
 /**
  * 文件说明：模块 2 学习包的路径、文件名、清单类型与导入预览描述纯函数。
- * 职责：规定 .cqpack 只允许清单、档案和按摘要命名的图片；清洗下载文件名；把失败原因收成课堂用语；在导入确认前计算身份、小说状态、课时 1/2/3 状态（未开始/进行中/已完成）、角色参考图版本数，以及课时 3 起承选图概况与起承漫画版本数（不把二进制资产数当作品张数）。
+ * 职责：规定 .cqpack 只允许清单、档案和按摘要命名的图片；清洗下载文件名；把失败原因收成课堂用语；在导入确认前计算身份、小说状态、课时 1—4 状态（未开始/进行中/已完成）、角色参考图版本数，以及起承转合选图概况与漫画版本数（不把二进制资产数当作品张数，也不泄露内部枚举名）。
  * 更新触发：学习包路径规则、文件名格式、体积提醒线、导入预览字段或学生可见提示变化时，需要同步更新本文件与 learning-package.regression.test.ts。
  */
 
@@ -14,8 +14,14 @@ import {
   module2Lesson3PanelSelectionReady,
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-selectors"
 import {
+  computeModule2Lesson4Gates,
+  getModule2Lesson4FurthestStep,
+  lesson4PanelReviewMatches,
+} from "@/modules/module-2-ai-comic/domains/portfolio/lesson4-selectors"
+import {
   MODULE2_MODULE_ID,
   type Lesson3PanelSlot,
+  type Lesson4PanelSlot,
   type Module2ImageMime,
   type Module2Portfolio,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
@@ -110,6 +116,15 @@ export interface LearningPackagePreview {
   lesson3PanelVersionCount: number
   openingVersionCount: number
   developmentVersionCount: number
+  lesson4Started: boolean
+  lesson4Completed: boolean
+  lesson4Label: string
+  /** 转、合两格当前选图状态概况（如“转：已选定 · 合：未选图”）。 */
+  lesson4SelectionSummary: string
+  /** 转、合两格同源漫画图片版本总数（不含角色参考图）。 */
+  lesson4PanelVersionCount: number
+  turnVersionCount: number
+  endingVersionCount: number
   updatedAt: string
 }
 
@@ -195,10 +210,33 @@ function describeSlotSelection(portfolio: Module2Portfolio, slot: Lesson3PanelSl
   return "已选图（待复核）"
 }
 
+function describeLesson4SlotSelection(portfolio: Module2Portfolio, slot: Lesson4PanelSlot): string {
+  const selectedId = portfolio.selectedVersions[slot]
+  const sourceId = portfolio.sourceSnapshot?.id ?? null
+  if (!selectedId || !sourceId) return "未选图"
+  const matched = portfolio.imageVersions.find(
+    v => v.id === selectedId && v.slot === slot && v.sourceSnapshotId === sourceId,
+  )
+  if (!matched) return "未选图"
+  if (portfolio.lesson4 && lesson4PanelReviewMatches(portfolio, slot)) {
+    return "已选定"
+  }
+  return "已选图（待复核）"
+}
+
+function countLesson4SameSourceVersions(portfolio: Module2Portfolio, slot: Lesson4PanelSlot): number {
+  const sourceId = portfolio.sourceSnapshot?.id ?? null
+  if (!sourceId) return 0
+  return portfolio.imageVersions.filter(
+    v => v.slot === slot && v.sourceSnapshotId === sourceId,
+  ).length
+}
+
 export function describeLearningPackage(portfolio: Module2Portfolio): LearningPackagePreview {
   const gates = computeModule2Lesson1Gates(portfolio)
   const lesson2Gates = computeModule2Lesson2Gates(portfolio)
   const lesson3Gates = computeModule2Lesson3Gates(portfolio)
+  const lesson4Gates = computeModule2Lesson4Gates(portfolio)
 
   const storyTitle = portfolio.sourceSnapshot?.storyTitle.trim()
     || portfolio.sourceImportDraft?.storyTitle.trim()
@@ -236,6 +274,24 @@ export function describeLearningPackage(portfolio: Module2Portfolio): LearningPa
   const developmentVersionCount = countModule2Lesson3PanelVersions(portfolio, "development")
   const lesson3PanelVersionCount = openingVersionCount + developmentVersionCount
 
+  const lesson4Started = portfolio.lesson4 !== null
+  const lesson4Completed = lesson4Started && lesson4Gates.completed
+  let lesson4Label = "未开始"
+  if (lesson4Completed) {
+    lesson4Label = "已完成"
+  } else if (lesson4Started) {
+    const step = getModule2Lesson4FurthestStep(portfolio)
+    lesson4Label = `进行中（第 ${step} 关）`
+  }
+
+  const turnStatus = describeLesson4SlotSelection(portfolio, "turn")
+  const endingStatus = describeLesson4SlotSelection(portfolio, "ending")
+  const lesson4SelectionSummary = `转：${turnStatus} · 合：${endingStatus}`
+
+  const turnVersionCount = countLesson4SameSourceVersions(portfolio, "turn")
+  const endingVersionCount = countLesson4SameSourceVersions(portfolio, "ending")
+  const lesson4PanelVersionCount = turnVersionCount + endingVersionCount
+
   return {
     studentName: portfolio.student.studentName,
     clazz: portfolio.student.clazz,
@@ -255,6 +311,13 @@ export function describeLearningPackage(portfolio: Module2Portfolio): LearningPa
     lesson3PanelVersionCount,
     openingVersionCount,
     developmentVersionCount,
+    lesson4Started,
+    lesson4Completed,
+    lesson4Label,
+    lesson4SelectionSummary,
+    lesson4PanelVersionCount,
+    turnVersionCount,
+    endingVersionCount,
     updatedAt: portfolio.updatedAt,
   }
 }

@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 本地优先单一保存协调器。
  * 职责：同步合并函数式乐观更新、串行写入（合并连续保存，只写最新内存态）、flush（等待在途图片任务与排队写入完成）、代次与会话失效（替换 / 新建 / 清除 / 换来源 / 切教师模式后旧任务作废），并对外发布 saveState；
- *       图片提交与文字保存走同一条串行队列：按上传捕获判别联合（lesson2-upload / lesson3-upload）深拷贝冻结并在提交时基于最新文字状态追加新版本，不自动改选图或完成态；同 operationId 幂等只写一次，“saved” 只在持久化事务 resolve 后发布。
+ *       图片提交与文字保存走同一条串行队列：按上传捕获判别联合（lesson2-upload / lesson3-upload / lesson4-upload）深拷贝冻结并在提交时基于最新文字状态追加新版本，不自动改选图或完成态；同 operationId 幂等只写一次，“saved” 只在持久化事务 resolve 后发布。
  * 更新触发：模块 2 保存队列、课时 2/3 图片捕获与分发、教师内存图片暂存、最终确认发布时机、导出等待、代次失效或错误恢复语义变化时，需要同步更新本文件与协调器回归测试。
  */
 
@@ -10,10 +10,13 @@ import {
   addModule2ImageVersion,
   buildModule2Lesson2ImageVersion,
   buildModule2Lesson3ImageVersion,
+  buildModule2Lesson4ImageVersion,
   cloneModule2ImageUploadCapture,
   cloneModule2Lesson2GenerationContext,
   cloneModule2Lesson3GenerationContext,
+  cloneModule2Lesson4GenerationContext,
   isModule2Lesson3PanelSlot,
+  isModule2Lesson4PanelSlot,
   isValidModule2IsoTimestamp,
 } from "@/modules/module-2-ai-comic/domains/portfolio/image-versions"
 import {
@@ -22,11 +25,13 @@ import {
   type Module2CreateImageCaptureInput,
   type Module2CreateLesson2ImageCaptureInput,
   type Module2CreateLesson3ImageCaptureInput,
+  type Module2CreateLesson4ImageCaptureInput,
   type Module2ImageSession,
   type Module2ImageSubmitResult,
   type Module2ImageUploadCapture,
   type Module2Lesson2ImageUploadCapture,
   type Module2Lesson3ImageUploadCapture,
+  type Module2Lesson4ImageUploadCapture,
   type PreparedModule2Image,
 } from "@/modules/module-2-ai-comic/domains/portfolio/image-submit"
 import {
@@ -137,6 +142,7 @@ export class Module2SaveCoordinator {
   }
 
   /** 点击上传确认时同步抄下代次、档案、会话并深拷贝冻结上下文。图片解码准备仍在这条调用之外进行。 */
+  createImageCapture(input: Module2CreateLesson4ImageCaptureInput): Module2Lesson4ImageUploadCapture
   createImageCapture(input: Module2CreateLesson3ImageCaptureInput): Module2Lesson3ImageUploadCapture
   createImageCapture(input: Module2CreateLesson2ImageCaptureInput): Module2Lesson2ImageUploadCapture
   createImageCapture(input: Module2CreateImageCaptureInput): Module2ImageUploadCapture
@@ -148,6 +154,33 @@ export class Module2SaveCoordinator {
       generation: this.generation,
       imageEpoch: this.imageEpoch,
       session: this.session,
+    }
+
+    if (input.origin === "lesson4-upload") {
+      if (!isModule2Lesson4PanelSlot(input.slot)) {
+        throw new Error(`课时 4 上传槽位非法：${String(input.slot)}`)
+      }
+      if (input.prompt.trim() === "") throw new Error("课时 4 上传图片必须核对并填写非空实际提示词。")
+      if (!isValidModule2IsoTimestamp(input.promptConfirmedAt)) {
+        throw new Error("课时 4 上传图片必须提供有效的提示词核对时间。")
+      }
+      if (!input.lesson4Context || input.lesson4Context.slot !== input.slot) {
+        throw new Error("课时 4 生成上下文缺失或与槽位不一致。")
+      }
+      const capture: Module2Lesson4ImageUploadCapture = {
+        ...baseMeta,
+        origin: "lesson4-upload",
+        slot: input.slot,
+        sourceSnapshotId: input.sourceSnapshotId,
+        prompt: input.prompt,
+        promptConfirmedAt: input.promptConfirmedAt,
+        note: input.note,
+        toolLabel: input.toolLabel.trim(),
+        referenceAssetIds: [...input.referenceAssetIds],
+        activate: input.activate,
+        lesson4Context: cloneModule2Lesson4GenerationContext(input.lesson4Context),
+      }
+      return capture
     }
 
     if (input.origin === "lesson3-upload") {
@@ -389,6 +422,21 @@ export class Module2SaveCoordinator {
     now: string,
   ): ImageVersion {
     const id = createModule2Id("m2v")
+    if (capture.origin === "lesson4-upload") {
+      return buildModule2Lesson4ImageVersion({
+        id,
+        slot: capture.slot,
+        sourceSnapshotId: capture.sourceSnapshotId,
+        mainAssetId: prepared.main.assetId,
+        originalAssetId: prepared.original.assetId,
+        prompt: capture.prompt,
+        promptConfirmedAt: capture.promptConfirmedAt,
+        createdAt: now,
+        toolLabel: capture.toolLabel,
+        note: capture.note,
+        lesson4Context: capture.lesson4Context,
+      })
+    }
     if (capture.origin === "lesson3-upload") {
       return buildModule2Lesson3ImageVersion({
         id,
@@ -433,6 +481,13 @@ export class Module2SaveCoordinator {
     for (const refAssetId of capture.referenceAssetIds) {
       if (!knownAssets.has(refAssetId)) return false
     }
+    if (capture.origin === "lesson4-upload") {
+      const pointers = [...capture.lesson4Context.availableSources, ...capture.lesson4Context.attachedSources]
+      for (const pointer of pointers) {
+        if (!knownAssets.has(pointer.assetId)) return false
+        if (!portfolio.imageVersions.some(item => item.id === pointer.versionId)) return false
+      }
+    }
     if (capture.origin === "lesson3-upload" && capture.lesson3Context.availableReference) {
       const avail = capture.lesson3Context.availableReference
       if (!knownAssets.has(avail.mainAssetId)) return false
@@ -465,8 +520,29 @@ export class Module2SaveCoordinator {
       return module2ImageResult("failed", capture.operationId, MODULE2_IMAGE_STUDENT_MESSAGES.saveFailed, latest)
     }
 
+    let basePortfolio = latest
+    if (capture.origin === "lesson4-upload") {
+      const lesson4 = latest.lesson4
+      if (!lesson4) {
+        return module2ImageResult("failed", capture.operationId, MODULE2_IMAGE_STUDENT_MESSAGES.saveFailed, latest)
+      }
+      basePortfolio = {
+        ...latest,
+        lesson4: {
+          ...lesson4,
+          panels: {
+            ...lesson4.panels,
+            [capture.slot]: {
+              ...lesson4.panels[capture.slot],
+              pendingGenerationRound: null,
+            },
+          },
+        },
+      }
+    }
+
     // 基于队列最新文字状态追加新 ImageVersion 与库存资产，绝不拿上传开始时的旧档案覆盖期间输入的文字，也不改写选图指针。
-    const added = addModule2ImageVersion(latest, version)
+    const added = addModule2ImageVersion(basePortfolio, version)
     const snapshot: Module2Portfolio = { ...added.portfolio, updatedAt: now }
     const addedIds = new Set(added.addedAssetIds)
     this.current = snapshot

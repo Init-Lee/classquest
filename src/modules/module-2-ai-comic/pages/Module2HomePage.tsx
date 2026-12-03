@@ -1,6 +1,6 @@
 /**
  * 文件说明：模块 2 首页。
- * 职责：介绍模块目标、按有无本机档案展示六课时课卡，并按课时 1、课时 2、课时 3 真实进度显示中间续学主按钮（不要求先登记身份）。课时 2 完成后提示开始课时 3；课时 3 进行中进入当前可访问关卡，完成后进入第 4 关。课时 4—6 不能从这里跳入。另提供教师讲解口令入口。课时 1、课时 2、课时 3 课卡在有档案且课时已开放时提供阶段快照；未完成不可点。
+ * 职责：介绍模块目标、按有无本机档案展示六课时课卡，并按课时 1—4 真实进度显示中间续学主按钮（不要求先登记身份）。课时 3 完成后提示开始课时 4；课时 4 进行中进入当前可访问关卡，完成后进入第 4 关。课时 5—6 不能从这里跳入。另提供教师讲解口令入口。课时 1—3 课卡在有档案且课时已开放时提供阶段快照；课时 4 课卡只在本课完成后提供阶段快照。
  * 更新触发：课时开放状态、课卡徽章与标题、首页续学入口、课卡按钮文案、课卡阶段快照、教师入口或身份登记策略变化时，需要同步更新本文件。
  */
 
@@ -21,9 +21,11 @@ import { verifyModule2TeacherPassphrase } from "@/modules/module-2-ai-comic/cons
 import { Lesson1StageSnapshotButton } from "@/modules/module-2-ai-comic/features/global-actions/Lesson1StageSnapshotButton"
 import { Lesson2StageSnapshotButton } from "@/modules/module-2-ai-comic/features/global-actions/Lesson2StageSnapshotButton"
 import { Lesson3StageSnapshotButton } from "@/modules/module-2-ai-comic/features/global-actions/Lesson3StageSnapshotButton"
+import { Lesson4StageSnapshotButton } from "@/modules/module-2-ai-comic/features/global-actions/Lesson4StageSnapshotButton"
 import { getModule2LessonCardSnapshotButton } from "@/modules/module-2-ai-comic/features/global-actions/lesson1-stage-snapshot"
 import { getModule2Lesson2CardSnapshotButton } from "@/modules/module-2-ai-comic/features/global-actions/lesson2-stage-snapshot"
 import { getModule2Lesson3CardSnapshotButton } from "@/modules/module-2-ai-comic/features/global-actions/lesson3-stage-snapshot"
+import { getModule2Lesson4CardSnapshotButton } from "@/modules/module-2-ai-comic/features/global-actions/lesson4-stage-snapshot"
 import { MODULE2_CONFIG } from "@/modules/module-2-ai-comic/module.config"
 import { resolveModule2HomeContinue } from "@/modules/module-2-ai-comic/pages/module2-home-continue"
 
@@ -81,7 +83,7 @@ function TeacherModeEntry() {
           教师讲解模式
         </CardTitle>
         <CardDescription className="text-amber-700/80">
-          可浏览课时 1—3 做课堂演示，不写入学生本机档案
+          可浏览课时 1—4 做课堂演示，不写入学生本机档案。课时 5—6 还没开放。
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -175,7 +177,7 @@ export default function Module2HomePage() {
         <CardContent className="flex gap-3 pt-6 text-sm text-muted-foreground">
           <Construction className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
-            课时 1—3 的四关已经可以在这台电脑上完成。完成相应课时后可以下载阶段快照交作业，快照不能恢复进度，系统初看不是成绩。课时 4—6 还没开放。
+            课时 1—4 已经可以在这台电脑上完成。完成课时 1—4 后可以下载阶段快照交作业，快照不能恢复进度，系统初看不是成绩。课时 5—6 还没开放。
             学习记录保存在这台电脑上。右上角可以保存或导入本模块学习包，也可以重置这台电脑上的模块二档案。
           </p>
         </CardContent>
@@ -188,11 +190,13 @@ export default function Module2HomePage() {
             const available = isModule2LessonAvailable(lesson.id)
             const accessible = canAccessModule2Lesson(portfolio, lesson.id, isTeacherMode)
             const complete = lesson.isComplete(portfolio)
-            const snapshotButton = lesson.id === 3
-              ? getModule2Lesson3CardSnapshotButton(lesson.id, { available, completed: complete })
-              : lesson.id === 2
-                ? getModule2Lesson2CardSnapshotButton(lesson.id, { available, completed: complete })
-                : getModule2LessonCardSnapshotButton(lesson.id, { available, completed: complete })
+            const snapshotButton = lesson.id === 4
+              ? getModule2Lesson4CardSnapshotButton(lesson.id, { available, completed: complete })
+              : lesson.id === 3
+                ? getModule2Lesson3CardSnapshotButton(lesson.id, { available, completed: complete })
+                : lesson.id === 2
+                  ? getModule2Lesson2CardSnapshotButton(lesson.id, { available, completed: complete })
+                  : getModule2LessonCardSnapshotButton(lesson.id, { available, completed: complete })
             const showActions = hasArchive && accessible
             return (
               <Card key={lesson.id} className={!available ? "opacity-65" : ""}>
@@ -219,7 +223,14 @@ export default function Module2HomePage() {
                     </Button>
                     {snapshotButton.visible && portfolio && (
                       <div>
-                        {lesson.id === 3 ? (
+                        {lesson.id === 4 ? (
+                          <Lesson4StageSnapshotButton
+                            mode={isTeacherMode ? "teacher" : "student"}
+                            enabled={snapshotButton.enabled}
+                            disabledHint={snapshotButton.hint}
+                            className="w-full"
+                          />
+                        ) : lesson.id === 3 ? (
                           <Lesson3StageSnapshotButton
                             mode={isTeacherMode ? "teacher" : "student"}
                             enabled={snapshotButton.enabled}
@@ -261,8 +272,8 @@ export default function Module2HomePage() {
             <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />请先在模块一「我的小说」下载自己的小说，课时 1 第 1 关会用到它。</li>
             <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />图片在课堂指定的外部 AI 工具中生成；本模块负责规划画面、记录提示词与版本、比较修改。</li>
             <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />每关完成后才会解锁下一关；完成按钮只代表信息填写齐全，作品质量由老师和你一起检查。</li>
-            <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />完成课时 1 或课时 2 后，可以在本课卡片或完成弹窗下载阶段快照交作业。阶段快照不能恢复进度，换设备请用学习包。系统初看不是成绩。</li>
-            <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />当前开放课时 1—3。课时 4—6 还没开放。</li>
+            <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />完成课时 1、课时 2、课时 3 或课时 4 后，可以在本课卡片或完成弹窗下载阶段快照交作业。阶段快照不能恢复进度，换设备请用学习包。系统初看不是成绩。</li>
+            <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />当前开放课时 1—4。课时 5—6 还没开放。</li>
           </ul>
         </CardContent>
       </Card>

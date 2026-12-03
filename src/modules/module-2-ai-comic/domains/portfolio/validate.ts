@@ -1,7 +1,7 @@
 /**
- * 文件说明：模块 2 学习档案 v1 / v2 / v3 运行时白名单校验与统一解码。
- * 职责：v1、v2、v3 分开独立白名单重建。坏 v1 / 坏 v2 直接拒绝，不用默认值硬修补；合法 v1 迁 v2 再迁 v3，合法 v2 迁 v3，合法 v3 保留 lesson3、lesson3-upload、lesson3Context、promptConfirmedAt、versionPromptReviews、versionChoiceReviews 等全部新字段，并对旧结构 v3（缺省 versionChoiceReviews 或带旧 optionalIteration）做无损兼容归一化。高于 3 的版本直接拒绝且保留旧档案。结构合法不等于课堂完成。
- * 更新触发：档案字段、长度上限、引用规则、schemaVersion、课时 3 状态或迁移入口变化时，需要同步更新本文件、migrate.ts 与回归测试。
+ * 文件说明：模块 2 学习档案 v1 / v2 / v3 / v4 运行时白名单校验与统一解码。
+ * 职责：四个版本分开独立白名单重建。坏历史版本直接拒绝；合法 v1、v2、v3 逐级迁到 v4。v4 保留课时 4 状态和 lesson4-upload 上下文，并对浏览器 IndexedDB 结构化克隆下的缺省可空键及早期 v4 开发态残留草稿做安全兼容归一化（主体课时 1—3 合法时绝不因旧开发态 lesson4 草稿锁死档案）。高于 4 的版本直接拒绝且保留旧档案。结构合法不等于课堂完成。
+ * 更新触发：档案字段、长度上限、引用规则、schemaVersion、课时 3/4 状态或迁移入口变化时，需要同步更新本文件、migrate.ts 与回归测试。
  *
  * 安全约定：只读取输入对象的自有属性（hasOwnProperty），`__proto__`、`constructor` 等危险键既不读取也不复制，
  * 输出对象逐字段新建，不做任何原型合并或展开拷贝。
@@ -10,19 +10,29 @@
 import { RESOURCE_LIMITS } from "@/modules/module-2-ai-comic/constants/resource-limits"
 import { canonicalizeModule2Hex } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-selectors"
 import {
-  migrateModule2PortfolioV1ToV3,
-  migrateModule2PortfolioV2ToV3,
+  dedupeLesson4SourceAssetIds,
+  isLesson4SourceRoleAllowed,
+  lesson4SourcePointerKey,
+  sameLesson4AssetIdSet,
+} from "@/modules/module-2-ai-comic/domains/portfolio/lesson4-selectors"
+import {
+  migrateModule2PortfolioV1ToCurrent,
+  migrateModule2PortfolioV2ToCurrent,
+  migrateModule2PortfolioV3ToV4,
 } from "@/modules/module-2-ai-comic/domains/portfolio/migrate"
 import {
   MODULE2_FOUR_PARTS,
-  MODULE2_IMAGE_RECORD_ORIGINS,
   MODULE2_IMAGE_RECORD_ORIGINS_V2,
+  MODULE2_IMAGE_RECORD_ORIGINS_V3,
   MODULE2_IMAGE_SLOTS,
   MODULE2_LESSON3_SLOTS,
+  MODULE2_LESSON4_ENDING_SOURCE_ROLES,
+  MODULE2_LESSON4_SLOTS,
   MODULE2_MODULE_ID,
   MODULE2_SCHEMA_VERSION,
   MODULE2_SCHEMA_VERSION_V1,
   MODULE2_SCHEMA_VERSION_V2,
+  MODULE2_SCHEMA_VERSION_V3,
   MODULE2_SELECTABLE_SLOTS,
   MODULE2_SOURCE_ORIGINS,
   MODULE2_VERSION_PROMPT_REVIEW_STATUSES,
@@ -30,6 +40,22 @@ import {
   type ImageVersion,
   type ImageVersionV1,
   type ImageVersionV2,
+  type ImageVersionV3,
+  type Lesson4Check1,
+  type Lesson4ContextConfirmation,
+  type Lesson4RoundSource,
+  type Lesson4GenerationContext,
+  type Lesson4GenerationRoundBasis,
+  type Lesson4PanelReview,
+  type Lesson4PanelSemanticSnapshot,
+  type Lesson4PanelSlot,
+  type Lesson4PanelState,
+  type Lesson4ReviewNeeded,
+  type Lesson4SourcePointer,
+  type Module2Lesson4State,
+  type Module2Lesson4StepId,
+  type Module2PortfolioV3,
+  type Module2PortfolioV4,
   type Iteration,
   type Lesson2Appearance,
   type Lesson2Character,
@@ -189,10 +215,12 @@ function readNullableIso(c: Collector, source: Record_, key: string, path: strin
   return readIso(c, source, key, path)
 }
 
-/** 字段不存在时视为 null。用于课时 2 后来才加上、旧档案里还没有的记号，不把旧档案判成损坏。 */
+/** 字段不存在或 IndexedDB 结构化克隆保留为 undefined/null 时均视为 null，不把存量档案判成损坏。 */
 function readOptionalNullableIso(c: Collector, source: Record_, key: string, path: string): string | null {
   if (!Object.prototype.hasOwnProperty.call(source, key)) return null
-  return readNullableIso(c, source, key, path)
+  const raw = own(source, key)
+  if (raw === null || raw === undefined) return null
+  return readIso(c, source, key, path)
 }
 
 function readEnum<T extends string>(c: Collector, source: Record_, key: string, path: string, allowed: readonly T[]): T {
@@ -392,6 +420,9 @@ function parseSelectedVersions(c: Collector, source: Record_, path: string): Par
       c.add(`${path}.selectedVersions.${key}`, "未知的选图槽位")
       continue
     }
+    const rawSlotValue = own(record, key)
+    // IndexedDB 结构化克隆会保留 { turn: undefined } 等未选图槽位自有键，安全视为未选图
+    if (rawSlotValue === undefined || rawSlotValue === null) continue
     result[key as SelectableSlot] = readNonEmptyString(c, record, key, `${path}.selectedVersions`, MODULE2_FIELD_LIMITS.id)
   }
   return result
@@ -595,7 +626,9 @@ function parseImageVersionV2(c: Collector, value: unknown, path: string): ImageV
   const recordOrigin = readEnum(c, value, "recordOrigin", path, MODULE2_IMAGE_RECORD_ORIGINS_V2)
   const rawContext = own(value, "lesson2Context")
   if (recordOrigin === "legacy-v1") {
-    if (rawContext !== null) c.add(`${path}.lesson2Context`, "旧版本的生成上下文必须是 null")
+    if (rawContext !== null && rawContext !== undefined) {
+      c.add(`${path}.lesson2Context`, "旧版本的生成上下文必须是 null")
+    }
     return { ...base, recordOrigin, lesson2Context: null }
   }
   if (rawContext === null || rawContext === undefined) {
@@ -637,7 +670,7 @@ function parseReferenceSnapshot(c: Collector, value: unknown, path: string): Les
 }
 
 function parseNullableReferenceSnapshot(c: Collector, value: unknown, path: string): Lesson3ReferenceSnapshot | null {
-  if (value === null) return null
+  if (value === null || value === undefined) return null
   if (!isRecord(value)) {
     c.add(path, "须为对象或 null")
     return null
@@ -663,18 +696,24 @@ function parseLesson3GenerationContext(c: Collector, value: unknown, path: strin
   }
 }
 
-function parseImageVersionV3(c: Collector, value: unknown, path: string): ImageVersion | null {
+function parseImageVersionV3(c: Collector, value: unknown, path: string): ImageVersionV3 | null {
   const base = parseImageVersionV1(c, value, path)
   if (!base || !isRecord(value)) return null
-  const recordOrigin = readEnum(c, value, "recordOrigin", path, MODULE2_IMAGE_RECORD_ORIGINS)
+  const recordOrigin = readEnum(c, value, "recordOrigin", path, MODULE2_IMAGE_RECORD_ORIGINS_V3)
   const rawLesson2Context = own(value, "lesson2Context")
   const rawLesson3Context = own(value, "lesson3Context")
   const rawPromptConfirmedAt = own(value, "promptConfirmedAt")
 
   if (recordOrigin === "legacy-v1") {
-    if (rawLesson2Context !== null) c.add(`${path}.lesson2Context`, "旧版本的课时 2 生成上下文必须是 null")
-    if (rawLesson3Context !== null) c.add(`${path}.lesson3Context`, "旧版本的课时 3 生成上下文必须是 null")
-    if (rawPromptConfirmedAt !== null) c.add(`${path}.promptConfirmedAt`, "旧版本的提示词确认时间必须是 null")
+    if (rawLesson2Context !== null && rawLesson2Context !== undefined) {
+      c.add(`${path}.lesson2Context`, "旧版本的课时 2 生成上下文必须是 null")
+    }
+    if (rawLesson3Context !== null && rawLesson3Context !== undefined) {
+      c.add(`${path}.lesson3Context`, "旧版本的课时 3 生成上下文必须是 null")
+    }
+    if (rawPromptConfirmedAt !== null && rawPromptConfirmedAt !== undefined) {
+      c.add(`${path}.promptConfirmedAt`, "旧版本的提示词确认时间必须是 null")
+    }
     return {
       ...base,
       recordOrigin: "legacy-v1",
@@ -685,8 +724,12 @@ function parseImageVersionV3(c: Collector, value: unknown, path: string): ImageV
   }
 
   if (recordOrigin === "lesson2-upload") {
-    if (rawLesson3Context !== null) c.add(`${path}.lesson3Context`, "课时 2 上传图片的课时 3 生成上下文必须是 null")
-    if (rawPromptConfirmedAt !== null) c.add(`${path}.promptConfirmedAt`, "课时 2 上传图片的提示词确认时间必须是 null")
+    if (rawLesson3Context !== null && rawLesson3Context !== undefined) {
+      c.add(`${path}.lesson3Context`, "课时 2 上传图片的课时 3 生成上下文必须是 null")
+    }
+    if (rawPromptConfirmedAt !== null && rawPromptConfirmedAt !== undefined) {
+      c.add(`${path}.promptConfirmedAt`, "课时 2 上传图片的提示词确认时间必须是 null")
+    }
     if (rawLesson2Context === null || rawLesson2Context === undefined) {
       c.add(`${path}.lesson2Context`, "课时 2 上传的图片必须带生成上下文，不能补成旧版本")
       return {
@@ -707,7 +750,9 @@ function parseImageVersionV3(c: Collector, value: unknown, path: string): ImageV
   }
 
   // recordOrigin === "lesson3-upload"
-  if (rawLesson2Context !== null) c.add(`${path}.lesson2Context`, "课时 3 上传图片的课时 2 生成上下文必须是 null")
+  if (rawLesson2Context !== null && rawLesson2Context !== undefined) {
+    c.add(`${path}.lesson2Context`, "课时 3 上传图片的课时 2 生成上下文必须是 null")
+  }
   const promptConfirmedAt = readIso(c, value, "promptConfirmedAt", path)
   if (base.prompt.trim() === "") {
     c.add(`${path}.prompt`, "课时 3 上传的图片必须核对并填写实际使用的提示词")
@@ -736,6 +781,145 @@ function parseImageVersionV3(c: Collector, value: unknown, path: string): ImageV
     lesson3Context,
     promptConfirmedAt,
   }
+}
+
+function parseLesson4SourcePointer(
+  c: Collector,
+  value: unknown,
+  path: string,
+  panelSlot: Lesson4PanelSlot,
+): Lesson4SourcePointer | null {
+  if (!isRecord(value)) {
+    c.add(path, "须为对象")
+    return null
+  }
+  const role = readEnum(c, value, "role", path, MODULE2_LESSON4_ENDING_SOURCE_ROLES)
+  const slot = readEnum(c, value, "slot", path, MODULE2_LESSON4_ENDING_SOURCE_ROLES)
+  if (role !== slot) c.add(`${path}.slot`, "来源槽位必须和来源角色一致")
+  if (!isLesson4SourceRoleAllowed(panelSlot, role)) {
+    c.add(`${path}.role`, panelSlot === "turn"
+      ? "画“转”只能参考角色、起或承，不能参考本格或“合”"
+      : "画“合”只能参考角色、起、承或转，不能参考本格")
+  }
+  return {
+    role,
+    slot,
+    versionId: readNonEmptyString(c, value, "versionId", path, MODULE2_FIELD_LIMITS.id),
+    assetId: readAssetId(c, own(value, "assetId"), `${path}.assetId`),
+  }
+}
+
+function parseLesson4SourceList(
+  c: Collector,
+  value: unknown,
+  path: string,
+  panelSlot: Lesson4PanelSlot,
+): Lesson4SourcePointer[] {
+  if (!Array.isArray(value)) {
+    c.add(path, "须为数组")
+    return []
+  }
+  if (value.length > 8) c.add(path, "来源数量超出限制")
+  return value.slice(0, 8).map((item, index) =>
+    parseLesson4SourcePointer(c, item, `${path}[${index}]`, panelSlot),
+  ).filter((item): item is Lesson4SourcePointer => item !== null)
+}
+
+function parseLesson4GenerationContext(c: Collector, value: unknown, path: string): Lesson4GenerationContext | null {
+  if (!isRecord(value)) {
+    c.add(path, "须为对象")
+    return null
+  }
+  const slot = readEnum(c, value, "slot", path, MODULE2_LESSON4_SLOTS)
+  const sceneSentence = readString(c, value, "sceneSentence", path, MODULE2_FIELD_LIMITS.sceneSentence)
+  const sceneDescription = readString(c, value, "sceneDescription", path, MODULE2_FIELD_LIMITS.sceneDescription)
+  rejectEmbeddedBinary(c, sceneSentence, `${path}.sceneSentence`)
+  rejectEmbeddedBinary(c, sceneDescription, `${path}.sceneDescription`)
+  return {
+    sourceSnapshotId: readNonEmptyString(c, value, "sourceSnapshotId", path, MODULE2_FIELD_LIMITS.id),
+    slot,
+    sceneSentence,
+    sceneDescription,
+    settingsSnapshot: parseSettingsSnapshot(c, own(value, "settingsSnapshot"), `${path}.settingsSnapshot`),
+    availableSources: parseLesson4SourceList(c, own(value, "availableSources"), `${path}.availableSources`, slot),
+    attachedSources: parseLesson4SourceList(c, own(value, "attachedSources"), `${path}.attachedSources`, slot),
+    roundId: readNonEmptyString(c, value, "roundId", path, MODULE2_FIELD_LIMITS.id),
+    confirmedAt: readIso(c, value, "confirmedAt", path),
+  }
+}
+
+function parseImageVersionV4(c: Collector, value: unknown, path: string): ImageVersion | null {
+  if (!isRecord(value)) {
+    parseImageVersionV3(c, value, path)
+    return null
+  }
+  if (own(value, "recordOrigin") === "lesson4-upload") {
+    const base = parseImageVersionV1(c, value, path)
+    if (!base) return null
+    if (base.slot !== "turn" && base.slot !== "ending") {
+      c.add(`${path}.slot`, "课时 4 上传的图片槽位只能是 turn 或 ending")
+    }
+    if (base.prompt.trim() === "") c.add(`${path}.prompt`, "课时 4 上传的图片必须核对并填写实际使用的提示词")
+    const promptConfirmedAt = readIso(c, value, "promptConfirmedAt", path)
+    const rawL2Context = own(value, "lesson2Context")
+    const rawL3Context = own(value, "lesson3Context")
+    if (rawL2Context !== null && rawL2Context !== undefined) {
+      c.add(`${path}.lesson2Context`, "课时 4 上传图片的课时 2 生成上下文必须是 null")
+    }
+    if (rawL3Context !== null && rawL3Context !== undefined) {
+      c.add(`${path}.lesson3Context`, "课时 4 上传图片的课时 3 生成上下文必须是 null")
+    }
+    const rawContext = own(value, "lesson4Context")
+    if (rawContext === null || rawContext === undefined) {
+      c.add(`${path}.lesson4Context`, "课时 4 上传的图片必须带生成上下文")
+      return {
+        ...base,
+        recordOrigin: "lesson4-upload",
+        lesson2Context: null,
+        lesson3Context: null,
+        promptConfirmedAt,
+        lesson4Context: null,
+      }
+    }
+    const lesson4Context = parseLesson4GenerationContext(c, rawContext, `${path}.lesson4Context`)
+    const panelSlot: Lesson4PanelSlot = base.slot === "ending" ? "ending" : "turn"
+    if (lesson4Context && lesson4Context.slot !== panelSlot) {
+      c.add(`${path}.lesson4Context.slot`, "课时 4 生成上下文槽位必须与图片槽位一致")
+    }
+    if (lesson4Context) {
+      const availableKeys = new Set(lesson4Context.availableSources.map(lesson4SourcePointerKey))
+      const seenAttached = new Set<string>()
+      for (const [index, attached] of lesson4Context.attachedSources.entries()) {
+        const key = lesson4SourcePointerKey(attached)
+        if (seenAttached.has(key)) c.add(`${path}.lesson4Context.attachedSources[${index}]`, "同一来源不能重复勾选")
+        seenAttached.add(key)
+        if (!availableKeys.has(key)) {
+          c.add(`${path}.lesson4Context.attachedSources[${index}]`, "实际附图必须来自这一轮可用的参考图")
+        }
+      }
+      const deduped = dedupeLesson4SourceAssetIds(lesson4Context.attachedSources)
+      if (!sameLesson4AssetIdSet(deduped, base.referenceAssetIds)) {
+        c.add(`${path}.referenceAssetIds`, "参考图资产必须与实际勾选来源按图片去重后的结果一致")
+      }
+    }
+    return {
+      ...base,
+      slot: panelSlot,
+      recordOrigin: "lesson4-upload",
+      lesson2Context: null,
+      lesson3Context: null,
+      promptConfirmedAt,
+      lesson4Context,
+    }
+  }
+
+  const legacy = parseImageVersionV3(c, value, path)
+  if (!legacy) return null
+  const rawLesson4Context = own(value, "lesson4Context")
+  if (rawLesson4Context !== null && rawLesson4Context !== undefined) {
+    c.add(`${path}.lesson4Context`, "只有课时 4 上传的图片才能带课时 4 生成上下文")
+  }
+  return { ...legacy, lesson4Context: null }
 }
 
 function parseVisualSnapshot(c: Collector, value: unknown, path: string): Lesson2VisualSnapshot {
@@ -798,7 +982,7 @@ function parseAppearance(c: Collector, value: unknown, path: string): Lesson2App
 }
 
 function parseReferenceReview(c: Collector, value: unknown, path: string): Lesson2ReferenceReview | null {
-  if (value === null) return null
+  if (value === null || value === undefined) return null
   if (!isRecord(value)) {
     c.add(path, "须为对象或 null")
     return null
@@ -819,7 +1003,7 @@ function parseReferenceReview(c: Collector, value: unknown, path: string): Lesso
 }
 
 function parseSharedConfirmation(c: Collector, value: unknown, path: string): Lesson2SharedConfirmation | null {
-  if (value === null) return null
+  if (value === null || value === undefined) return null
   if (!isRecord(value)) {
     c.add(path, "须为对象或 null")
     return null
@@ -905,7 +1089,7 @@ function parseLesson3ContextSnapshot(c: Collector, value: unknown, path: string)
 }
 
 function parseLesson3ContextConfirmation(c: Collector, value: unknown, path: string): Lesson3ContextConfirmation | null {
-  if (value === null) return null
+  if (value === null || value === undefined) return null
   if (!isRecord(value)) {
     c.add(path, "须为对象或 null")
     return null
@@ -917,7 +1101,7 @@ function parseLesson3ContextConfirmation(c: Collector, value: unknown, path: str
 }
 
 function parseLesson3PromptDraftBasis(c: Collector, value: unknown, path: string): Lesson3PromptDraftBasis | null {
-  if (value === null) return null
+  if (value === null || value === undefined) return null
   if (!isRecord(value)) {
     c.add(path, "须为对象或 null")
     return null
@@ -974,7 +1158,7 @@ function parseLesson3PanelSemanticSnapshot(c: Collector, value: unknown, path: s
 }
 
 function parseLesson3PanelReview(c: Collector, value: unknown, path: string): Lesson3PanelReview | null {
-  if (value === null) return null
+  if (value === null || value === undefined) return null
   if (!isRecord(value)) {
     c.add(path, "须为对象或 null")
     return null
@@ -987,7 +1171,7 @@ function parseLesson3PanelReview(c: Collector, value: unknown, path: string): Le
 }
 
 function parseLesson3SelectedPair(c: Collector, value: unknown, path: string): Lesson3SelectedPairSnapshot | null {
-  if (value === null) return null
+  if (value === null || value === undefined) return null
   if (!isRecord(value)) {
     c.add(path, "须为对象或 null")
     return null
@@ -1061,10 +1245,10 @@ function parseLesson3ConnectionReview(c: Collector, value: unknown, path: string
     text,
     confirmedAt: readNullableIso(c, source, "confirmedAt", path),
     selectedPair: parseLesson3SelectedPair(c, own(source, "selectedPair"), `${path}.selectedPair`),
-    descriptionSnapshot: rawDesc === null
+    descriptionSnapshot: rawDesc === null || rawDesc === undefined
       ? null
       : parseTwoFrameSentences(c, rawDesc, `${path}.descriptionSnapshot`),
-    contextSnapshot: rawContext === null
+    contextSnapshot: rawContext === null || rawContext === undefined
       ? null
       : parseLesson3ContextSnapshot(c, rawContext, `${path}.contextSnapshot`),
     versionChoiceReviews: parseLesson3VersionChoiceReviews(c, source, path),
@@ -1253,6 +1437,372 @@ function parseLesson3(c: Collector, source: Record_, path: string): Module2Lesso
   }
 }
 
+function parseLesson4RoundSource(
+  c: Collector,
+  value: unknown,
+  path: string,
+  panelSlot: Lesson4PanelSlot,
+): Lesson4RoundSource | null {
+  if (!isRecord(value)) {
+    c.add(path, "须为对象")
+    return null
+  }
+  const role = readEnum(c, value, "role", path, MODULE2_LESSON4_ENDING_SOURCE_ROLES)
+  const slot = readEnum(c, value, "slot", path, MODULE2_LESSON4_ENDING_SOURCE_ROLES)
+  if (role !== slot) c.add(`${path}.slot`, "来源槽位必须和来源角色一致")
+  if (!isLesson4SourceRoleAllowed(panelSlot, role)) {
+    c.add(`${path}.role`, panelSlot === "turn"
+      ? "画“转”只能参考角色、起或承，不能参考本格或“合”"
+      : "画“合”只能参考角色、起、承或转，不能参考本格")
+  }
+  const summary = readString(c, value, "summary", path, MODULE2_FIELD_LIMITS.sceneSentence)
+  rejectEmbeddedBinary(c, summary, `${path}.summary`)
+  return {
+    role,
+    slot,
+    versionId: readNonEmptyString(c, value, "versionId", path, MODULE2_FIELD_LIMITS.id),
+    mainAssetId: readAssetId(c, own(value, "mainAssetId"), `${path}.mainAssetId`),
+    summary,
+  }
+}
+
+function parseLesson4GenerationRound(c: Collector, value: unknown, path: string, panelSlot: Lesson4PanelSlot): Lesson4GenerationRoundBasis | null {
+  if (value === null || value === undefined) return null
+  if (!isRecord(value)) {
+    c.add(path, "须为对象或 null")
+    return null
+  }
+  const sceneSentence = readString(c, value, "sceneSentence", path, MODULE2_FIELD_LIMITS.sceneSentence)
+  const sceneDescription = readString(c, value, "sceneDescription", path, MODULE2_FIELD_LIMITS.sceneDescription)
+  const promptDraft = readString(c, value, "promptDraft", path, MODULE2_FIELD_LIMITS.prompt)
+  rejectEmbeddedBinary(c, sceneSentence, `${path}.sceneSentence`)
+  rejectEmbeddedBinary(c, sceneDescription, `${path}.sceneDescription`)
+  rejectEmbeddedBinary(c, promptDraft, `${path}.promptDraft`)
+  const rawSources = own(value, "availableSources")
+  const availableSources = Array.isArray(rawSources)
+    ? rawSources.map((item, index) => parseLesson4RoundSource(c, item, `${path}.availableSources[${index}]`, panelSlot)).filter((item): item is NonNullable<typeof item> => item !== null)
+    : []
+  if (!Array.isArray(rawSources)) c.add(`${path}.availableSources`, "须为数组")
+  return {
+    roundId: readNonEmptyString(c, value, "roundId", path, MODULE2_FIELD_LIMITS.id),
+    createdAt: readIso(c, value, "createdAt", path),
+    sourceSnapshotId: readNonEmptyString(c, value, "sourceSnapshotId", path, MODULE2_FIELD_LIMITS.id),
+    sceneSentence,
+    sceneDescription,
+    settingsSnapshot: parseSettingsSnapshot(c, own(value, "settingsSnapshot"), `${path}.settingsSnapshot`),
+    promptDraft,
+    availableSources,
+  }
+}
+
+function parseLesson4PanelState(c: Collector, value: unknown, path: string, slot: Lesson4PanelSlot): Lesson4PanelState {
+  const record = isRecord(value) ? value : null
+  if (!record) c.add(path, "须为对象")
+  const source = record ?? {}
+  const sceneDescription = readString(c, source, "sceneDescription", path, MODULE2_FIELD_LIMITS.sceneDescription)
+  const promptDraft = readString(c, source, "promptDraft", path, MODULE2_FIELD_LIMITS.prompt)
+  const descriptionConfirmedValue = readNullableString(c, source, "descriptionConfirmedValue", path, MODULE2_FIELD_LIMITS.sceneDescription)
+  rejectEmbeddedBinary(c, sceneDescription, `${path}.sceneDescription`)
+  rejectEmbeddedBinary(c, promptDraft, `${path}.promptDraft`)
+  if (descriptionConfirmedValue !== null) {
+    rejectEmbeddedBinary(c, descriptionConfirmedValue, `${path}.descriptionConfirmedValue`)
+  }
+  const rawBasis = own(source, "promptDraftBasis")
+  let promptDraftBasis: Lesson4PanelState["promptDraftBasis"] = null
+  if (rawBasis !== null && rawBasis !== undefined) {
+    if (!isRecord(rawBasis)) {
+      c.add(`${path}.promptDraftBasis`, "须为对象或 null")
+    } else {
+      const basisSentence = readString(c, rawBasis, "sceneSentence", `${path}.promptDraftBasis`, MODULE2_FIELD_LIMITS.sceneSentence)
+      const basisDescription = readString(c, rawBasis, "sceneDescription", `${path}.promptDraftBasis`, MODULE2_FIELD_LIMITS.sceneDescription)
+      rejectEmbeddedBinary(c, basisSentence, `${path}.promptDraftBasis.sceneSentence`)
+      rejectEmbeddedBinary(c, basisDescription, `${path}.promptDraftBasis.sceneDescription`)
+      promptDraftBasis = {
+        sceneSentence: basisSentence,
+        sceneDescription: basisDescription,
+        settingsSnapshot: parseSettingsSnapshot(c, own(rawBasis, "settingsSnapshot"), `${path}.promptDraftBasis.settingsSnapshot`),
+      }
+    }
+  }
+  return {
+    sceneDescription,
+    promptDraft,
+    promptDraftBasis,
+    descriptionConfirmedAt: readNullableIso(c, source, "descriptionConfirmedAt", path),
+    descriptionConfirmedValue,
+    pendingGenerationRound: parseLesson4GenerationRound(c, own(source, "pendingGenerationRound"), `${path}.pendingGenerationRound`, slot),
+  }
+}
+
+function parseLesson4PanelSemantic(c: Collector, value: unknown, path: string): Lesson4PanelSemanticSnapshot {
+  const record = isRecord(value) ? value : null
+  if (!record) c.add(path, "须为对象")
+  const source = record ?? {}
+  const sceneSentence = readString(c, source, "sceneSentence", path, MODULE2_FIELD_LIMITS.sceneSentence)
+  const sceneDescription = readString(c, source, "sceneDescription", path, MODULE2_FIELD_LIMITS.sceneDescription)
+  rejectEmbeddedBinary(c, sceneSentence, `${path}.sceneSentence`)
+  rejectEmbeddedBinary(c, sceneDescription, `${path}.sceneDescription`)
+  // 兼容早期 v4 开发态 semanticSnapshot：{ referenceSnapshot: { versionId }, priorTurnVersionId }
+  const legacyRef = isRecord(own(source, "referenceSnapshot")) ? own(source, "referenceSnapshot") as Record_ : null
+  const referenceVersionId = own(source, "referenceVersionId") === undefined && legacyRef
+    ? readNonEmptyString(c, legacyRef, "versionId", `${path}.referenceSnapshot`, MODULE2_FIELD_LIMITS.id)
+    : readNonEmptyString(c, source, "referenceVersionId", path, MODULE2_FIELD_LIMITS.id)
+  const hasTurnKey = Object.prototype.hasOwnProperty.call(source, "turnVersionId")
+  const turnKey = !hasTurnKey && Object.prototype.hasOwnProperty.call(source, "priorTurnVersionId")
+    ? "priorTurnVersionId"
+    : "turnVersionId"
+  const rawTurn = own(source, turnKey)
+  return {
+    sourceSnapshotId: readNonEmptyString(c, source, "sourceSnapshotId", path, MODULE2_FIELD_LIMITS.id),
+    sceneSentence,
+    sceneDescription,
+    settingsSnapshot: parseSettingsSnapshot(c, own(source, "settingsSnapshot"), `${path}.settingsSnapshot`),
+    referenceVersionId,
+    turnVersionId: rawTurn === null || rawTurn === undefined
+      ? null
+      : readNonEmptyString(c, source, turnKey, path, MODULE2_FIELD_LIMITS.id),
+  }
+}
+
+function parseLesson4PanelReview(c: Collector, value: unknown, path: string): Lesson4PanelReview | null {
+  if (value === null || value === undefined) return null
+  if (!isRecord(value)) {
+    c.add(path, "须为对象或 null")
+    return null
+  }
+  return {
+    versionId: readNonEmptyString(c, value, "versionId", path, MODULE2_FIELD_LIMITS.id),
+    semanticSnapshot: parseLesson4PanelSemantic(c, own(value, "semanticSnapshot"), `${path}.semanticSnapshot`),
+    reviewedAt: readIso(c, value, "reviewedAt", path),
+  }
+}
+
+function parseLesson4ContextConfirmation(c: Collector, value: unknown, path: string): Lesson4ContextConfirmation | null {
+  if (value === null || value === undefined) return null
+  if (!isRecord(value)) {
+    c.add(path, "须为对象或 null")
+    return null
+  }
+  const sentences = isRecord(own(value, "sentences")) ? own(value, "sentences") as Record_ : {}
+  if (!isRecord(own(value, "sentences"))) c.add(`${path}.sentences`, "须为对象")
+  const rawPrior = own(value, "priorPanels")
+  const legacyRef = isRecord(own(value, "referenceSnapshot")) ? own(value, "referenceSnapshot") as Record_ : null
+  const isLegacyFlatConfirmation = rawPrior === undefined
+    && legacyRef !== null
+    && typeof own(value, "openingVersionId") === "string"
+    && typeof own(value, "developmentVersionId") === "string"
+
+  let priorPanels: Lesson4ContextConfirmation["priorPanels"]
+  if (isLegacyFlatConfirmation) {
+    priorPanels = {
+      openingVersionId: readNonEmptyString(c, value, "openingVersionId", path, MODULE2_FIELD_LIMITS.id),
+      developmentVersionId: readNonEmptyString(c, value, "developmentVersionId", path, MODULE2_FIELD_LIMITS.id),
+    }
+  } else {
+    const prior = isRecord(rawPrior) ? rawPrior : {}
+    if (!isRecord(rawPrior)) c.add(`${path}.priorPanels`, "须为对象")
+    priorPanels = {
+      openingVersionId: readNonEmptyString(c, prior, "openingVersionId", `${path}.priorPanels`, MODULE2_FIELD_LIMITS.id),
+      developmentVersionId: readNonEmptyString(c, prior, "developmentVersionId", `${path}.priorPanels`, MODULE2_FIELD_LIMITS.id),
+    }
+  }
+
+  const storyTitle = readString(c, value, "storyTitle", path, MODULE2_FIELD_LIMITS.storyTitle)
+  const turnSentence = readString(c, sentences, "turn", `${path}.sentences`, MODULE2_FIELD_LIMITS.sceneSentence)
+  const endingSentence = readString(c, sentences, "ending", `${path}.sentences`, MODULE2_FIELD_LIMITS.sceneSentence)
+  const openingSentence = isLegacyFlatConfirmation && own(value, "openingSentence") === undefined
+    ? ""
+    : readString(c, value, "openingSentence", path, MODULE2_FIELD_LIMITS.sceneSentence)
+  const developmentSentence = isLegacyFlatConfirmation && own(value, "developmentSentence") === undefined
+    ? ""
+    : readString(c, value, "developmentSentence", path, MODULE2_FIELD_LIMITS.sceneSentence)
+  rejectEmbeddedBinary(c, storyTitle, `${path}.storyTitle`)
+  rejectEmbeddedBinary(c, turnSentence, `${path}.sentences.turn`)
+  rejectEmbeddedBinary(c, endingSentence, `${path}.sentences.ending`)
+  rejectEmbeddedBinary(c, openingSentence, `${path}.openingSentence`)
+  rejectEmbeddedBinary(c, developmentSentence, `${path}.developmentSentence`)
+
+  const referenceVersionId = isLegacyFlatConfirmation && own(value, "referenceVersionId") === undefined && legacyRef
+    ? readNonEmptyString(c, legacyRef, "versionId", `${path}.referenceSnapshot`, MODULE2_FIELD_LIMITS.id)
+    : readNonEmptyString(c, value, "referenceVersionId", path, MODULE2_FIELD_LIMITS.id)
+  const referenceAssetId = isLegacyFlatConfirmation && own(value, "referenceAssetId") === undefined && legacyRef
+    ? readAssetId(c, own(legacyRef, "mainAssetId"), `${path}.referenceSnapshot.mainAssetId`)
+    : readAssetId(c, own(value, "referenceAssetId"), `${path}.referenceAssetId`)
+
+  return {
+    sourceSnapshotId: readNonEmptyString(c, value, "sourceSnapshotId", path, MODULE2_FIELD_LIMITS.id),
+    storyTitle,
+    priorPanels,
+    sentences: {
+      turn: turnSentence,
+      ending: endingSentence,
+    },
+    openingSentence,
+    developmentSentence,
+    settingsSnapshot: parseSettingsSnapshot(c, own(value, "settingsSnapshot"), `${path}.settingsSnapshot`),
+    referenceVersionId,
+    referenceAssetId,
+    confirmedAt: readIso(c, value, "confirmedAt", path),
+  }
+}
+
+function parseLesson4ReviewNeeded(c: Collector, value: unknown, path: string): Lesson4ReviewNeeded {
+  const record = isRecord(value) ? value : null
+  if (!record) c.add(path, "须为对象")
+  const source = record ?? {}
+  return {
+    source: readBoolean(c, source, "source", path),
+    priorPanels: readBoolean(c, source, "priorPanels", path),
+    storyboard: readBoolean(c, source, "storyboard", path),
+    sharedSettings: readBoolean(c, source, "sharedSettings", path),
+    turnPanel: readBoolean(c, source, "turnPanel", path),
+    endingPanel: readBoolean(c, source, "endingPanel", path),
+    check1: readBoolean(c, source, "check1", path),
+  }
+}
+
+function parseLesson4Check1(c: Collector, value: unknown, path: string): Lesson4Check1 {
+  const record = isRecord(value) ? value : null
+  if (!record) c.add(path, "须为对象")
+  const source = record ?? {}
+  const text = readString(c, source, "text", path, MODULE2_FIELD_LIMITS.connectionText)
+  rejectEmbeddedBinary(c, text, `${path}.text`)
+  const hasSelectedPanels = Object.prototype.hasOwnProperty.call(source, "selectedPanels")
+  const panelsKey = !hasSelectedPanels && Object.prototype.hasOwnProperty.call(source, "selectedQuad")
+    ? "selectedQuad"
+    : "selectedPanels"
+  const rawPanels = own(source, panelsKey)
+  const rawReviewsVal = own(source, "versionChoiceReviews")
+  const rawReviews = isRecord(rawReviewsVal) ? rawReviewsVal : null
+  if (rawReviewsVal !== undefined && rawReviewsVal !== null && !rawReviews) {
+    c.add(`${path}.versionChoiceReviews`, "须为对象")
+  }
+  if (rawPanels !== null && rawPanels !== undefined && !isRecord(rawPanels)) {
+    c.add(`${path}.${panelsKey}`, "须为对象或 null")
+  }
+  return {
+    text,
+    confirmedAt: readNullableIso(c, source, "confirmedAt", path),
+    selectedPanels: rawPanels === null || rawPanels === undefined || !isRecord(rawPanels)
+      ? null
+      : {
+          openingVersionId: readNonEmptyString(c, rawPanels, "openingVersionId", `${path}.${panelsKey}`, MODULE2_FIELD_LIMITS.id),
+          developmentVersionId: readNonEmptyString(c, rawPanels, "developmentVersionId", `${path}.${panelsKey}`, MODULE2_FIELD_LIMITS.id),
+          turnVersionId: readNonEmptyString(c, rawPanels, "turnVersionId", `${path}.${panelsKey}`, MODULE2_FIELD_LIMITS.id),
+          endingVersionId: readNonEmptyString(c, rawPanels, "endingVersionId", `${path}.${panelsKey}`, MODULE2_FIELD_LIMITS.id),
+        },
+    versionChoiceReviews: {
+      turn: rawReviews && own(rawReviews, "turn") !== null && own(rawReviews, "turn") !== undefined
+        ? parseLesson3VersionChoiceReview(c, own(rawReviews, "turn"), `${path}.versionChoiceReviews.turn`)
+        : null,
+      ending: rawReviews && own(rawReviews, "ending") !== null && own(rawReviews, "ending") !== undefined
+        ? parseLesson3VersionChoiceReview(c, own(rawReviews, "ending"), `${path}.versionChoiceReviews.ending`)
+        : null,
+    },
+  }
+}
+
+/** 判断是否为早期 v4 开发态落盘的旧课时 4 草稿（缺少正式版 boundSourceSnapshotId 字段）。 */
+function isLegacyDevLesson4Draft(raw: Record_): boolean {
+  const rawBound = own(raw, "boundSourceSnapshotId")
+  return rawBound === undefined || rawBound === null
+}
+
+/** 深度扫描未知对象是否携带嵌入式 data:/blob: 二进制字符串，防止回退分支放过恶意载荷。 */
+function containsEmbeddedBinaryInUnknown(value: unknown, depth = 0): boolean {
+  if (depth > 16 || value === null || value === undefined) return false
+  if (typeof value === "string") return EMBEDDED_BINARY.test(value)
+  if (Array.isArray(value)) return value.some(item => containsEmbeddedBinaryInUnknown(item, depth + 1))
+  if (isRecord(value)) {
+    for (const key of Object.keys(value)) {
+      if (key === "__proto__" || key === "constructor" || key === "prototype") continue
+      if (containsEmbeddedBinaryInUnknown(own(value, key), depth + 1)) return true
+    }
+  }
+  return false
+}
+
+function parseLesson4(
+  c: Collector,
+  source: Record_,
+  path: string,
+  fallbackSourceSnapshotId: string | null,
+): Module2Lesson4State | null {
+  const raw = own(source, "lesson4")
+  if (raw === undefined || raw === null) return null
+  if (!isRecord(raw)) {
+    c.add(`${path}.lesson4`, "须为课时 4 状态或 null")
+    return null
+  }
+  const base = `${path}.lesson4`
+  if (own(raw, "contentVersion") !== 1) c.add(`${base}.contentVersion`, "须为 1")
+  const step = own(raw, "step")
+  if (step !== 1 && step !== 2 && step !== 3 && step !== 4) c.add(`${base}.step`, "须为 1—4")
+  const panelsRaw = readRecord(c, raw, "panels", base) ?? {}
+  const reviewsRaw = readRecord(c, raw, "panelReviews", base) ?? {}
+  const rawNarrative = own(raw, "workingNarrative")
+  const legacyDevDraft = isLegacyDevLesson4Draft(raw)
+
+  let boundSourceSnapshotId = ""
+  if (legacyDevDraft) {
+    const rawConfirm = own(raw, "contextConfirmation")
+    const confirmSourceId = isRecord(rawConfirm) && typeof own(rawConfirm, "sourceSnapshotId") === "string"
+      ? (own(rawConfirm, "sourceSnapshotId") as string).trim()
+      : ""
+    const candidateId = confirmSourceId || (fallbackSourceSnapshotId ?? "")
+    if (candidateId && candidateId.length <= MODULE2_FIELD_LIMITS.id) {
+      boundSourceSnapshotId = candidateId
+      rejectEmbeddedBinary(c, boundSourceSnapshotId, `${base}.boundSourceSnapshotId`)
+    } else {
+      boundSourceSnapshotId = readNonEmptyString(c, raw, "boundSourceSnapshotId", base, MODULE2_FIELD_LIMITS.id)
+    }
+  } else {
+    boundSourceSnapshotId = readNonEmptyString(c, raw, "boundSourceSnapshotId", base, MODULE2_FIELD_LIMITS.id)
+  }
+
+  let workingNarrative: Module2Lesson4State["workingNarrative"] = null
+  if (rawNarrative !== null && rawNarrative !== undefined) {
+    if (!isRecord(rawNarrative)) {
+      c.add(`${base}.workingNarrative`, "须为对象或 null")
+    } else {
+      const turnText = readString(c, rawNarrative, "turn", `${base}.workingNarrative`, MODULE2_FIELD_LIMITS.sceneSentence)
+      const endingText = readString(c, rawNarrative, "ending", `${base}.workingNarrative`, MODULE2_FIELD_LIMITS.sceneSentence)
+      rejectEmbeddedBinary(c, turnText, `${base}.workingNarrative.turn`)
+      rejectEmbeddedBinary(c, endingText, `${base}.workingNarrative.ending`)
+      workingNarrative = { turn: turnText, ending: endingText }
+    }
+  }
+
+  const rawPromptReviews = own(raw, "versionPromptReviews")
+  const versionPromptReviews = legacyDevDraft && (rawPromptReviews === undefined || rawPromptReviews === null)
+    ? {}
+    : parseVersionPromptReviews(c, rawPromptReviews, `${base}.versionPromptReviews`)
+
+  return {
+    contentVersion: 1,
+    startedAt: readIso(c, raw, "startedAt", base),
+    step: (step === 1 || step === 2 || step === 3 || step === 4 ? step : 1) as Module2Lesson4StepId,
+    completed: readBoolean(c, raw, "completed", base),
+    completedAt: readNullableIso(c, raw, "completedAt", base),
+    boundSourceSnapshotId,
+    workingNarrative,
+    workingSharedSettings: parseLesson3WorkingSharedSettings(c, raw, "workingSharedSettings", base),
+    workingReferenceVersionId: parseOptionalNullableId(c, raw, "workingReferenceVersionId", base),
+    contextConfirmation: parseLesson4ContextConfirmation(c, own(raw, "contextConfirmation"), `${base}.contextConfirmation`),
+    panels: {
+      turn: parseLesson4PanelState(c, own(panelsRaw, "turn"), `${base}.panels.turn`, "turn"),
+      ending: parseLesson4PanelState(c, own(panelsRaw, "ending"), `${base}.panels.ending`, "ending"),
+    },
+    panelReviews: {
+      turn: parseLesson4PanelReview(c, own(reviewsRaw, "turn"), `${base}.panelReviews.turn`),
+      ending: parseLesson4PanelReview(c, own(reviewsRaw, "ending"), `${base}.panelReviews.ending`),
+    },
+    versionPromptReviews,
+    check1: parseLesson4Check1(c, own(raw, "check1"), `${base}.check1`),
+    reviewNeeded: parseLesson4ReviewNeeded(c, own(raw, "reviewNeeded"), `${base}.reviewNeeded`),
+  }
+}
+
 interface Lesson2ReferenceCarrier {
   sourceSnapshot: { id: string } | null
   sourceHistory: { id: string }[]
@@ -1299,7 +1849,20 @@ function checkLesson2References(c: Collector, portfolio: Lesson2ReferenceCarrier
   }
 }
 
-function checkLesson3References(c: Collector, portfolio: Module2Portfolio): void {
+interface Lesson3CheckTarget {
+  sourceSnapshot: SourceSnapshot | null
+  sourceHistory: SourceSnapshot[]
+  assetIds: string[]
+  imageVersions: ReadonlyArray<{
+    id: string
+    slot: string
+    recordOrigin: string
+    lesson3Context: Lesson3GenerationContext | null
+  }>
+  lesson3: Module2Lesson3State | null
+}
+
+function checkLesson3References(c: Collector, portfolio: Lesson3CheckTarget): void {
   const snapshotIds = new Set<string>(portfolio.sourceHistory.map(item => item.id))
   if (portfolio.sourceSnapshot) snapshotIds.add(portfolio.sourceSnapshot.id)
   const inventory = new Set(portfolio.assetIds)
@@ -1467,16 +2030,111 @@ export function validateModule2PortfolioV2(input: unknown): Module2ValidationRes
   return { ok: true, value: portfolio }
 }
 
-/** 只校验当前最新 v3。必须包含 lesson2、lesson3 以及完整 v3 图片版本字段，漏字段或高版本直接拒绝。 */
-export function validateModule2PortfolioV3(input: unknown): Module2ValidationResult<Module2Portfolio> {
+function checkLesson4SourcePointers(
+  c: Collector,
+  pointers: readonly Lesson4SourcePointer[],
+  path: string,
+  context: Lesson4GenerationContext,
+  versionMap: Map<string, ImageVersion>,
+  inventory: Set<string>,
+): void {
+  pointers.forEach((pointer, index) => {
+    const itemPath = `${path}[${index}]`
+    const version = versionMap.get(pointer.versionId)
+    if (!version) {
+      c.add(`${itemPath}.versionId`, `引用的版本不存在：${pointer.versionId}`)
+      return
+    }
+    if (version.slot !== pointer.slot) c.add(`${itemPath}.slot`, "来源槽位与被引用版本不一致")
+    if (version.sourceSnapshotId !== context.sourceSnapshotId) {
+      c.add(`${itemPath}.versionId`, "不能引用另一份故事快照里的图片")
+    }
+    if (version.mainAssetId !== pointer.assetId) c.add(`${itemPath}.assetId`, "来源主图与版本记录不一致")
+    if (!inventory.has(pointer.assetId)) c.add(`${itemPath}.assetId`, `引用的资产不在 assetIds 中：${pointer.assetId}`)
+    const sourceSlot: string = pointer.slot
+    if (sourceSlot === context.slot || (context.slot === "turn" && sourceSlot === "ending")) {
+      c.add(`${itemPath}.slot`, "不能引用本格或更后面的格子")
+    }
+  })
+}
+
+function checkLesson4References(c: Collector, portfolio: Module2PortfolioV4): void {
+  const snapshotIds = new Set<string>(portfolio.sourceHistory.map(item => item.id))
+  if (portfolio.sourceSnapshot) snapshotIds.add(portfolio.sourceSnapshot.id)
+  const inventory = new Set(portfolio.assetIds)
+  const versionMap = new Map(portfolio.imageVersions.map(version => [version.id, version]))
+  portfolio.imageVersions.forEach((version, index) => {
+    if (version.recordOrigin !== "lesson4-upload" || !version.lesson4Context) return
+    const path = `portfolio.imageVersions[${index}].lesson4Context`
+    const context = version.lesson4Context
+    if (!snapshotIds.has(context.sourceSnapshotId)) {
+      c.add(`${path}.sourceSnapshotId`, `引用的来源不存在：${context.sourceSnapshotId}`)
+    }
+    checkLesson4SourcePointers(c, context.availableSources, `${path}.availableSources`, context, versionMap, inventory)
+    checkLesson4SourcePointers(c, context.attachedSources, `${path}.attachedSources`, context, versionMap, inventory)
+  })
+  const lesson4 = portfolio.lesson4
+  if (!lesson4) return
+  if (!snapshotIds.has(lesson4.boundSourceSnapshotId)) {
+    c.add("portfolio.lesson4.boundSourceSnapshotId", `引用的来源不存在：${lesson4.boundSourceSnapshotId}`)
+  }
+  if (lesson4.workingReferenceVersionId) {
+    const version = versionMap.get(lesson4.workingReferenceVersionId)
+    if (!version) c.add("portfolio.lesson4.workingReferenceVersionId", `引用的版本不存在：${lesson4.workingReferenceVersionId}`)
+    else if (version.slot !== "character-reference") c.add("portfolio.lesson4.workingReferenceVersionId", "本课角色参考图必须引用 character-reference 槽位版本")
+  }
+  const confirmed = lesson4.contextConfirmation
+  if (confirmed) {
+    if (!versionMap.has(confirmed.referenceVersionId)) {
+      c.add("portfolio.lesson4.contextConfirmation.referenceVersionId", `引用的版本不存在：${confirmed.referenceVersionId}`)
+    }
+    if (!inventory.has(confirmed.referenceAssetId)) {
+      c.add("portfolio.lesson4.contextConfirmation.referenceAssetId", `引用的资产不在 assetIds 中：${confirmed.referenceAssetId}`)
+    }
+    if (!versionMap.has(confirmed.priorPanels.openingVersionId)) {
+      c.add("portfolio.lesson4.contextConfirmation.priorPanels.openingVersionId", `引用的版本不存在：${confirmed.priorPanels.openingVersionId}`)
+    }
+    if (!versionMap.has(confirmed.priorPanels.developmentVersionId)) {
+      c.add("portfolio.lesson4.contextConfirmation.priorPanels.developmentVersionId", `引用的版本不存在：${confirmed.priorPanels.developmentVersionId}`)
+    }
+  }
+  for (const slot of MODULE2_LESSON4_SLOTS) {
+    const review = lesson4.panelReviews[slot]
+    if (review && !versionMap.has(review.versionId)) {
+      c.add(`portfolio.lesson4.panelReviews.${slot}.versionId`, `引用的版本不存在：${review.versionId}`)
+    }
+    const round = lesson4.panels[slot].pendingGenerationRound
+    round?.availableSources.forEach((source, index) => {
+      if (!versionMap.has(source.versionId)) {
+        c.add(`portfolio.lesson4.panels.${slot}.pendingGenerationRound.availableSources[${index}].versionId`, `引用的版本不存在：${source.versionId}`)
+      }
+    })
+    const choice = lesson4.check1.versionChoiceReviews[slot]
+    if (!choice) continue
+    const comparison = versionMap.get(choice.comparisonVersionId)
+    if (!comparison) c.add(`portfolio.lesson4.check1.versionChoiceReviews.${slot}.comparisonVersionId`, `引用的版本不存在：${choice.comparisonVersionId}`)
+    else if (comparison.slot !== slot) c.add(`portfolio.lesson4.check1.versionChoiceReviews.${slot}.comparisonVersionId`, `对比版本槽位须为 ${slot}`)
+    const selected = versionMap.get(choice.selectedVersionId)
+    if (!selected) c.add(`portfolio.lesson4.check1.versionChoiceReviews.${slot}.selectedVersionId`, `引用的版本不存在：${choice.selectedVersionId}`)
+    else if (selected.slot !== slot) c.add(`portfolio.lesson4.check1.versionChoiceReviews.${slot}.selectedVersionId`, `选定版本槽位须为 ${slot}`)
+  }
+  for (const versionId of Object.keys(lesson4.versionPromptReviews)) {
+    if (!versionMap.has(versionId)) {
+      c.add(`portfolio.lesson4.versionPromptReviews.${versionId}`, `引用的版本不存在：${versionId}`)
+    }
+  }
+}
+
+/** 只校验历史 v3。必须包含 lesson2、lesson3 以及完整 v3 图片版本字段；不读取课时 4。高于 3 直接拒绝。 */
+export function validateModule2PortfolioV3(input: unknown): Module2ValidationResult<Module2PortfolioV3> {
   if (!isRecord(input)) return invalid(["portfolio：须为对象"])
   const schemaVersion = own(input, "schemaVersion")
-  if (typeof schemaVersion === "number" && Number.isInteger(schemaVersion) && schemaVersion > MODULE2_SCHEMA_VERSION) {
-    return futureVersion(schemaVersion, MODULE2_SCHEMA_VERSION)
+  if (typeof schemaVersion === "number" && Number.isInteger(schemaVersion) && schemaVersion > MODULE2_SCHEMA_VERSION_V3) {
+    return futureVersion(schemaVersion, MODULE2_SCHEMA_VERSION_V3)
   }
   const c = new Collector()
   const path = "portfolio"
-  if (schemaVersion !== MODULE2_SCHEMA_VERSION) c.add(`${path}.schemaVersion`, `须为 ${MODULE2_SCHEMA_VERSION}`)
+  if (schemaVersion !== MODULE2_SCHEMA_VERSION_V3) c.add(`${path}.schemaVersion`, `须为 ${MODULE2_SCHEMA_VERSION_V3}`)
   if (own(input, "moduleId") !== MODULE2_MODULE_ID) c.add(`${path}.moduleId`, `须为 ${MODULE2_MODULE_ID}`)
   const revision = own(input, "revision")
   if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0) c.add(`${path}.revision`, "须为非负整数")
@@ -1487,8 +2145,8 @@ export function validateModule2PortfolioV3(input: unknown): Module2ValidationRes
     if (isRecord(rawDraft)) sourceImportDraft = parseSourceCommon(c, rawDraft, `${path}.sourceImportDraft`, false)
     else c.add(`${path}.sourceImportDraft`, "须为对象或 null")
   }
-  const portfolio: Module2Portfolio = {
-    schemaVersion: MODULE2_SCHEMA_VERSION,
+  const portfolio: Module2PortfolioV3 = {
+    schemaVersion: MODULE2_SCHEMA_VERSION_V3,
     id: readNonEmptyString(c, input, "id", path, MODULE2_FIELD_LIMITS.id),
     moduleId: MODULE2_MODULE_ID,
     revision: typeof revision === "number" ? revision : 0,
@@ -1509,7 +2167,7 @@ export function validateModule2PortfolioV3(input: unknown): Module2ValidationRes
       .map((item, index) => readAssetId(c, item, `${path}.assetIds[${index}]`)),
     imageVersions: readArray(c, input, "imageVersions", path)
       .map((item, index) => parseImageVersionV3(c, item, `${path}.imageVersions[${index}]`))
-      .filter((item): item is ImageVersion => item !== null),
+      .filter((item): item is ImageVersionV3 => item !== null),
     selectedVersions: parseSelectedVersions(c, input, path),
     iterations: readArray(c, input, "iterations", path)
       .map((item, index) => parseIteration(c, item, `${path}.iterations[${index}]`))
@@ -1522,7 +2180,8 @@ export function validateModule2PortfolioV3(input: unknown): Module2ValidationRes
       sourceHistory: portfolio.sourceHistory,
       lesson2: portfolio.lesson2,
       imageVersions: portfolio.imageVersions
-        .filter((version): version is ImageVersion & { recordOrigin: "legacy-v1" | "lesson2-upload" } => version.recordOrigin !== "lesson3-upload"),
+        .filter((version): version is ImageVersionV3 & { recordOrigin: "legacy-v1" | "lesson2-upload" } =>
+          version.recordOrigin === "legacy-v1" || version.recordOrigin === "lesson2-upload"),
     })
     checkLesson3References(c, portfolio)
   }
@@ -1530,12 +2189,110 @@ export function validateModule2PortfolioV3(input: unknown): Module2ValidationRes
   return { ok: true, value: portfolio }
 }
 
+/** 只校验当前最新 v4。必须包含 lesson4 字段；高于 4 直接拒绝，不改写调用方手里的旧档案。 */
+export function validateModule2PortfolioV4(input: unknown): Module2ValidationResult<Module2Portfolio> {
+  if (!isRecord(input)) return invalid(["portfolio：须为对象"])
+  const schemaVersion = own(input, "schemaVersion")
+  if (typeof schemaVersion === "number" && Number.isInteger(schemaVersion) && schemaVersion > MODULE2_SCHEMA_VERSION) {
+    return futureVersion(schemaVersion, MODULE2_SCHEMA_VERSION)
+  }
+  const c = new Collector()
+  const path = "portfolio"
+  if (schemaVersion !== MODULE2_SCHEMA_VERSION) c.add(`${path}.schemaVersion`, `须为 ${MODULE2_SCHEMA_VERSION}`)
+  if (own(input, "moduleId") !== MODULE2_MODULE_ID) c.add(`${path}.moduleId`, `须为 ${MODULE2_MODULE_ID}`)
+  const revision = own(input, "revision")
+  if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0) c.add(`${path}.revision`, "须为非负整数")
+  const rawSnapshot = own(input, "sourceSnapshot")
+  const rawDraft = own(input, "sourceImportDraft")
+  let sourceImportDraft: SourceImportDraft | null = null
+  if (rawDraft !== null) {
+    if (isRecord(rawDraft)) sourceImportDraft = parseSourceCommon(c, rawDraft, `${path}.sourceImportDraft`, false)
+    else c.add(`${path}.sourceImportDraft`, "须为对象或 null")
+  }
+  const parsedSnapshot = rawSnapshot === null ? null : parseSnapshot(c, rawSnapshot, `${path}.sourceSnapshot`)
+  const portfolio: Module2PortfolioV4 = {
+    schemaVersion: MODULE2_SCHEMA_VERSION,
+    id: readNonEmptyString(c, input, "id", path, MODULE2_FIELD_LIMITS.id),
+    moduleId: MODULE2_MODULE_ID,
+    revision: typeof revision === "number" ? revision : 0,
+    createdAt: readIso(c, input, "createdAt", path),
+    updatedAt: readIso(c, input, "updatedAt", path),
+    student: parseIdentity(c, input, "student", path),
+    sourceSnapshot: parsedSnapshot,
+    sourceImportDraft,
+    sourceHistory: readArray(c, input, "sourceHistory", path)
+      .map((item, index) => parseSnapshot(c, item, `${path}.sourceHistory[${index}]`))
+      .filter((item): item is SourceSnapshot => item !== null),
+    lesson1: parseLesson1(c, input, path),
+    lesson2: parseLesson2(c, input, path),
+    lesson3: parseLesson3(c, input, path),
+    lesson4: parseLesson4(c, input, path, parsedSnapshot?.id ?? null),
+    storyboard: parseStoryboard(c, input, path),
+    visualDirection: parseVisualDirection(c, input, path),
+    assetIds: readArray(c, input, "assetIds", path)
+      .map((item, index) => readAssetId(c, item, `${path}.assetIds[${index}]`)),
+    imageVersions: readArray(c, input, "imageVersions", path)
+      .map((item, index) => parseImageVersionV4(c, item, `${path}.imageVersions[${index}]`))
+      .filter((item): item is ImageVersion => item !== null),
+    selectedVersions: parseSelectedVersions(c, input, path),
+    iterations: readArray(c, input, "iterations", path)
+      .map((item, index) => parseIteration(c, item, `${path}.iterations[${index}]`))
+      .filter((item): item is Iteration => item !== null),
+  }
+  const runV4ReferenceChecks = (target: Collector, candidate: Module2PortfolioV4): void => {
+    checkReferences(target, candidate)
+    checkLesson2References(target, {
+      sourceSnapshot: candidate.sourceSnapshot,
+      sourceHistory: candidate.sourceHistory,
+      lesson2: candidate.lesson2,
+      imageVersions: candidate.imageVersions
+        .filter((version): version is ImageVersion & { recordOrigin: "legacy-v1" | "lesson2-upload" } =>
+          version.recordOrigin === "legacy-v1" || version.recordOrigin === "lesson2-upload"),
+    })
+    checkLesson3References(target, candidate)
+    checkLesson4References(target, candidate)
+  }
+  if (c.errors.length === 0) {
+    runV4ReferenceChecks(c, portfolio)
+  }
+  if (c.errors.length > 0) {
+    const rawLesson4 = own(input, "lesson4")
+    const onlyLesson4Errors = c.errors.every(
+      err => err.startsWith("portfolio.lesson4.") || err.startsWith("portfolio.lesson4："),
+    )
+    // 若浏览器存量 v4 的 lesson4 为旧开发态不兼容草稿（缺 boundSourceSnapshotId）且不含嵌入式二进制，
+    // 在主体课时 1—3 与资产引用完全合法的前提下安全重置 lesson4: null，保住课时 1—3 档案。
+    if (
+      isRecord(rawLesson4)
+      && isLegacyDevLesson4Draft(rawLesson4)
+      && onlyLesson4Errors
+      && !containsEmbeddedBinaryInUnknown(rawLesson4)
+    ) {
+      const versionIds = new Set(portfolio.imageVersions.map(v => v.id))
+      const cleanedSelected = { ...portfolio.selectedVersions }
+      if (cleanedSelected.turn && !versionIds.has(cleanedSelected.turn)) delete cleanedSelected.turn
+      if (cleanedSelected.ending && !versionIds.has(cleanedSelected.ending)) delete cleanedSelected.ending
+      const fallbackPortfolio: Module2PortfolioV4 = {
+        ...portfolio,
+        lesson4: null,
+        selectedVersions: cleanedSelected,
+      }
+      const fallbackCollector = new Collector()
+      runV4ReferenceChecks(fallbackCollector, fallbackPortfolio)
+      if (fallbackCollector.errors.length === 0) {
+        return { ok: true, value: fallbackPortfolio }
+      }
+    }
+    return invalid(c.errors)
+  }
+  return { ok: true, value: portfolio }
+}
+
 /**
  * 统一解码：
- * - 合法 v1 -> 严格校验 v1 -> 迁 v2 -> 迁 v3
- * - 合法 v2 -> 严格校验 v2 -> 迁 v3（补 lesson3: null 和图片的空课时 3 字段）
- * - 合法 v3 -> 严格校验 v3
- * - 高于 3 或未知版本 -> 直接拒绝，不修改输入对象，不覆盖旧档案。
+ * - 合法 v1 / v2 / v3 先按原版本严格校验，再逐级迁到 v4
+ * - 合法 v4 原样校验
+ * - 高于 4 或未知版本直接拒绝，不修改输入对象，不覆盖旧档案
  */
 export function decodeModule2Portfolio(input: unknown): Module2DecodeResult {
   if (!isRecord(input)) return invalid(["portfolio：须为对象"])
@@ -1546,17 +2303,22 @@ export function decodeModule2Portfolio(input: unknown): Module2DecodeResult {
   if (schemaVersion === MODULE2_SCHEMA_VERSION_V1) {
     const validated = validateModule2PortfolioV1(input)
     if (!validated.ok) return validated
-    return { ok: true, value: migrateModule2PortfolioV1ToV3(validated.value) }
+    return { ok: true, value: migrateModule2PortfolioV1ToCurrent(validated.value) }
   }
   if (schemaVersion === MODULE2_SCHEMA_VERSION_V2) {
     const validated = validateModule2PortfolioV2(input)
     if (!validated.ok) return validated
-    return { ok: true, value: migrateModule2PortfolioV2ToV3(validated.value) }
+    return { ok: true, value: migrateModule2PortfolioV2ToCurrent(validated.value) }
+  }
+  if (schemaVersion === MODULE2_SCHEMA_VERSION_V3) {
+    const validated = validateModule2PortfolioV3(input)
+    if (!validated.ok) return validated
+    return { ok: true, value: migrateModule2PortfolioV3ToV4(validated.value) }
   }
   if (schemaVersion === MODULE2_SCHEMA_VERSION) {
-    return validateModule2PortfolioV3(input)
+    return validateModule2PortfolioV4(input)
   }
-  return invalid(["portfolio.schemaVersion：须为 1、2 或 3"])
+  return invalid(["portfolio.schemaVersion：须为 1、2、3 或 4"])
 }
 
 /** 本机读回和学习包读取使用的结构解码。派生完成标记由 readModule2Portfolio 再重算。 */

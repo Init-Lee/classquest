@@ -202,7 +202,7 @@ describe("模块 2 首页续学", () => {
     })
   })
 
-  it("课时 2 完成后显示开始课时 3；课时 3 进行中显示继续学习；课时 3 完成后显示查看课时 3（进入第 4 关）", () => {
+  it("课时 2 完成后显示开始课时 3；课时 3 进行中显示继续学习；课时 3 完成后显示开始课时 4", () => {
     const l2Done = completedLesson2()
     expect(resolveModule2HomeContinue(l2Done)).toEqual({
       label: "开始课时 3",
@@ -290,8 +290,8 @@ describe("模块 2 首页续学", () => {
 
     l3 = unwrap(confirmModule2Lesson3Completion(l3, NOW))
     expect(resolveModule2HomeContinue(l3)).toEqual({
-      label: "查看课时 3",
-      path: "/module/2/lesson/3/step/4",
+      label: "开始课时 4",
+      path: "/module/2/lesson/4",
       hint: null,
     })
   })

@@ -84,7 +84,7 @@ export interface GuanDengLesson3ManifestImage {
   label: string
   alt: string
   primary: boolean
-  mime: "image/png"
+  mime: "image/png" | "image/jpeg"
   width: number
   height: number
   bytes: number
@@ -338,7 +338,7 @@ function parseManifest(raw: unknown): GuanDengLesson3Manifest | null {
       || !label
       || !alt
       || typeof primary !== "boolean"
-      || mime !== "image/png"
+      || (mime !== "image/png" && mime !== "image/jpeg")
       || typeof width !== "number"
       || width < 1
       || typeof height !== "number"
@@ -357,7 +357,7 @@ function parseManifest(raw: unknown): GuanDengLesson3Manifest | null {
       label,
       alt,
       primary,
-      mime: "image/png",
+      mime,
       width,
       height,
       bytes,
@@ -981,7 +981,7 @@ export async function fetchLesson3TeacherPngAsset(
   }
 
   const sniff = sniffImageMime(bytes)
-  if (!sniff.ok || sniff.mime !== "image/png") {
+  if (!sniff.ok || sniff.mime !== image.mime) {
     return {
       ok: false,
       assetId: image.id,
@@ -1033,8 +1033,8 @@ export async function fetchLesson3TeacherPngAsset(
     image,
     storedAsset: {
       assetId,
-      blob: new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "image/png" }),
-      mime: "image/png",
+      blob: new Blob([bytes as Uint8Array<ArrayBuffer>], { type: sniff.mime }),
+      mime: sniff.mime,
       byteLength: bytes.byteLength,
       width: header.width,
       height: header.height,
@@ -1270,6 +1270,7 @@ export function buildLesson3CompleteTeacherDemoPortfolio(input: {
       reviewNeeded: { source: false, storyboard: false, reference: false },
     },
     lesson3: null,
+    lesson4: null,
     assetIds: [],
     imageVersions: [],
     selectedVersions: {},
@@ -1292,6 +1293,7 @@ export function buildLesson3CompleteTeacherDemoPortfolio(input: {
     lesson2Context: null,
     lesson3Context: null,
     promptConfirmedAt: null,
+    lesson4Context: null,
   }
 
   // 2) 正式“起”版本（存 generation-log.json 真实制作 prompt，不伪造 lesson3-upload，不声称附了当前角色参考图）
@@ -1310,6 +1312,7 @@ export function buildLesson3CompleteTeacherDemoPortfolio(input: {
     lesson2Context: null,
     lesson3Context: null,
     promptConfirmedAt: null,
+    lesson4Context: null,
   }
 
   // 3) 正式“承”版本（存 generation-log.json 真实制作 prompt，历史参考为 provenance/upstream-panel03.png，绝不谎称附了 linhe-reference.png）
@@ -1328,6 +1331,7 @@ export function buildLesson3CompleteTeacherDemoPortfolio(input: {
     lesson2Context: null,
     lesson3Context: null,
     promptConfirmedAt: null,
+    lesson4Context: null,
   }
 
   let withVersions = addModule2ImageVersion(basePortfolio, charRefVersion).portfolio
@@ -1645,7 +1649,7 @@ export async function prepareLesson3TeacherUploadDemoPayload(
   }
 
   const file = new File([fetched.storedAsset.blob], imageMeta.file, {
-    type: "image/png",
+    type: fetched.storedAsset.mime,
   })
 
   const historicalReferenceDisclosure = slot === "opening"

@@ -340,6 +340,7 @@ describe("坏包不改旧档案", () => {
           },
           lesson3Context: null,
           promptConfirmedAt: null,
+          lesson4Context: null,
         },
         {
           id: "legacy-open-v1",
@@ -356,6 +357,7 @@ describe("坏包不改旧档案", () => {
           lesson2Context: null,
           lesson3Context: null,
           promptConfirmedAt: null,
+          lesson4Context: null,
         },
       ],
       selectedVersions: { "character-reference": "ref-v1", opening: "legacy-open-v1" },
@@ -422,7 +424,7 @@ describe("坏包不改旧档案", () => {
     if (!packed.ok) return
 
     const unpacked = await readCqpackArchive(packed.bytes, NOW)
-    expect(unpacked.portfolio.schemaVersion).toBe(3)
+    expect(unpacked.portfolio.schemaVersion).toBe(4)
     expect(unpacked.portfolio.lesson3?.panels.opening.sceneDescription).toBe("起格草稿描述")
     expect(unpacked.portfolio.lesson3?.versionPromptReviews["legacy-open-v1"]).toEqual({
       status: "supplemented",
@@ -440,8 +442,8 @@ describe("坏包不改旧档案", () => {
     expect(unpacked.preview.developmentVersionCount).toBe(0)
     expect(unpacked.preview.referenceVersionCount).toBe(1)
 
-    // 未来 schemaVersion: 4 的包必须报 future 错误且不写库
-    const futureBytes = utf8(JSON.stringify({ ...active, schemaVersion: 4 }))
+    // 高于当前 v4 的包必须报 future 错误且不写库
+    const futureBytes = utf8(JSON.stringify({ ...active, schemaVersion: 5 }))
     const futureSha = await sha256Hex(futureBytes)
     const futureZip = zipSync({
       "manifest.json": strToU8(JSON.stringify({

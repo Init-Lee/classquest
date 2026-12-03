@@ -391,7 +391,9 @@ export class Module2PortfolioRepository {
         throw new Module2PersistenceError("missing", "档案库存中有图片未能在本机找到", missing)
       }
       ctx.request(portfolioStore.get(portfolio.id), (existing: { revision?: unknown } | undefined) => {
-        const previous = typeof existing?.revision === "number" ? existing.revision : 0
+        const previous = typeof existing?.revision === "number" && Number.isSafeInteger(existing.revision) && existing.revision >= 0
+          ? existing.revision
+          : 0
         const revision = Math.max(previous, portfolio.revision) + 1
         ctx.request(portfolioStore.put({ ...portfolio, revision }))
         if (activate) {

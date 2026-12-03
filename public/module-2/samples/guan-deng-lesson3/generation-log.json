@@ -4,64 +4,64 @@
   "note": "教学素材制作记录；不是学生实际生成历史。中文课堂提示词模板另列，不冒充制作本文件时的原始提示词。",
   "existing": [
     {
-      "asset": "linhe-reference.png",
+      "asset": "linhe-reference.jpg",
       "prompt": null,
       "note": "复用课时2简背景角色参考图；本包未取得其原始制作提示词。"
     },
     {
-      "asset": "development-clear.png",
+      "asset": "development-clear.jpg",
       "prompt": "Use case illustration-story. Reference establishes exact Lin He teenage character, Uncle Chen and apartment entry. Create a NEW square comic panel in DAYTIME of the same fictional story before the nighttime visit. Same short-haired teenage Chinese Lin He in slate-blue zip jacket white shirt dark trousers stands left, listening and lowering a smartphone with blank/non-readable screen. Same adult Uncle Chen in olive jacket stands right holding bicycle and points toward the concrete apartment-entry steps. Slight shadow at bottom step but clear daytime visibility; outdoor lamp is off. Their expressions show curiosity and explanation rather than confrontation. Retain character identities and clothing, practical bicycle design, concrete stairs at building left. Eye-level medium wide composition, no overcrowding, clean expressive linework, cohesive muted comic palette like reference with daylight. One coherent moment. No text, no labels, no speech bubbles, no watermark. Square full bleed.",
-      "note": "与上游comic-panel-02.png的SHA一致；原制作prompt来自image-prompts.json的panel02，历史参考图panel03已附于provenance，不是本轮character-reference。",
+      "note": "与上游comic-panel-02.jpg的SHA一致；原制作prompt来自image-prompts.json的panel02，历史参考图panel03已附于provenance，不是本轮character-reference。",
       "inputs": [
-        "provenance/upstream-panel03.png"
+        "provenance/upstream-panel03.jpg"
       ]
     },
     {
-      "asset": "provenance/opening-original-warm.png",
+      "asset": "provenance/opening-original-warm.jpg",
       "prompt": "Use case illustration-story. Reference image establishes the exact recurring character Lin He and comic drawing style. Create a NEW square panel from the same fictional story at an earlier moment, not the exterior location. Inside Lin He's small second-floor bedroom late at night. Same 13-year-old Chinese student, short black hair, round youthful face, slate-blue zip jacket white shirt dark trousers. Lin He stands beside the window pulling curtains together but a narrow hard strip of white streetlamp light leaks through and falls brightly across the pillow of a neatly made simple bed. Bedside lamp is OFF. Tired mildly frustrated expression, gaze toward the illuminated pillow. Establish a plausible bedroom layout for reuse at the ending. Cool nighttime blue, controlled warm highlights, clear expressive ink outlines, same mature classroom comic style as reference. The pillow and light leak must be obvious. One moment only. No phone screen writing, no text, no bubbles, no letters, no watermark. Square full bleed.",
       "inputs": [
-        "provenance/upstream-panel03.png"
+        "provenance/upstream-panel03.jpg"
       ],
       "note": "旧卧室图原制作提示词；本轮据原文调整为白光。"
     },
     {
-      "asset": "provenance/upstream-panel03.png",
+      "asset": "provenance/upstream-panel03.jpg",
       "prompt": "Use case: illustration-story. Create ONE square comic panel for a Chinese Grade 7 classroom fictional teaching example titled \"关灯这件事\" (no text in image). Clean expressive ink outlines with flat muted colors, warm editorial comic quality, clear readable scene at projector scale.\nNight outside an ordinary contemporary Shanghai residential apartment entry. Main character Lin He: 13-year-old Chinese student with short straight black hair, round youthful face, slate-blue zip jacket over a white shirt, dark trousers, white sneakers. Lin He crouches at lower center-left next to the bottom concrete step, noticing that its edge is hidden in the shadow of parked bicycles. At center-right stands neighbor Uncle Chen, about 45, short dark hair, olive jacket, dark trousers, gently holding one practical bicycle. Keep three clearly visible steps, bicycles at side, not blocking the student's face. A tall streetlamp at upper right is switched ON; its light misses the bottom step because bicycle shadows fall over it. The ground remains sufficiently visible to understand the action. In the background upper left, a second-floor bedroom window is noticeably lit by spill from the same streetlamp. The story fact must be visually legible: lamp is ON, bedroom window overly lit, bottom step edge still in shadow. Lin He is looking closely at the step, Uncle Chen points toward it. Natural anatomy with correct hands, feet and bicycle. Single coherent moment and composition. No speech bubbles, no writing, no labels, no numbers, no watermark. Square 1024x1024 composition, full bleed. This panel establishes characters for companion panels.",
       "inputs": [],
-      "note": "上游夜访台阶底图，与comic-panel-03.png的SHA一致，仅供制作追溯。"
+      "note": "上游夜访台阶底图，与comic-panel-03.jpg的SHA一致，仅供制作追溯。"
     }
   ],
   "edits": [
     {
-      "asset": "opening-clear.png",
+      "asset": "opening-clear.jpg",
       "actualPrompt": "Use case: lighting-weather. Asset type: Chinese middle-school comic teaching example, single square panel. Edit target: supplied bedroom comic. Change only the color of the outdoor streetlamp and its beam/reflections from warm yellow/orange to neutral cool white (#F4F7FB). Keep EXACT same boy with short black hair, navy zip jacket, light crew-neck shirt and black trousers, holding curtains, same face, pose, composition, room furniture, dark night blue palette, bed and clearly visible bright white stripe on pillow. Outdoor streetlight visible through curtain gap. Desk lamp remains OFF. The story is outdoor light disturbing rest despite closing curtains. Preserve the detailed hand-drawn comic style and all layout. No text, letters, bubbles, labels, border or watermark. One square image, not a collage.",
       "inputs": [
-        "provenance/opening-original-warm.png"
+        "provenance/opening-original-warm.jpg"
       ],
       "curatedUse": "起：正式示范"
     },
     {
-      "asset": "development-wrong-time.png",
+      "asset": "development-wrong-time.jpg",
       "actualPrompt": "Use case: lighting-weather. Asset type: single square narrative comic panel for classroom teaching. Image1 is edit target, image2 is character identity reference. Transform ONLY daylight scene into night while preserving the exact two characters, their positions and actions, bicycle, building entrance and stairs. Keep main boy identical to reference: short black hair, navy zip jacket with light trim, light crew neck shirt, black trousers, grey sneakers. Boy stands holding his phone down at his side, pausing his reply, looks at the step the man points to. Adult man in olive jacket holds bicycle with one hand and points at a concrete step with the other. Remove boy's backpack strap if present. Dark night blue ambient (#152238), grey shadows (#5A6570), neutral cool white light (#F4F7FB) from visible outdoor streetlamp on right. Lamp lights walkway but the entrance step edge is in shadow, still visibly identifiable; illustration must remain legible on classroom projector, faces visible, not pitch black. Windows may show faint neutral-white indoor light, no orange cast. Same detailed ink-and-color comic style, same apartment, not photorealistic. Single visible moment, boy standing NOT crouching. No speech bubbles, lettering, captions, logos or watermark. One square image, not a collage.",
       "inputs": [
-        "development-clear.png",
-        "linhe-reference.png"
+        "development-clear.jpg",
+        "linhe-reference.jpg"
       ],
       "curatedUse": "承：时间误置反例；原文明确下午，不能用作正式承"
     },
     {
-      "asset": "opening-too-close.png",
+      "asset": "opening-too-close.jpg",
       "actualPrompt": "Use case: precise-object-edit. Asset type: deliberately incomplete comic teaching contrast. Edit target: supplied night bedroom image. Change ONLY camera framing to a much closer waist-up portrait of the same boy beside the same curtain. Keep boy's identical face, short black hair, navy jacket, light shirt, troubled expression and hand pulling curtain; keep same dark blue night palette and comic drawing style. The bed, pillow and white stripe on pillow must be completely OUTSIDE THE FRAME. A small gap in curtain with neutral-white streetlight is still visible behind him. This is purposely a nice character drawing but it loses the narrative evidence of light hitting the pillow. Do not compensate by adding any symbol of sleep, bed, moon icons or anything else. No text, captions, bubbles or watermark. Single square comic illustration.",
       "inputs": [
-        "opening-clear.png"
+        "opening-clear.jpg"
       ],
       "curatedUse": "关键画面信息缺失反例"
     },
     {
-      "asset": "development-character-drift.png",
+      "asset": "development-character-drift.jpg",
       "actualPrompt": "Use case: precise-object-edit. Asset type: deliberately mismatched character comparison for classroom comic lesson. Edit target: supplied AFTERNOON exterior panel. Preserve the same afternoon daylight, blue sky, all composition, stairway, building, man's face, man's olive jacket and pointing gesture, bicycle, boy's pose and boy's phone. Change ONLY the boy's stable appearance: change his hair from short black to straight brown chin-length with middle part, and replace navy zip jacket with muted red hooded sweatshirt (hood down). Keep same age and placement. This is an intentionally constructed counterexample to agreed short black hair and navy jacket. Do NOT change time of day, lighting, other people, actions, architecture or scene evidence. Same hand-drawn comic style. No text, labels, captions, speech balloons or watermark. Single square panel, not collage.",
       "inputs": [
-        "development-clear.png"
+        "development-clear.jpg"
       ],
       "curatedUse": "角色设定漂移反例"
     }

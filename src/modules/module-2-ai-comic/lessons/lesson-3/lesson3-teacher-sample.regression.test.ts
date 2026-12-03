@@ -145,9 +145,10 @@ function createDiskSampleFetch(overrides?: {
     const buf = readFileSync(absPath)
     const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
     const isJson = relFile.endsWith(".json")
+    const isJpeg = relFile.endsWith(".jpg") || relFile.endsWith(".jpeg")
     return new Response(bytes as Uint8Array<ArrayBuffer>, {
       status: 200,
-      headers: { "content-type": isJson ? "application/json" : "image/png" },
+      headers: { "content-type": isJson ? "application/json" : isJpeg ? "image/jpeg" : "image/png" },
     })
   }) as typeof fetch
 }
@@ -392,7 +393,7 @@ describe("课时 3 第 4 批：教师完整样例、6 图 4 对照、演示上�
     const c2 = bundle.comparisons.find(c => c.id === "C2")!
     expect(c2.layout).toBe("pair-with-reference")
     expect(c2.referenceSlot?.assetId).toBe("character-reference")
-    expect(c2.referenceSlot?.file).toBe("linhe-reference.png")
+    expect(c2.referenceSlot?.file).toBe("linhe-reference.jpg")
     expect(c2.slotsA[0]?.assetId).toBe("development-character-drift")
     expect(c2.slotsB[0]?.assetId).toBe("development-clear")
 
@@ -413,15 +414,15 @@ describe("课时 3 第 4 批：教师完整样例、6 图 4 对照、演示上�
     const openProd = bundle.productionByAssetId["opening-clear"]!
     expect(openProd.hasRetainedPrompt).toBe(true)
     expect(openProd.actualPrompt).toContain("Use case: lighting-weather")
-    expect(openProd.inputs).toEqual(["provenance/opening-original-warm.png"])
+    expect(openProd.inputs).toEqual(["provenance/opening-original-warm.jpg"])
     expect(openProd.actualPrompt).not.toBe(bundle.demo.panels.opening.promptTemplate)
 
     const devProd = bundle.productionByAssetId["development-clear"]!
     expect(devProd.hasRetainedPrompt).toBe(true)
     expect(devProd.actualPrompt).toContain("Use case illustration-story")
-    // 正式“承”的历史制作参考必须如实指向 provenance/upstream-panel03.png，绝不谎称是 linhe-reference.png
-    expect(devProd.inputs).toEqual(["provenance/upstream-panel03.png"])
-    expect(devProd.inputs).not.toContain("linhe-reference.png")
+    // 正式“承”的历史制作参考必须如实指向 provenance/upstream-panel03.jpg，绝不谎称是 linhe-reference.jpg
+    expect(devProd.inputs).toEqual(["provenance/upstream-panel03.jpg"])
+    expect(devProd.inputs).not.toContain("linhe-reference.jpg")
     expect(devProd.actualPrompt).not.toBe(bundle.demo.panels.development.promptTemplate)
 
     // 4. 核对载入内存后的版本记录与披露视图模型
@@ -461,8 +462,8 @@ describe("课时 3 第 4 批：教师完整样例、6 图 4 对照、演示上�
     const charDisc = getLesson3TeacherSampleVersionDisclosure(charVer.id, bundle)!
     const devDisc = getLesson3TeacherSampleVersionDisclosure(devVer.id, bundle)!
     expect(charDisc.actualPromptDisplay).toBe("制作提示词未留存")
-    expect(devDisc.historicalInputs).toEqual(["provenance/upstream-panel03.png"])
-    expect(devDisc.historicalNote).toContain("upstream-panel03.png")
+    expect(devDisc.historicalInputs).toEqual(["provenance/upstream-panel03.jpg"])
+    expect(devDisc.historicalNote).toContain("upstream-panel03.jpg")
   })
 
   it("A20：已有学生档案下进入教师模式、载入课时 3 样例、执行真实演示上传与演示完成、再退出教师模式，学生 IndexedDB 档案与 revision 100% 不变", async () => {
@@ -584,7 +585,7 @@ describe("课时 3 第 4 批：教师完整样例、6 图 4 对照、演示上�
     const blankDemo = createNewModule2Portfolio(undefined, NOW)
     teacherCoordinator.hydrate(blankDemo)
 
-    // 场景 1：模拟 opening-clear.png 返回 HTTP 404
+    // 场景 1：模拟 opening-clear.jpg 返回 HTTP 404
     const missingPngResult = await loadLesson3CompleteTeacherSample({
       isTeacherMode: true,
       portfolioId: blankDemo.id,
@@ -593,21 +594,21 @@ describe("课时 3 第 4 批：教师完整样例、6 图 4 对照、演示上�
       applyTeacherPortfolio: assembled => { teacherCoordinator.update(() => assembled) },
       loaderOptions: {
         fetchImpl: createDiskSampleFetch({
-          statusByRelativeFile: { "opening-clear.png": 404 },
+          statusByRelativeFile: { "opening-clear.jpg": 404 },
         }),
       },
     })
 
     expect(missingPngResult.ok).toBe(false)
     if (!missingPngResult.ok) {
-      expect(missingPngResult.missingAssets).toEqual(["opening-clear.png（正式起）"])
-      expect(missingPngResult.message).toContain("opening-clear.png（正式起）")
+      expect(missingPngResult.missingAssets).toEqual(["opening-clear.jpg（正式起）"])
+      expect(missingPngResult.message).toContain("opening-clear.jpg（正式起）")
     }
     // 教师内存必须仍保持原空白态，绝不写入残缺样例或虚报完整就绪
     expect(teacherCoordinator.getCurrent()?.lesson3).toBeNull()
     expect(teacherCoordinator.getCurrent()?.imageVersions).toHaveLength(0)
 
-    // 场景 2：模拟 development-clear.png 被静默替换成另一张 PNG（SHA-256 与清单不一致 / 损坏）
+    // 场景 2：模拟 development-clear.jpg 被静默替换成另一张图片（格式/SHA-256 与清单不一致 / 损坏）
     const wrongBytesResult = await loadLesson3CompleteTeacherSample({
       isTeacherMode: true,
       portfolioId: blankDemo.id,
@@ -616,26 +617,26 @@ describe("课时 3 第 4 批：教师完整样例、6 图 4 对照、演示上�
       applyTeacherPortfolio: assembled => { teacherCoordinator.update(() => assembled) },
       loaderOptions: {
         fetchImpl: createDiskSampleFetch({
-          bodyByRelativeFile: { "development-clear.png": TINY_STUDENT_PNG },
+          bodyByRelativeFile: { "development-clear.jpg": TINY_STUDENT_PNG },
         }),
       },
     })
 
     expect(wrongBytesResult.ok).toBe(false)
     if (!wrongBytesResult.ok) {
-      expect(wrongBytesResult.missingAssets).toEqual(["development-clear.png（正式承）"])
+      expect(wrongBytesResult.missingAssets).toEqual(["development-clear.jpg（正式承）"])
     }
     expect(teacherCoordinator.getCurrent()?.lesson3).toBeNull()
 
     // 场景 3：模拟教师演示上传时预置图 404，随后网络恢复点击“重试加载”成功
     const demoFail = await prepareLesson3TeacherUploadDemoPayload("opening", {
       fetchImpl: createDiskSampleFetch({
-        statusByRelativeFile: { "opening-clear.png": 404 },
+        statusByRelativeFile: { "opening-clear.jpg": 404 },
       }),
     })
     expect(demoFail.ok).toBe(false)
     if (!demoFail.ok) {
-      expect(demoFail.missingAssets).toEqual(["opening-clear.png（正式起）"])
+      expect(demoFail.missingAssets).toEqual(["opening-clear.jpg（正式起）"])
     }
 
     const demoRetryOk = await prepareLesson3TeacherUploadDemoPayload("opening", {

@@ -1,10 +1,11 @@
 /**
  * 文件说明：模块 2 课时 2 的初始化、修改语义和派生标记。
- * 职责：只在首次进入且课时 1 真实完成时复制视觉方向；之后本课单独修改。改角色、视觉词或色值会清相关确认，但保留图片和历史提示词。小说或四句的真变化不在这里悄悄改写 context。复制配色提示词只记在本课，不回写课时 1。读回与本课更新时同步重算课时 3 派生缓存，防止残留脏完成态。
- * 更新触发：课时 2 初始化、教师讲解样例接入、失效表、复核动作、配色提示词复制记号、旧起步三色清理或完成时间规则变化时，需要同步更新本文件、lesson2-selectors.ts 与回归测试。
+ * 职责：只在首次进入且课时 1 真实完成时复制视觉方向；之后本课单独修改。改角色、视觉词或色值会清相关确认，但保留图片和历史提示词。小说或四句的真变化不在这里悄悄改写 context。复制配色提示词只记在本课，不回写课时 1。读回时按课时 1、2、3、4 的顺序重算派生缓存。
+ * 更新触发：课时 2 初始化、教师讲解样例接入、失效表、复核动作、配色提示词复制记号、旧起步三色清理、完成时间或读回串联规则变化时，需要同步更新本文件、lesson2-selectors.ts 与回归测试。
  */
 
 import { syncModule2Lesson1Flags } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
+import { syncModule2Lesson4Flags } from "@/modules/module-2-ai-comic/domains/portfolio/lesson4-update"
 import { syncModule2Lesson3Flags } from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-update"
 import {
   canonicalizeModule2Hex,
@@ -115,15 +116,17 @@ export function syncModule2Lesson2Flags(portfolio: Module2Portfolio): Module2Por
 }
 
 /**
- * 读回入口：先按版本解码（支持 v1/v2 自动迁为 v3），再重算课时 1、2、3 派生标记。
+ * 读回入口：先按版本解码（v1/v2/v3 逐级迁到 v4），再重算课时 1、2、3、4 派生标记。
  * 不使用当前时间补历史完成时间。解码失败时没有档案可返回，调用方不得新建空档案覆盖。
  */
 export function readModule2Portfolio(input: unknown): Module2DecodeResult {
   const decoded = decodeModule2Portfolio(input)
   if (!decoded.ok) return decoded
-  const published = syncModule2Lesson3Flags(
-    syncModule2Lesson2Flags(
-      syncModule2Lesson1Flags(decoded.value, decoded.value.updatedAt, { stampCompletedAt: false }),
+  const published = syncModule2Lesson4Flags(
+    syncModule2Lesson3Flags(
+      syncModule2Lesson2Flags(
+        syncModule2Lesson1Flags(decoded.value, decoded.value.updatedAt, { stampCompletedAt: false }),
+      ),
     ),
   )
   return { ok: true, value: published }

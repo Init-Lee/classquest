@@ -1,8 +1,8 @@
 /**
  * 文件说明：模块 2 学习档案与单一保存队列 Provider。
- * 职责：从本机数据库读取活动档案、学生首次进入课时 1 时按需创建空草稿档案；通过保存协调器提供乐观更新、串行保存、flush、重试、原子替换，以及课时 2 参考图与课时 3 起承漫画图的上传捕获冻结和已准备图片提交，并发布 saveState；
+ * 职责：从本机数据库读取活动档案、学生首次进入课时 1 时按需创建空草稿档案；通过保存协调器提供乐观更新、串行保存、flush、重试、原子替换，以及课时 2 参考图、课时 3 起承图和课时 4 转合图的上传捕获冻结和已准备图片提交，并发布 saveState；当读取异常（loadError）后通过导入学习包或重置本机记录恢复时同步清理错误锁定；
  *       教师讲解模式使用独立内存档案、内存图片和内存缩略图，不碰学生数据库；替换/清除学生档案在教师模式下一律 no-op，退出或重置教师模式时使旧演示在途上传作废并释放内存图片。
- * 更新触发：模块 2 状态容器字段、仓库边界、课时 2/3 图片上传捕获与提交入口、教师内存图片暂存与隔离释放、最终确认发布时机、阶段快照读取当前内存档案、首次建档策略或保存状态展示变化时，需要同步更新本文件。
+ * 更新触发：模块 2 状态容器字段、仓库边界、课时 2/3/4 图片上传捕获与提交入口、教师内存图片暂存与隔离释放、最终确认发布时机、阶段快照读取当前内存档案、读取异常自救恢复、首次建档策略或保存状态展示变化时，需要同步更新本文件。
  */
 /* eslint-disable react-refresh/only-export-components */
 
@@ -13,12 +13,17 @@ import {
   type Module2Lesson3UploadInput,
 } from "@/modules/module-2-ai-comic/domains/portfolio/image-versions"
 import {
+  captureModule2Lesson4PanelUpload,
+  type Module2Lesson4PanelUploadRequest,
+} from "@/modules/module-2-ai-comic/features/assets/upload-lesson4-panel-image"
+import {
   MODULE2_IMAGE_STUDENT_MESSAGES,
   module2ImageResult,
   type Module2ImageSubmitResult,
   type Module2ImageUploadCapture,
   type Module2Lesson2ImageUploadCapture,
   type Module2Lesson3ImageUploadCapture,
+  type Module2Lesson4ImageUploadCapture,
   type PreparedModule2Image,
 } from "@/modules/module-2-ai-comic/domains/portfolio/image-submit"
 import {
@@ -76,12 +81,18 @@ interface Module2ContextValue {
     slot?: ImageSlot
     note?: string
     toolLabel?: string
+    /** 默认 true。课时 4 新传参考图时传 false，避免改写课时 2 的当前选图。 */
+    activate?: boolean
   }) => { ok: true; capture: Module2Lesson2ImageUploadCapture } | { ok: false; message: string }
   /** 课时 3：点击“确认记录并保存这张”时校验并冻结起/承槽位、实际提示词、确认时间、实际附图与上下文快照（学生与教师演示共用）。 */
   captureLesson3PanelImageUpload: (
     input: Module2Lesson3PanelCaptureInput,
   ) => { ok: true; capture: Module2Lesson3ImageUploadCapture } | { ok: false; message: string }
-  /** 提交一张已经准备好的图片（支持课时 2 与课时 3，按会话写入本机库或教师内存库）。页面不要自己写数据库。 */
+  /** 课时 4：点击保存转/合图片时冻结轮次、实际提示词和勾选来源。开始新一轮时先写回当前会话。 */
+  captureLesson4PanelImageUpload: (
+    input: Module2Lesson4PanelUploadRequest,
+  ) => { ok: true; capture: Module2Lesson4ImageUploadCapture } | { ok: false; message: string }
+  /** 提交一张已经准备好的图片（支持课时 2、3、4，按会话写入本机库或教师内存库）。页面不要自己写数据库。 */
   submitPreparedImage: (prepared: PreparedModule2Image, capture: Module2ImageUploadCapture) => Promise<Module2ImageSubmitResult>
   /** 课时 2 兼容别名：等价于 submitPreparedImage。 */
   submitPreparedReferenceImage: (prepared: PreparedModule2Image, capture: Module2ImageUploadCapture) => Promise<Module2ImageSubmitResult>
@@ -226,6 +237,8 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
     return runModule2StudentArchiveMutation(isTeacherMode, async () => {
       const replaced = await coordinator.replace(next, assets)
       setPortfolio(hydrateFlags(replaced))
+      setLoadError(null)
+      setSaveStatus(IDLE_STATUS)
     })
   }, [coordinator, isTeacherMode])
 
@@ -233,6 +246,7 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
     return runModule2StudentArchiveMutation(isTeacherMode, async () => {
       await coordinator.clear()
       setPortfolio(null)
+      setLoadError(null)
       setSaveStatus(IDLE_STATUS)
     })
   }, [coordinator, isTeacherMode])
@@ -254,7 +268,7 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
     return getTeacherCoordinator().holdMemoryAsset(asset)
   }, [getTeacherCoordinator, isTeacherMode])
 
-  const captureReferenceImageUpload = useCallback((input: { prompt: string; slot?: ImageSlot; note?: string; toolLabel?: string }) => {
+  const captureReferenceImageUpload = useCallback((input: { prompt: string; slot?: ImageSlot; note?: string; toolLabel?: string; activate?: boolean }) => {
     const target = activeCoordinator()
     const current = target.getCurrent()
     const lesson2Context = current ? captureModule2Lesson2UploadContext(current) : null
@@ -270,7 +284,7 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
         note: input.note ?? "",
         toolLabel: input.toolLabel ?? "",
         referenceAssetIds: [],
-        activate: true,
+        activate: input.activate ?? true,
         sourceSnapshotId: lesson2Context.sourceSnapshotId,
         lesson2Context,
       }),
@@ -294,6 +308,20 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
       ok: true as const,
       capture: target.createImageCapture(frozen.value),
     }
+  }, [activeCoordinator])
+
+  const captureLesson4PanelImageUpload = useCallback((input: Module2Lesson4PanelUploadRequest) => {
+    const target = activeCoordinator()
+    const result = captureModule2Lesson4PanelUpload({
+      getCurrent: () => target.getCurrent(),
+      createImageCapture: value => target.createImageCapture(value),
+      commitPortfolio: portfolio => {
+        target.update(() => portfolio)
+      },
+    }, input)
+    if (isTeacherModeRef.current) setDemoPortfolio(target.getCurrent())
+    else setPortfolio(target.getCurrent())
+    return result
   }, [activeCoordinator])
 
   const submitPreparedImage = useCallback(async (prepared: PreparedModule2Image, capture: Module2ImageUploadCapture) => {
@@ -384,6 +412,7 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
       clearStudentPortfolio,
       captureReferenceImageUpload,
       captureLesson3PanelImageUpload,
+      captureLesson4PanelImageUpload,
       submitPreparedImage,
       submitPreparedReferenceImage,
       trackImageWork,

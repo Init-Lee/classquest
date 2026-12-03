@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 已准备图片的上传捕获判别联合、提交参数与学生端提示短句定义。
- * 职责：在领域层定义“事务外图片准备”与“保存协调器原子提交”之间的数据契约，用 origin 判别联合严格区分课时 2 参考图上传（lesson2-upload）与课时 3 起承漫画图上传（lesson3-upload），确保 Provider 与协调器不依赖图片准备服务实现。
- * 更新触发：图片上传捕获字段、判别来源（origin）、课时 2/3 生成上下文载荷、提交结果结构或学生可见四句短句变化时，需要同步更新本文件、image-versions.ts、module2-save-coordinator.ts 与相关回归测试。
+ * 职责：在领域层定义“事务外图片准备”与“保存协调器原子提交”之间的数据契约，用 origin 判别联合区分课时 2 参考图、课时 3 起承图和课时 4 转合图，确保 Provider 与协调器不依赖图片准备服务实现。
+ * 更新触发：图片上传捕获字段、判别来源（origin）、课时 2/3/4 生成上下文载荷、提交结果结构或学生可见短句变化时，需要同步更新本文件、image-versions.ts、module2-save-coordinator.ts 与相关回归测试。
  */
 
 import type {
@@ -10,6 +10,8 @@ import type {
   Lesson2GenerationContext,
   Lesson3GenerationContext,
   Lesson3PanelSlot,
+  Lesson4GenerationContext,
+  Lesson4PanelSlot,
   Module2Portfolio,
   Module2StoredAsset,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
@@ -39,7 +41,7 @@ export interface PreparedModule2Image {
 
 export type Module2ImageSession = "student" | "teacher"
 
-export type Module2ImageUploadOrigin = "lesson2-upload" | "lesson3-upload"
+export type Module2ImageUploadOrigin = "lesson2-upload" | "lesson3-upload" | "lesson4-upload"
 
 /** 点击上传时冻结的公共协调器令牌与基础元数据。准备完成后再拿它核对，不能改用准备结束时的新草稿。 */
 export interface Module2ImageUploadCaptureBase {
@@ -76,10 +78,19 @@ export interface Module2Lesson3ImageUploadCapture extends Module2ImageUploadCapt
   lesson3Context: Lesson3GenerationContext
 }
 
+/** 课时 4 上传捕获分支（仅限转 turn / 合 ending，上下文里同时留下可用参考和实际勾选）。 */
+export interface Module2Lesson4ImageUploadCapture extends Module2ImageUploadCaptureBase {
+  origin: "lesson4-upload"
+  slot: Lesson4PanelSlot
+  promptConfirmedAt: string
+  lesson4Context: Lesson4GenerationContext
+}
+
 /** 按课时来源区分的图片上传捕获判别联合。 */
 export type Module2ImageUploadCapture =
   | Module2Lesson2ImageUploadCapture
   | Module2Lesson3ImageUploadCapture
+  | Module2Lesson4ImageUploadCapture
 
 /**
  * 协调器 createImageCapture 的输入判别联合：
@@ -98,9 +109,15 @@ export type Module2CreateLesson3ImageCaptureInput = Omit<
   "operationId" | "portfolioId" | "generation" | "imageEpoch" | "session"
 >
 
+export type Module2CreateLesson4ImageCaptureInput = Omit<
+  Module2Lesson4ImageUploadCapture,
+  "operationId" | "portfolioId" | "generation" | "imageEpoch" | "session"
+>
+
 export type Module2CreateImageCaptureInput =
   | Module2CreateLesson2ImageCaptureInput
   | Module2CreateLesson3ImageCaptureInput
+  | Module2CreateLesson4ImageCaptureInput
 
 export type Module2ImageSubmitStatus = "saved" | "failed" | "cancelled"
 

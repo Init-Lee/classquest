@@ -543,6 +543,7 @@ describe("课时 3 路由守卫与按格闭环门禁（A02 / A03 / A04 / A11 / A
       lesson2Context: null,
       lesson3Context: null,
       promptConfirmedAt: null,
+      lesson4Context: null,
     }
     p = addModule2ImageVersion(p, legacyOpen).portfolio
     p = must(initializeModule2Lesson3(p, NOW, opts))
@@ -771,7 +772,9 @@ describe("课时 3 页面源码视觉与交互硬性契约", () => {
     )
     expect(completeCode).toContain("保存学习包")
     expect(completeCode).toContain("返回模块首页")
-    expect(completeCode).toContain("待开放")
+    expect(completeCode).toContain("进入课时 4")
+    expect(completeCode).toContain('navigate("/module/2/lesson/4")')
+    expect(completeCode).not.toContain("待开放")
   })
 
   it("第 3 关双参考图写入 referenceAssetIds 与 Lesson3VersionList 精准附图徽章联动", () => {

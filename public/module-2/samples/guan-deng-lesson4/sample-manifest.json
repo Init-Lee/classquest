@@ -1,0 +1,72 @@
+{
+  "story": "关灯这件事",
+  "notice": "角色/起/承仍引用课时 3 目录；转、台阶太亮、合使用本目录新 jpg。",
+  "images": [
+    {
+      "id": "character",
+      "label": "角色参考图",
+      "alt": "林禾短黑发，深蓝拉链外套，浅色上衣。",
+      "publicUrl": "/module-2/samples/guan-deng-lesson3/linhe-reference.jpg",
+      "mime": "image/jpeg",
+      "bytes": 185048,
+      "sha256": "564d6bb89631c6b1c687b6175333c32c8597f870f0f2b747d330f0bd4432d6d3",
+      "width": 1254,
+      "height": 1254
+    },
+    {
+      "id": "opening",
+      "label": "第1格 · 起",
+      "alt": "夜间卧室。林禾拉紧窗帘，枕头上仍有一道白光。",
+      "publicUrl": "/module-2/samples/guan-deng-lesson3/opening-clear.jpg",
+      "mime": "image/jpeg",
+      "bytes": 346511,
+      "sha256": "5ad79c8b04c3137dedf8b85f87d122f4073cda88986c242210b44a085fc4bb20",
+      "width": 1254,
+      "height": 1254
+    },
+    {
+      "id": "development",
+      "label": "第2格 · 承",
+      "alt": "第二天下午，陈叔叔扶着自行车指向台阶，林禾放低手机。",
+      "publicUrl": "/module-2/samples/guan-deng-lesson3/development-clear.jpg",
+      "mime": "image/jpeg",
+      "bytes": 767148,
+      "sha256": "4ce1c3ac605a84b9cd10a86fb6c9b102543a4cd844920a43856c1a5e8931bbf1",
+      "width": 1254,
+      "height": 1254
+    },
+    {
+      "id": "turn",
+      "label": "第3格 · 转",
+      "alt": "林禾蹲下看最下面一级。右上路灯亮着，自行车的影子盖住了台阶边沿。",
+      "publicUrl": "/module-2/samples/guan-deng-lesson4/turn-clear.jpg",
+      "mime": "image/jpeg",
+      "bytes": 671041,
+      "sha256": "1526810bf3e1d45c1983cf7f03a6ab067d393a212a4e07404058083356e02d9c",
+      "width": 1254,
+      "height": 1254
+    },
+    {
+      "id": "turn-bright",
+      "label": "第3格 · 台阶太亮的对照",
+      "alt": "林禾和陈叔叔姿势相同，三级台阶均受冷白光照亮，最低一级的棱线清晰。",
+      "publicUrl": "/module-2/samples/guan-deng-lesson4/turn-bright.jpg",
+      "mime": "image/jpeg",
+      "bytes": 672145,
+      "sha256": "3534d96964c032c31eaec17845b367a8a6eb1c9120ef2c4faa6d1e7ea9048aa3",
+      "width": 1254,
+      "height": 1254
+    },
+    {
+      "id": "ending",
+      "label": "第4格 · 合",
+      "alt": "窗缝留着冷白微光。林禾微笑着把手机屏幕朝下放在桌上，看向已无刺眼光带的枕头。",
+      "publicUrl": "/module-2/samples/guan-deng-lesson4/ending-clear.jpg",
+      "mime": "image/jpeg",
+      "bytes": 308546,
+      "sha256": "2fc07e2c3dda42fdbe7ba1f9b1bca94e850cabaa71c2d208031011c5a04d10b6",
+      "width": 1254,
+      "height": 1254
+    }
+  ]
+}

@@ -12,99 +12,99 @@
   "images": [
     {
       "id": "character-reference",
-      "file": "linhe-reference.png",
+      "file": "linhe-reference.jpg",
       "label": "参考图",
       "alt": "简背景下的教学角色：短黑发、深蓝拉链外套、浅色圆领上衣、黑裤。",
       "primary": true,
-      "mime": "image/png",
+      "mime": "image/jpeg",
       "width": 1254,
       "height": 1254,
-      "bytes": 1319127,
-      "sha256": "e9e77e03d4698d8dd0a99d66182db2dd361b1ebe799599524d16d43ae107066c"
+      "bytes": 185048,
+      "sha256": "564d6bb89631c6b1c687b6175333c32c8597f870f0f2b747d330f0bd4432d6d3"
     },
     {
       "id": "opening-clear",
-      "file": "opening-clear.png",
+      "file": "opening-clear.jpg",
       "label": "正式起",
       "alt": "夜间卧室，主人公拉窗帘并看向床，白光从帘缝漏入，落在枕头上。",
       "primary": true,
-      "mime": "image/png",
+      "mime": "image/jpeg",
       "width": 1254,
       "height": 1254,
-      "bytes": 1862962,
-      "sha256": "0511b74bd008e9f9fa37e3cb403a9af5e7361a543ed66deaa604132bdcace1d9"
+      "bytes": 346511,
+      "sha256": "5ad79c8b04c3137dedf8b85f87d122f4073cda88986c242210b44a085fc4bb20"
     },
     {
       "id": "development-clear",
-      "file": "development-clear.png",
+      "file": "development-clear.jpg",
       "label": "正式承",
       "alt": "下午楼门口，深蓝外套主人公放低手机，陈叔叔扶自行车并指向台阶。",
       "primary": true,
-      "mime": "image/png",
+      "mime": "image/jpeg",
       "width": 1254,
       "height": 1254,
-      "bytes": 2897893,
-      "sha256": "cbc1964f3cc2017fa8c29ee8977d714fdbb8704514fc54826ff76e77894f1871"
+      "bytes": 767148,
+      "sha256": "4ce1c3ac605a84b9cd10a86fb6c9b102543a4cd844920a43856c1a5e8931bbf1"
     },
     {
       "id": "opening-too-close",
-      "file": "opening-too-close.png",
+      "file": "opening-too-close.jpg",
       "label": "信息缺失反例",
       "alt": "近景只看到拉窗帘的人物，床和枕头位于画外，无法直接看到光影响休息。",
       "primary": true,
-      "mime": "image/png",
+      "mime": "image/jpeg",
       "width": 1254,
       "height": 1254,
-      "bytes": 1893764,
-      "sha256": "c12506511ea17702c49757100db4d39bb7e8293c6d06f40e05d9f413f8d6cd45"
+      "bytes": 362417,
+      "sha256": "4c07b2d7b8df1b40075b4453d19c75050a386f45bae0e385823ac686956b6cc3"
     },
     {
       "id": "development-character-drift",
-      "file": "development-character-drift.png",
+      "file": "development-character-drift.jpg",
       "label": "角色漂移反例",
       "alt": "同样的下午楼门口场景，主人公却变为较长棕发和红色卫衣。",
       "primary": true,
-      "mime": "image/png",
+      "mime": "image/jpeg",
       "width": 1254,
       "height": 1254,
-      "bytes": 2803165,
-      "sha256": "01c6bc20b42d487fa8e5b326088cf861c19b7694f022a2817410a842ce5c2b86"
+      "bytes": 731337,
+      "sha256": "936f252647e13d04d84f17647c60d206430cb66aedc5b354214c1d61732e80d9"
     },
     {
       "id": "development-wrong-time",
-      "file": "development-wrong-time.png",
+      "file": "development-wrong-time.jpg",
       "label": "时段误置反例",
       "alt": "楼门口相同人物动作被画成夜间，路灯已亮，与原作承的下午不符。",
       "primary": true,
-      "mime": "image/png",
+      "mime": "image/jpeg",
       "width": 1254,
       "height": 1254,
-      "bytes": 2629590,
-      "sha256": "8e5732ad53afdc685fdd5a6ba08b1f2fc2c21736643a013572cbf79b065473b9"
+      "bytes": 616181,
+      "sha256": "965c09b14a1cd6dc2ea030c166da0d8899f8ea769e445af97c00287bc0a5bc7c"
     },
     {
       "id": "opening-original-warm",
-      "file": "provenance/opening-original-warm.png",
+      "file": "provenance/opening-original-warm.jpg",
       "label": "制作来源",
       "alt": "原课堂卧室图，带偏暖的灯光；本轮将灯光调整为原文中的白光。",
       "primary": false,
-      "mime": "image/png",
+      "mime": "image/jpeg",
       "width": 1254,
       "height": 1254,
-      "bytes": 1900635,
-      "sha256": "f43926336645f671808beb79036c4202edae0f561c88b5065a2b6644d7add255"
+      "bytes": 356590,
+      "sha256": "a6137083e6c5765f20551747a810e45f4455e95b3d5e27c8bc801f95bef9ceef"
     },
     {
       "id": "upstream-panel03",
-      "file": "provenance/upstream-panel03.png",
+      "file": "provenance/upstream-panel03.jpg",
       "label": "历史制作参考",
       "alt": "上游转的夜访台阶图，用于原起承图制作时的角色和风格参考；不是本课正式承。",
       "primary": false,
-      "mime": "image/png",
+      "mime": "image/jpeg",
       "width": 1254,
       "height": 1254,
-      "bytes": 2632651,
-      "sha256": "f64b4042bcef91937f0f7e1e2f3e9e00a7b315631049323123dc7abf193c912d"
+      "bytes": 672780,
+      "sha256": "8f24464fe36b6fa6a703da1d7422d3ae029ecb46615368c88bebe4f3bb614296"
     }
   ]
 }

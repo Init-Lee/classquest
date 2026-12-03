@@ -1,6 +1,6 @@
 /**
  * 文件说明：模块 2 首页中间主按钮的续学状态计算纯函数。
- * 职责：依据课时 1、课时 2、课时 3 的真实门禁重算结果决定首页主按钮文案、跳转路径与当前关卡提示（课时 2 完成后提示「开始课时 3」；课时 3 进行中提示「继续学习」进入最远可进关卡；课时 3 完成后提示「查看课时 3」进入第 4 关）；绝不相信伪造的 completed 缓存，也不指向尚未开放的课时 4—6。
+ * 职责：依据课时 1—4 的真实门禁重算结果决定首页主按钮文案、跳转路径与当前关卡提示。课时 3 完成后提示「开始课时 4」；课时 4 进行中提示「继续学习」并说明第几关；课时 4 完成后提示「查看课时 4」。绝不相信伪造的 completed 缓存，也不指向尚未开放的课时 5—6。
  * 更新触发：当首页主按钮文案、续学关卡定位规则、课时完成口径或后续课时开放范围变化时，需要同步更新本文件与 module2-home-continue.regression.test.ts。
  */
 
@@ -17,6 +17,10 @@ import {
   getModule2Lesson3FurthestStep,
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-selectors"
 import {
+  computeModule2Lesson4Gates,
+  getModule2Lesson4FurthestStep,
+} from "@/modules/module-2-ai-comic/domains/portfolio/lesson4-selectors"
+import {
   MODULE2_FOUR_PARTS,
   type Module2Portfolio,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
@@ -30,6 +34,8 @@ export interface Module2HomeContinue {
     | "查看课时 2"
     | "开始课时 3"
     | "查看课时 3"
+    | "开始课时 4"
+    | "查看课时 4"
   path: string
   /** 进行中时说明当前关；还没开始或本课已完成时为空。 */
   hint: string | null
@@ -52,10 +58,21 @@ function hasModule2Lesson1Started(portfolio: Module2Portfolio): boolean {
   return false
 }
 
-/** 首页中间主按钮。当前开放课时 1—3，课时 4—6 未开放。 */
+/** 首页中间主按钮。当前开放课时 1—4，课时 5—6 未开放。 */
 export function resolveModule2HomeContinue(portfolio: Module2Portfolio | null): Module2HomeContinue {
+  if (computeModule2Lesson4Gates(portfolio).completed) {
+    return { label: "查看课时 4", path: "/module/2/lesson/4/step/4", hint: null }
+  }
+  if (portfolio?.lesson4) {
+    const step = getModule2Lesson4FurthestStep(portfolio)
+    return {
+      label: "继续学习",
+      path: `/module/2/lesson/4/step/${step}`,
+      hint: `当前在课时 4 第 ${step} 关`,
+    }
+  }
   if (computeModule2Lesson3Gates(portfolio).completed) {
-    return { label: "查看课时 3", path: "/module/2/lesson/3/step/4", hint: null }
+    return { label: "开始课时 4", path: "/module/2/lesson/4", hint: null }
   }
   if (portfolio?.lesson3) {
     const step = getModule2Lesson3FurthestStep(portfolio)

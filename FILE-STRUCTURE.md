@@ -21,7 +21,7 @@ classquest/
 │   ├── teacher-console/            # 模块 4 课时 5/课时 6 教师控制台，独立挂载 /teacher/*
 │   ├── modules/                    # 独立课程模块
 │   │   ├── module-1-ai-story/
-│   │   ├── module-2-ai-comic/          # 建设中：课时 1—3 已开放，课时 4—6 未开放，/module/2
+│   │   ├── module-2-ai-comic/          # 建设中：课时 1—4 已开放，课时 5—6 与 /module/2/comic 未开放，/module/2
 │   │   ├── module-3-ai-science-station/
 │   │   └── module-4-ai-info-detective/
 │   └── shared/                     # 业务无关 UI 与纯工具
@@ -165,5 +165,5 @@ import { SomeModule3Component } from '@/modules/module-3-ai-science-station/...'
 - 上一课时里程碑：`module4-lesson6-v0.7.6`（课时 6 功能合入）、`module4-lesson5-v0.7.5`（课时 5 Live Lesson Session 联调闭环）。
 - 模块 4 当前已建立独立 app / domains / infra / lessons 结构，课时 1-6 已开放；课时 4 可联调 peer-review / moderation / SQLite routes；课时 5 已完成 Live Lesson Session 学生端四步流与教师控制台同步课堂收口；课时 6 已完成教师端发布审核与统计、学生端三步流和匿名访客公共挑战。
 - 模块 1 已建立独立 app / domains / infra / lessons 结构，固定六课时；课时 1—6 已开放，并接入独立 IndexedDB、version 1 继续学习包、课时阶段快照与模块内教师讲解模式。`/module/1/story` 是派生的「我的小说」，不是第七课。课时 6 已收口，可打包 OSS。可读小说页可下载 TXT、Markdown、HTML 整篇作品；未完成课时 6 时首页不显示「我的小说」按钮。阶段 5 已收口，可打包 OSS。
-- 模块 2（AI 四格漫画）建设中：课时 1—3 已开放。档案 schema v3（v1→v2→v3 逐级迁移，高于 v3 拒绝并保留旧档案）；数据库名仍是 `classquest-module2-v1`；`.cqpack` 容器仍是 version 1。课时 1、2、3 完成后可下载阶段快照（不能恢复进度）。教师样例在 `public/module-2/samples/guan-deng/` 与 `guan-deng-lesson3/`，不写入学生资产。与模块 1 只通过小说文件契约连接，不 import 模块 1 业务代码。课时 4—6 与 `/module/2/comic` 仍未开放。
+- 模块 2（AI 四格漫画）建设中：课时 1—4 已开放。档案 schema v4（v1→v2→v3→v4 逐级迁移，高于 v4 拒绝且不覆盖当前档案）；数据库名仍是 `classquest-module2-v1`；`.cqpack` 容器仍是 version 1。课时 1—4 完成后可下载阶段快照（不能恢复进度，继续学习用保存/导入学习包）。课时 4 是「画出转和合」：明确转合任务、画第 3 格转、画第 4 格合、四格连读 Check 1。教师样例在 `public/module-2/samples/guan-deng/`、`guan-deng-lesson3/`、`guan-deng-lesson4/`。课时 4 的转、台阶太亮、合是本目录 jpg；角色、起、承引用课时 3 的 jpg。母版在 `image-originals/module-2/`，不进 dist。与模块 1 只通过小说文件契约连接，不 import 模块 1 业务代码。课时 5—6 与 `/module/2/comic` 仍未开放。
 

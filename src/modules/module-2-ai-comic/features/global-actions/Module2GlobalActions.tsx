@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 顶栏全局学习包操作。
- * 职责：学生模式在同一行提供小号的保存学习包、导入学习包和重置。导入前预览身份、小说、课时 1/2/3 状态、角色参考图版本数、起承选图概况及起承漫画版本数，确认后才替换本机作品。重置前确认，确认后只清除模块二当前档案。教师讲解模式不显示这三颗，也不执行导入或重置。
- * 更新触发：学习包导出顺序、导入预览、点击或拖入读文件、覆盖提示、重置确认文案、教师模式按钮规则或给学生看的文案变化时，需要同步更新本文件。
+ * 职责：学生模式在同一行提供小号的保存学习包、导入学习包和重置。导入前预览身份、小说、课时 1—4 状态、角色参考图版本数、起承转合选图概况及漫画版本数，确认后才替换本机作品。重置前确认，确认后只清除模块二当前档案；当本机记录读取报错（loadError）时仍开放导入学习包与重置自救通道。教师讲解模式不显示这三颗，也不执行导入或重置。
+ * 更新触发：学习包导出顺序、导入预览、点击或拖入读文件、覆盖提示、重置确认文案、读取异常自救可用性、教师模式按钮规则或给学生看的文案变化时，需要同步更新本文件。
  */
 
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react"
@@ -76,6 +76,12 @@ function PreviewFacts({ preview, replacing }: { preview: LearningPackagePreview;
       "起承漫画图",
       `${preview.lesson3PanelVersionCount} 个版本（起 ${preview.openingVersionCount} / 承 ${preview.developmentVersionCount}）`,
     ],
+    ["课时 4", preview.lesson4Label],
+    ["转合选图", preview.lesson4SelectionSummary],
+    [
+      "转合漫画图",
+      `${preview.lesson4PanelVersionCount} 个版本（转 ${preview.turnVersionCount} / 合 ${preview.endingVersionCount}）`,
+    ],
   ]
   return (
     <div className="mt-3 space-y-2 text-sm">
@@ -101,7 +107,8 @@ function Diagnostic({ text }: { text: string }) {
 }
 
 export function Module2GlobalActions() {
-  const { portfolio, isTeacherMode, flushPortfolio, replaceStudentPortfolio, clearStudentPortfolio } = useModule2State()
+  const { portfolio, loadError, isTeacherMode, flushPortfolio, replaceStudentPortfolio, clearStudentPortfolio } = useModule2State()
+  const canReset = Boolean(portfolio || loadError)
   const navigate = useNavigate()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
@@ -127,7 +134,11 @@ export function Module2GlobalActions() {
   const handleSave = async () => {
     if (isTeacherMode || busy) return
     if (!portfolio) {
-      setNotice(LEARNING_PACKAGE_MESSAGES.noRecord)
+      setNotice(
+        loadError
+          ? "当前本机记录无法读取，暂时无法保存学习包；可导入已备份的学习包或重置后重新开始。"
+          : LEARNING_PACKAGE_MESSAGES.noRecord,
+      )
       setNoticeDetail("")
       return
     }
@@ -278,7 +289,7 @@ export function Module2GlobalActions() {
   }
 
   const confirmReset = async () => {
-    if (!portfolio || isTeacherMode || busy) return
+    if (!canReset || isTeacherMode || busy) return
     setBusy(true)
     setNotice("")
     setNoticeDetail("")
@@ -329,7 +340,7 @@ export function Module2GlobalActions() {
           <Button
             size="sm"
             variant="outline"
-            disabled={busy || !portfolio}
+            disabled={busy || !canReset}
             title="清除这台电脑上的模块二档案"
             onClick={() => setShowResetDialog(true)}
             className="gap-1.5 px-2 text-xs text-destructive hover:text-destructive sm:px-3"
@@ -422,7 +433,7 @@ export function Module2GlobalActions() {
               ) : pending ? (
                 <>
                   <h2 className="text-lg font-semibold text-blue-950">请确认</h2>
-                  <PreviewFacts preview={pending.preview} replacing={Boolean(portfolio)} />
+                  <PreviewFacts preview={pending.preview} replacing={Boolean(portfolio || loadError)} />
                 </>
               ) : busy ? (
                 <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -466,7 +477,9 @@ export function Module2GlobalActions() {
           <DialogHeader>
             <DialogTitle>重置模块二档案</DialogTitle>
             <DialogDescription>
-              会清除这台电脑上的模块二档案。请先保存学习包。
+              {portfolio
+                ? "会清除这台电脑上的模块二档案。请先保存学习包。"
+                : "当前本机学习记录无法读取，确认重置后会清除损坏记录以便重新开始或导入学习包。"}
             </DialogDescription>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
@@ -474,7 +487,7 @@ export function Module2GlobalActions() {
           </p>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setShowResetDialog(false)} disabled={busy}>取消</Button>
-            <Button variant="destructive" onClick={() => void confirmReset()} disabled={busy || !portfolio}>
+            <Button variant="destructive" onClick={() => void confirmReset()} disabled={busy || !canReset}>
               {busy ? <><Loader2 className="mr-1 h-4 w-4 animate-spin" />重置中...</> : "确认重置"}
             </Button>
           </DialogFooter>

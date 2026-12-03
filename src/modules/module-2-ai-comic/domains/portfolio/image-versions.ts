@@ -1,17 +1,27 @@
 /**
  * 文件说明：模块 2 图片版本构造、上传上下文捕获冻结与资产库存追加纯函数。
- * 职责：把新的图片版本连同其原图、主图、本次实际附给外部工具的参考图资产编号加入档案库存（按哈希去重，不自动改写选图指针）；提供课时 2（lesson2-upload）与课时 3（lesson3-upload）各自的上传上下文快照捕获、输入前置校验、深拷贝冻结与 v3 ImageVersion 工厂函数。不依赖任何 IO、React 或 IndexedDB。
- * 更新触发：图片版本字段、库存去重规则、课时 2/3 版本来源与生成上下文抄录规则、逐图提示词核对校验或版本编号唯一性规则变化时，需要同步更新本文件、image-submit.ts、validate.ts 与相关回归测试。
+ * 职责：把新的图片版本连同其原图、主图和实际附图资产编号加入档案库存（按哈希去重，不自动改写选图指针）；提供课时 2、3、4 的上传上下文冻结。课时 4 的 referenceAssetIds 由实际勾选来源按图片去重得到。不依赖任何 IO、React 或 IndexedDB。
+ * 更新触发：图片版本字段、库存去重规则、课时 2/3/4 版本来源与生成上下文抄录规则、出图轮次选择或版本编号唯一性规则变化时，需要同步更新本文件、image-submit.ts、validate.ts 与相关回归测试。
  */
 
 import type {
   Module2CreateLesson3ImageCaptureInput,
+  Module2CreateLesson4ImageCaptureInput,
   Module2ImageUploadCapture,
 } from "@/modules/module-2-ai-comic/domains/portfolio/image-submit"
 import {
   snapshotModule2Lesson2Settings,
   snapshotModule2Lesson2Storyboard,
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-selectors"
+import {
+  describeModule2Lesson4RoundDrift,
+  resolveModule2Lesson4UploadBasis,
+} from "@/modules/module-2-ai-comic/domains/portfolio/lesson4-update"
+import {
+  dedupeLesson4SourceAssetIds,
+  lesson4SourcePointerKey,
+  pointerFromRoundSource,
+} from "@/modules/module-2-ai-comic/domains/portfolio/lesson4-selectors"
 import {
   getModule2Lesson3EffectiveReferenceVersion,
   normalizeModule2Lesson3Text,
@@ -20,12 +30,16 @@ import {
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-selectors"
 import {
   MODULE2_LESSON3_SLOTS,
+  MODULE2_LESSON4_SLOTS,
   type AssetId,
   type ImageVersion,
   type Lesson2GenerationContext,
   type Lesson2SettingsSnapshot,
   type Lesson3GenerationContext,
   type Lesson3PanelSlot,
+  type Lesson4GenerationContext,
+  type Lesson4PanelSlot,
+  type Lesson4SourcePointer,
   type Module2Portfolio,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import { MODULE2_FIELD_LIMITS } from "@/modules/module-2-ai-comic/domains/portfolio/validate"
@@ -127,8 +141,32 @@ export function cloneModule2Lesson3GenerationContext(
   }
 }
 
+/** 深拷贝课时 4 生成上下文，隔绝上传排队期间外部轮次或勾选被改掉。 */
+export function cloneModule2Lesson4GenerationContext(
+  context: Lesson4GenerationContext,
+): Lesson4GenerationContext {
+  return {
+    sourceSnapshotId: context.sourceSnapshotId,
+    slot: context.slot,
+    sceneSentence: context.sceneSentence,
+    sceneDescription: context.sceneDescription,
+    settingsSnapshot: cloneSettingsSnapshot(context.settingsSnapshot),
+    availableSources: context.availableSources.map(source => ({ ...source })),
+    attachedSources: context.attachedSources.map(source => ({ ...source })),
+    roundId: context.roundId,
+    confirmedAt: context.confirmedAt,
+  }
+}
+
 /** 深拷贝完整上传捕获载荷（按判别来源处理各自上下文与参考图数组）。 */
 export function cloneModule2ImageUploadCapture<T extends Module2ImageUploadCapture>(capture: T): T {
+  if (capture.origin === "lesson4-upload") {
+    return {
+      ...capture,
+      referenceAssetIds: [...capture.referenceAssetIds],
+      lesson4Context: cloneModule2Lesson4GenerationContext(capture.lesson4Context),
+    } as T
+  }
   if (capture.origin === "lesson3-upload") {
     return {
       ...capture,
@@ -301,7 +339,7 @@ export function validateAndFreezeModule2Lesson3UploadInput(
 
 /** 课时 2 上传必须自带生成上下文，标记为 lesson2-upload，且 lesson3Context 与 promptConfirmedAt 固定为 null。 */
 export function buildModule2Lesson2ImageVersion(
-  version: Omit<ImageVersion, "recordOrigin" | "lesson2Context" | "lesson3Context" | "promptConfirmedAt"> & {
+  version: Omit<ImageVersion, "recordOrigin" | "lesson2Context" | "lesson3Context" | "promptConfirmedAt" | "lesson4Context"> & {
     lesson2Context: Lesson2GenerationContext
   },
 ): ImageVersion {
@@ -312,6 +350,7 @@ export function buildModule2Lesson2ImageVersion(
     lesson2Context: cloneModule2Lesson2GenerationContext(version.lesson2Context),
     lesson3Context: null,
     promptConfirmedAt: null,
+    lesson4Context: null,
   }
 }
 
@@ -323,7 +362,7 @@ export function buildModule2Lesson2ImageVersion(
  * - referenceAssetIds 原样深拷贝去重（只保留本次实际附图的资产 ID，绝不自动补填）。
  */
 export function buildModule2Lesson3ImageVersion(
-  version: Omit<ImageVersion, "slot" | "recordOrigin" | "lesson2Context" | "lesson3Context" | "promptConfirmedAt"> & {
+  version: Omit<ImageVersion, "slot" | "recordOrigin" | "lesson2Context" | "lesson3Context" | "promptConfirmedAt" | "lesson4Context"> & {
     slot: Lesson3PanelSlot
     lesson3Context: Lesson3GenerationContext
     promptConfirmedAt: string
@@ -361,6 +400,158 @@ export function buildModule2Lesson3ImageVersion(
     lesson2Context: null,
     lesson3Context: cloneModule2Lesson3GenerationContext(version.lesson3Context),
     promptConfirmedAt: version.promptConfirmedAt,
+    lesson4Context: null,
+  }
+}
+
+export function isModule2Lesson4PanelSlot(slot: unknown): slot is Lesson4PanelSlot {
+  return typeof slot === "string" && (MODULE2_LESSON4_SLOTS as readonly string[]).includes(slot)
+}
+
+/** 课时 4 上传必须自带生成上下文。referenceAssetIds 由实际勾选来源去重，不由调用方另写一份。 */
+export function buildModule2Lesson4ImageVersion(
+  version: Omit<ImageVersion, "slot" | "recordOrigin" | "lesson2Context" | "lesson3Context" | "promptConfirmedAt" | "lesson4Context" | "referenceAssetIds"> & {
+    slot: Lesson4PanelSlot
+    lesson4Context: Lesson4GenerationContext
+    promptConfirmedAt: string
+    referenceAssetIds?: readonly AssetId[]
+  },
+): ImageVersion {
+  if (!isModule2Lesson4PanelSlot(version.slot)) {
+    throw new Error(`课时 4 上传图片的槽位只能是 turn 或 ending：${String(version.slot)}`)
+  }
+  if (!version.lesson4Context || version.lesson4Context.slot !== version.slot) {
+    throw new Error("课时 4 生成上下文缺失或槽位与图片槽位不一致。")
+  }
+  if (normalizeModule2Lesson3Text(version.prompt) === "" || EMBEDDED_BINARY_PATTERN.test(version.prompt)) {
+    throw new Error("课时 4 上传图片必须带有核对后的非空实际提示词。")
+  }
+  if (!isValidModule2IsoTimestamp(version.promptConfirmedAt)) {
+    throw new Error("课时 4 上传图片必须带有有效的提示词核对时间。")
+  }
+  const referenceAssetIds = dedupeLesson4SourceAssetIds(version.lesson4Context.attachedSources)
+  return {
+    ...version,
+    slot: version.slot,
+    toolLabel: version.toolLabel.trim(),
+    referenceAssetIds,
+    recordOrigin: "lesson4-upload",
+    lesson2Context: null,
+    lesson3Context: null,
+    promptConfirmedAt: version.promptConfirmedAt,
+    lesson4Context: cloneModule2Lesson4GenerationContext(version.lesson4Context),
+  }
+}
+
+export interface Module2Lesson4UploadInput {
+  slot: Lesson4PanelSlot
+  prompt: string
+  promptConfirmedAt: string
+  /** 学生实际勾选的来源。明确不附参考图时传 []。 */
+  attachedSources: readonly Lesson4SourcePointer[]
+  /** keep-original-round 按尚未核对的旧轮次保存；start-new-round 按当前选图另开一轮。 */
+  roundDecision?: "keep-original-round" | "start-new-round"
+  toolName?: string
+  toolLabel?: string
+  note?: string
+  activate?: boolean
+}
+
+export type Module2Lesson4ValidatedUploadSpec =
+  | { ok: true; value: Module2CreateLesson4ImageCaptureInput; portfolio: Module2Portfolio }
+  | { ok: false; message: string }
+
+function freezeLesson4Context(
+  round: NonNullable<Module2Portfolio["lesson4"]>["panels"]["turn"]["pendingGenerationRound"],
+  slot: Lesson4PanelSlot,
+  attachedSources: readonly Lesson4SourcePointer[],
+  confirmedAt: string,
+): Lesson4GenerationContext | null {
+  if (!round) return null
+  return {
+    sourceSnapshotId: round.sourceSnapshotId,
+    slot,
+    sceneSentence: round.sceneSentence,
+    sceneDescription: round.sceneDescription,
+    settingsSnapshot: cloneSettingsSnapshot(round.settingsSnapshot),
+    availableSources: round.availableSources.map(pointerFromRoundSource),
+    attachedSources: attachedSources.map(source => ({ ...source })),
+    roundId: round.roundId,
+    confirmedAt,
+  }
+}
+
+/**
+ * 上传前同步决定按哪一轮保存。
+ * 当前选图和待核对轮次不一致时，不会悄悄改用新选图；调用方必须明确传入 roundDecision。
+ */
+export function validateAndFreezeModule2Lesson4UploadInput(
+  portfolio: Module2Portfolio | null,
+  input: Module2Lesson4UploadInput,
+): Module2Lesson4ValidatedUploadSpec {
+  if (!portfolio?.lesson4 || !portfolio.sourceSnapshot?.id) {
+    return { ok: false, message: "请先开始课时 4，并确认这一课的小说。" }
+  }
+  if (!isModule2Lesson4PanelSlot(input.slot)) {
+    return { ok: false, message: "课时 4 只能上传“转”或“合”的漫画图片。" }
+  }
+  if (typeof input.prompt !== "string" || normalizeModule2Lesson3Text(input.prompt) === "") {
+    return { ok: false, message: "请先核对并填写这张图实际使用的提示词，不能为空。" }
+  }
+  if (input.prompt.length > MODULE2_FIELD_LIMITS.prompt) {
+    return { ok: false, message: `实际提示词不能超过 ${MODULE2_FIELD_LIMITS.prompt} 个字。` }
+  }
+  if (EMBEDDED_BINARY_PATTERN.test(input.prompt)) {
+    return { ok: false, message: "实际提示词中不能包含图片数据或临时地址。" }
+  }
+  if (!isValidModule2IsoTimestamp(input.promptConfirmedAt)) {
+    return { ok: false, message: "缺少有效的提示词核对时间，请重新确认后再保存。" }
+  }
+  const rawTool = input.toolName ?? input.toolLabel ?? ""
+  if (typeof rawTool !== "string" || rawTool.trim().length > MODULE2_FIELD_LIMITS.toolLabel) {
+    return { ok: false, message: "外部工具名称格式不正确。" }
+  }
+  const note = input.note ?? ""
+  if (typeof note !== "string" || note.length > MODULE2_FIELD_LIMITS.note || EMBEDDED_BINARY_PATTERN.test(note)) {
+    return { ok: false, message: "图片说明不正确，或里面包含了图片数据。" }
+  }
+  if (!Array.isArray(input.attachedSources)) {
+    return { ok: false, message: "参考图勾选记录格式不正确。" }
+  }
+  const decision = input.roundDecision ?? "keep-original-round"
+  const drift = describeModule2Lesson4RoundDrift(portfolio, input.slot)
+  if (drift.status === "drifted" && input.roundDecision === undefined) {
+    return { ok: false, message: drift.message ?? "作画时的参考图和现在选的不一样，请确认按哪一轮保存。" }
+  }
+  const resolved = resolveModule2Lesson4UploadBasis(portfolio, input.slot, decision, input.promptConfirmedAt)
+  if (!resolved.ok || !resolved.round) return { ok: false, message: resolved.ok ? "没能读取这一轮的作画依据。" : resolved.reason }
+  const availableKeys = new Set(resolved.round.availableSources.map(source => lesson4SourcePointerKey(pointerFromRoundSource(source))))
+  const seen = new Set<string>()
+  for (const source of input.attachedSources) {
+    const key = lesson4SourcePointerKey(source)
+    if (seen.has(key)) return { ok: false, message: "同一张参考来源不用重复勾选。" }
+    seen.add(key)
+    if (!availableKeys.has(key)) {
+      return { ok: false, message: "勾选的参考图不属于这一轮可以带上的画面。" }
+    }
+  }
+  const lesson4Context = freezeLesson4Context(resolved.round, input.slot, input.attachedSources, input.promptConfirmedAt)
+  if (!lesson4Context) return { ok: false, message: "暂时无法读取这一轮的作画依据，请重试。" }
+  return {
+    ok: true,
+    portfolio: resolved.portfolio,
+    value: {
+      origin: "lesson4-upload",
+      slot: input.slot,
+      sourceSnapshotId: lesson4Context.sourceSnapshotId,
+      prompt: input.prompt,
+      promptConfirmedAt: input.promptConfirmedAt,
+      referenceAssetIds: dedupeLesson4SourceAssetIds(lesson4Context.attachedSources),
+      toolLabel: rawTool.trim(),
+      note,
+      activate: input.activate ?? true,
+      lesson4Context,
+    },
   }
 }
 
