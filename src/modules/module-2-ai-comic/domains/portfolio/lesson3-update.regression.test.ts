@@ -323,7 +323,7 @@ describe("A01：合法 v1 与 v2 导入迁移到 v3", () => {
     // 1. 合法 v1 解码迁移链 v1 -> v2 -> v3
     const v1 = legacyV1Raw()
     const fromV1 = mustRead(v1)
-    expect(fromV1.schemaVersion).toBe(4)
+    expect(fromV1.schemaVersion).toBe(5)
     expect(fromV1.lesson2).toBeNull()
     expect(fromV1.lesson3).toBeNull()
     expect(fromV1.lesson1.completed).toBe(true)
@@ -334,7 +334,7 @@ describe("A01：合法 v1 与 v2 导入迁移到 v3", () => {
     const v2PackBytes = await buildLegacyV2Cqpack(l2Done, [refAsset])
 
     const imported = await readCqpackArchive(v2PackBytes, LATER)
-    expect(imported.portfolio.schemaVersion).toBe(4)
+    expect(imported.portfolio.schemaVersion).toBe(5)
     expect(imported.portfolio.lesson3).toBeNull()
     expect(imported.portfolio.lesson2?.completed).toBe(true)
     expect(imported.portfolio.selectedVersions["character-reference"]).toBe("ref-1")
@@ -344,6 +344,7 @@ describe("A01：合法 v1 与 v2 导入迁移到 v3", () => {
       lesson3Context: null,
       promptConfirmedAt: null,
       lesson4Context: null,
+      lesson5Context: null,
     })
     expect(imported.assets).toHaveLength(1)
 
@@ -351,7 +352,7 @@ describe("A01：合法 v1 与 v2 导入迁移到 v3", () => {
     const repo = new Module2PortfolioRepository(createModule2DbProvider(factory))
     await repo.replaceAtomically(imported.portfolio, imported.assets)
     const loaded = await repo.getActivePortfolio()
-    expect(loaded?.schemaVersion).toBe(4)
+    expect(loaded?.schemaVersion).toBe(5)
     expect(loaded?.lesson3).toBeNull()
     expect(loaded?.lesson2?.character.label).toBe("林禾")
   })
@@ -711,7 +712,7 @@ describe("A24：导入未来 schemaVersion:4 或损坏/缺资产包不覆盖当�
     expect(savedBefore?.revision).toBe(13)
 
     // 1. 构造高于当前 v4 的未来版本 .cqpack，确认不会覆盖本机档案
-    const futureObj = { ...JSON.parse(JSON.stringify(savedBefore)) as Record<string, unknown>, schemaVersion: 5 }
+    const futureObj = { ...JSON.parse(JSON.stringify(savedBefore)) as Record<string, unknown>, schemaVersion: 6 }
     const futureBytes = utf8Bytes(JSON.stringify(futureObj))
     const futureSha = await sha256Hex(futureBytes)
     const futureManifest = {
@@ -792,6 +793,7 @@ describe("A25：旧漫画图提示词补核对（confirmed-existing / supplement
       lesson3Context: null,
       promptConfirmedAt: null,
       lesson4Context: null,
+      lesson5Context: null,
     }
     const legacyDevEmpty: ImageVersion = {
       id: "legacy-dev",
@@ -809,6 +811,7 @@ describe("A25：旧漫画图提示词补核对（confirmed-existing / supplement
       lesson3Context: null,
       promptConfirmedAt: null,
       lesson4Context: null,
+      lesson5Context: null,
     }
     base = addModule2ImageVersion(base, legacyOpen).portfolio
     base = addModule2ImageVersion(base, legacyDevEmpty).portfolio

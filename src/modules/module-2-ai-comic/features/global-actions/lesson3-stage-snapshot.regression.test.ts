@@ -257,6 +257,7 @@ function completedWithSupplementAndComparison(): Module2Portfolio {
     lesson3Context: null,
     promptConfirmedAt: null,
     lesson4Context: null,
+    lesson5Context: null,
   }
   portfolio = addModule2ImageVersion(portfolio, legacy).portfolio
   portfolio = must(initializeModule2Lesson3(portfolio, NOW, options))

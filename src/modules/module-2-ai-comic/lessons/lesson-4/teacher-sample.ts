@@ -1225,6 +1225,7 @@ export function buildLesson4CompleteTeacherDemoPortfolio(
     lesson3Context: null,
     promptConfirmedAt: null,
     lesson4Context: null,
+    lesson5Context: null,
   }
 
   const openingVersion: ImageVersion = {
@@ -1243,6 +1244,7 @@ export function buildLesson4CompleteTeacherDemoPortfolio(
     lesson3Context: null,
     promptConfirmedAt: null,
     lesson4Context: null,
+    lesson5Context: null,
   }
 
   const developmentVersion: ImageVersion = {
@@ -1261,6 +1263,7 @@ export function buildLesson4CompleteTeacherDemoPortfolio(
     lesson3Context: null,
     promptConfirmedAt: null,
     lesson4Context: null,
+    lesson5Context: null,
   }
 
   // 第 3 格“转”版本 v1：台阶被照得太亮的问题对照图（排在 v1 供课堂先看问题）
@@ -1280,6 +1283,7 @@ export function buildLesson4CompleteTeacherDemoPortfolio(
     lesson3Context: null,
     promptConfirmedAt: null,
     lesson4Context: null,
+    lesson5Context: null,
   }
 
   // 第 3 格“转”版本 v2：正式转图（当前选定）
@@ -1299,6 +1303,7 @@ export function buildLesson4CompleteTeacherDemoPortfolio(
     lesson3Context: null,
     promptConfirmedAt: null,
     lesson4Context: null,
+    lesson5Context: null,
   }
 
   // 第 4 格“合”唯一正式版本 v1（当前选定，示范单版免对比）
@@ -1318,6 +1323,7 @@ export function buildLesson4CompleteTeacherDemoPortfolio(
     lesson3Context: null,
     promptConfirmedAt: null,
     lesson4Context: null,
+    lesson5Context: null,
   }
 
   const assetIds = Array.from(
@@ -1646,6 +1652,7 @@ export function buildLesson4CompleteTeacherDemoPortfolio(
       referenceStyleId: null,
       confirmedAt: now,
     },
+    lesson5: null,
     assetIds,
     imageVersions: [
       charRefVersion,

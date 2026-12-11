@@ -1271,6 +1271,7 @@ export function buildLesson3CompleteTeacherDemoPortfolio(input: {
     },
     lesson3: null,
     lesson4: null,
+    lesson5: null,
     assetIds: [],
     imageVersions: [],
     selectedVersions: {},
@@ -1294,6 +1295,7 @@ export function buildLesson3CompleteTeacherDemoPortfolio(input: {
     lesson3Context: null,
     promptConfirmedAt: null,
     lesson4Context: null,
+    lesson5Context: null,
   }
 
   // 2) 正式“起”版本（存 generation-log.json 真实制作 prompt，不伪造 lesson3-upload，不声称附了当前角色参考图）
@@ -1313,6 +1315,7 @@ export function buildLesson3CompleteTeacherDemoPortfolio(input: {
     lesson3Context: null,
     promptConfirmedAt: null,
     lesson4Context: null,
+    lesson5Context: null,
   }
 
   // 3) 正式“承”版本（存 generation-log.json 真实制作 prompt，历史参考为 provenance/upstream-panel03.png，绝不谎称附了 linhe-reference.png）
@@ -1332,6 +1335,7 @@ export function buildLesson3CompleteTeacherDemoPortfolio(input: {
     lesson3Context: null,
     promptConfirmedAt: null,
     lesson4Context: null,
+    lesson5Context: null,
   }
 
   let withVersions = addModule2ImageVersion(basePortfolio, charRefVersion).portfolio

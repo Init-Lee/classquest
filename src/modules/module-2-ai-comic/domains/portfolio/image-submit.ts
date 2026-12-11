@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 已准备图片的上传捕获判别联合、提交参数与学生端提示短句定义。
- * 职责：在领域层定义“事务外图片准备”与“保存协调器原子提交”之间的数据契约，用 origin 判别联合区分课时 2 参考图、课时 3 起承图和课时 4 转合图，确保 Provider 与协调器不依赖图片准备服务实现。
- * 更新触发：图片上传捕获字段、判别来源（origin）、课时 2/3/4 生成上下文载荷、提交结果结构或学生可见短句变化时，需要同步更新本文件、image-versions.ts、module2-save-coordinator.ts 与相关回归测试。
+ * 职责：在领域层定义“事务外图片准备”与“保存协调器原子提交”之间的数据契约，用 origin 判别联合区分课时 2 参考图、课时 3 起承图、课时 4 转合图和课时 5 四格修改图，确保 Provider 与协调器不依赖图片准备服务实现。
+ * 更新触发：图片上传捕获字段、判别来源（origin）、课时 2/3/4/5 生成上下文载荷、提交结果结构或学生可见短句变化时，需要同步更新本文件、image-versions.ts、module2-save-coordinator.ts 与相关回归测试。
  */
 
 import type {
@@ -12,6 +12,8 @@ import type {
   Lesson3PanelSlot,
   Lesson4GenerationContext,
   Lesson4PanelSlot,
+  Lesson5GenerationContext,
+  Lesson5PanelSlot,
   Module2Portfolio,
   Module2StoredAsset,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
@@ -41,7 +43,7 @@ export interface PreparedModule2Image {
 
 export type Module2ImageSession = "student" | "teacher"
 
-export type Module2ImageUploadOrigin = "lesson2-upload" | "lesson3-upload" | "lesson4-upload"
+export type Module2ImageUploadOrigin = "lesson2-upload" | "lesson3-upload" | "lesson4-upload" | "lesson5-upload"
 
 /** 点击上传时冻结的公共协调器令牌与基础元数据。准备完成后再拿它核对，不能改用准备结束时的新草稿。 */
 export interface Module2ImageUploadCaptureBase {
@@ -86,11 +88,20 @@ export interface Module2Lesson4ImageUploadCapture extends Module2ImageUploadCapt
   lesson4Context: Lesson4GenerationContext
 }
 
+/** 课时 5 上传捕获分支。四格都可以是目标格，来源必须是 lesson5-upload，不能写成课时 4。 */
+export interface Module2Lesson5ImageUploadCapture extends Module2ImageUploadCaptureBase {
+  origin: "lesson5-upload"
+  slot: Lesson5PanelSlot
+  promptConfirmedAt: string
+  lesson5Context: Lesson5GenerationContext
+}
+
 /** 按课时来源区分的图片上传捕获判别联合。 */
 export type Module2ImageUploadCapture =
   | Module2Lesson2ImageUploadCapture
   | Module2Lesson3ImageUploadCapture
   | Module2Lesson4ImageUploadCapture
+  | Module2Lesson5ImageUploadCapture
 
 /**
  * 协调器 createImageCapture 的输入判别联合：
@@ -114,10 +125,16 @@ export type Module2CreateLesson4ImageCaptureInput = Omit<
   "operationId" | "portfolioId" | "generation" | "imageEpoch" | "session"
 >
 
+export type Module2CreateLesson5ImageCaptureInput = Omit<
+  Module2Lesson5ImageUploadCapture,
+  "operationId" | "portfolioId" | "generation" | "imageEpoch" | "session"
+>
+
 export type Module2CreateImageCaptureInput =
   | Module2CreateLesson2ImageCaptureInput
   | Module2CreateLesson3ImageCaptureInput
   | Module2CreateLesson4ImageCaptureInput
+  | Module2CreateLesson5ImageCaptureInput
 
 export type Module2ImageSubmitStatus = "saved" | "failed" | "cancelled"
 

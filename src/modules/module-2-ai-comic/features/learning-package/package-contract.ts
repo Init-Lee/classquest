@@ -1,6 +1,6 @@
 /**
  * 文件说明：模块 2 学习包的路径、文件名、清单类型与导入预览描述纯函数。
- * 职责：规定 .cqpack 只允许清单、档案和按摘要命名的图片；清洗下载文件名；把失败原因收成课堂用语；在导入确认前计算身份、小说状态、课时 1—4 状态（未开始/进行中/已完成）、角色参考图版本数，以及起承转合选图概况与漫画版本数（不把二进制资产数当作品张数，也不泄露内部枚举名）。
+ * 职责：规定 .cqpack 只允许清单、档案和按摘要命名的图片；清洗下载文件名；把失败原因收成课堂用语；在导入确认前计算身份、小说状态、课时 1—5 状态（未开始/进行中/已完成）、课时 5 已核实轮次、角色参考图版本数，以及起承转合选图概况与漫画版本数（不把二进制资产数当作品张数，也不泄露内部枚举名）。外层学习包 version 仍是 1。
  * 更新触发：学习包路径规则、文件名格式、体积提醒线、导入预览字段或学生可见提示变化时，需要同步更新本文件与 learning-package.regression.test.ts。
  */
 
@@ -18,6 +18,12 @@ import {
   getModule2Lesson4FurthestStep,
   lesson4PanelReviewMatches,
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson4-selectors"
+import {
+  computeModule2Lesson5Completed,
+  getModule2Lesson5FurthestStep,
+  listCountedLesson5Rounds,
+  mapLegacyLesson5FourStep,
+} from "@/modules/module-2-ai-comic/domains/portfolio/lesson5-selectors"
 import {
   MODULE2_MODULE_ID,
   type Lesson3PanelSlot,
@@ -125,6 +131,12 @@ export interface LearningPackagePreview {
   lesson4PanelVersionCount: number
   turnVersionCount: number
   endingVersionCount: number
+  lesson5Started: boolean
+  lesson5Completed: boolean
+  /** 未开始、进行中（第 N 关）或已完成。已完成时打开课时 5 会落到第 5 关。 */
+  lesson5Label: string
+  /** 已核实修改轮次，只显示 0/2、1/2 或 2/2。 */
+  lesson5VerifiedRounds: "0/2" | "1/2" | "2/2"
   updatedAt: string
 }
 
@@ -292,6 +304,25 @@ export function describeLearningPackage(portfolio: Module2Portfolio): LearningPa
   const endingVersionCount = countLesson4SameSourceVersions(portfolio, "ending")
   const lesson4PanelVersionCount = turnVersionCount + endingVersionCount
 
+  const lesson5 = portfolio.lesson5
+  const lesson5Started = lesson5 !== null
+  const lesson5Completed = computeModule2Lesson5Completed(portfolio)
+  let lesson5Label = "未开始"
+  if (lesson5Completed) {
+    lesson5Label = "已完成"
+  } else if (lesson5) {
+    const furthest = getModule2Lesson5FurthestStep(portfolio)
+    const raw = lesson5.contentVersion === 1 ? mapLegacyLesson5FourStep(lesson5) : lesson5.step
+    const step = raw > furthest ? furthest : raw
+    lesson5Label = `进行中（第 ${step} 关）`
+  }
+  const countedRounds = listCountedLesson5Rounds(portfolio).length
+  const lesson5VerifiedRounds: "0/2" | "1/2" | "2/2" = countedRounds >= 2
+    ? "2/2"
+    : countedRounds === 1
+      ? "1/2"
+      : "0/2"
+
   return {
     studentName: portfolio.student.studentName,
     clazz: portfolio.student.clazz,
@@ -318,6 +349,10 @@ export function describeLearningPackage(portfolio: Module2Portfolio): LearningPa
     lesson4PanelVersionCount,
     turnVersionCount,
     endingVersionCount,
+    lesson5Started,
+    lesson5Completed,
+    lesson5Label,
+    lesson5VerifiedRounds,
     updatedAt: portfolio.updatedAt,
   }
 }

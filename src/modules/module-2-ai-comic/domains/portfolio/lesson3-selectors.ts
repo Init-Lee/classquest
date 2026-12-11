@@ -5,6 +5,7 @@
  */
 
 import { computeModule2Lesson1Gates } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
+import { isLesson5UploadHiddenFromPriorCandidates, projectPortfolioAtLesson4Baseline } from "@/modules/module-2-ai-comic/domains/portfolio/lesson5-projection"
 import {
   canonicalizeModule2Hex,
   computeModule2Lesson2Gates,
@@ -511,10 +512,11 @@ export function lesson3PanelSemanticSnapshotsEqual(
  * d) panelReviews[slot] 与当前选定 versionId、当前该格描述及当前课时 3 生效共同设定语义快照完全匹配。
  */
 export function computeModule2Lesson3PanelGate(
-  portfolio: Module2Portfolio | null,
+  input: Module2Portfolio | null,
   slot: Lesson3PanelSlot,
   options: Module2Lesson3GateOptions = {},
 ): boolean {
+  const portfolio = input ? projectPortfolioAtLesson4Baseline(input, options) : input
   const lesson3 = portfolio?.lesson3
   if (!portfolio || !lesson3) return false
   if (!module2Lesson3PanelDescriptionConfirmed(lesson3.panels[slot])) return false
@@ -561,9 +563,10 @@ export function doesModule2Lesson3SlotRequireVersionChoiceReview(
  *   3) adjustmentSummary.trim() 非空且 choiceReason.trim() 非空。
  */
 export function isModule2Lesson3SlotVersionChoiceReviewValid(
-  portfolio: Module2Portfolio,
+  input: Module2Portfolio,
   slot: Lesson3PanelSlot,
 ): boolean {
+  const portfolio = projectPortfolioAtLesson4Baseline(input)
   if (!doesModule2Lesson3SlotRequireVersionChoiceReview(portfolio, slot)) {
     return true
   }
@@ -620,9 +623,10 @@ function connectionConfirmationMatches(
  * - G4（完成本课）：G3 通过 + 两格多版本选择依据满足（单版免填 / 多版有效）+ 非空衔接反思 + 绑定当前两图、两段描述与共同设定上下文的最终确认匹配。
  */
 export function computeModule2Lesson3Gates(
-  portfolio: Module2Portfolio | null,
+  input: Module2Portfolio | null,
   options: Module2Lesson3GateOptions = {},
 ): Module2Lesson3Gates {
+  const portfolio = input ? projectPortfolioAtLesson4Baseline(input, options) : input
   const empty: Module2Lesson3Gates = {
     step1: false,
     step2: false,
@@ -713,10 +717,11 @@ export function computeModule2Lesson3UpstreamDiff(
 }
 
 export function deriveModule2Lesson3ReviewNeeded(
-  portfolio: Module2Portfolio,
+  input: Module2Portfolio,
   lesson3: Module2Lesson3State,
   options: Module2Lesson3GateOptions = {},
 ): Lesson3ReviewNeeded {
+  const portfolio = projectPortfolioAtLesson4Baseline(input, options)
   const diff = computeModule2Lesson3UpstreamDiff(portfolio, options)
   const openingSelected = Boolean(portfolio.selectedVersions.opening)
   const developmentSelected = Boolean(portfolio.selectedVersions.development)
@@ -744,11 +749,12 @@ export function countModule2Lesson3PanelVersions(
   portfolio: Module2Portfolio,
   slot?: Lesson3PanelSlot,
 ): number {
+  const visible = (version: ImageVersion) => !isLesson5UploadHiddenFromPriorCandidates(portfolio, version)
   if (slot) {
-    return portfolio.imageVersions.filter(version => version.slot === slot).length
+    return portfolio.imageVersions.filter(version => version.slot === slot && visible(version)).length
   }
   return portfolio.imageVersions.filter(version =>
-    (MODULE2_LESSON3_SLOTS as readonly string[]).includes(version.slot),
+    (MODULE2_LESSON3_SLOTS as readonly string[]).includes(version.slot) && visible(version),
   ).length
 }
 

@@ -1,0 +1,288 @@
+{
+  "format": "lesson5-teaching-assets/1",
+  "images": [
+    {
+      "id": "lamp-opening",
+      "label": "第1格 · 起",
+      "alt": "夜间卧室。林禾拉紧窗帘，枕头上仍有一道白光。",
+      "source": {
+        "kind": "existing-teacher-art",
+        "repositoryPath": "public/module-2/samples/guan-deng-lesson3/opening-clear.jpg",
+        "originalSha256": "5ad79c8b04c3137dedf8b85f87d122f4073cda88986c242210b44a085fc4bb20"
+      },
+      "web": {
+        "path": "web/lamp-opening.webp",
+        "width": 768,
+        "height": 768,
+        "bytes": 30842,
+        "sha256": "bfe0fd03eb85bc470d78d636a2f538a1711e2b5d6b502eeeaa518a08c321793c"
+      },
+      "thumb": {
+        "path": "thumb/lamp-opening.webp",
+        "width": 256,
+        "height": 256,
+        "bytes": 4444,
+        "sha256": "fd343eab02c0d1c039a79e48417f4310384589fa765a333ff827b9d449d7b924"
+      }
+    },
+    {
+      "id": "lamp-development",
+      "label": "第2格 · 承",
+      "alt": "第二天下午，陈叔叔扶着自行车指向台阶，林禾放低手机。",
+      "source": {
+        "kind": "existing-teacher-art",
+        "repositoryPath": "public/module-2/samples/guan-deng-lesson3/development-clear.jpg",
+        "originalSha256": "4ce1c3ac605a84b9cd10a86fb6c9b102543a4cd844920a43856c1a5e8931bbf1"
+      },
+      "web": {
+        "path": "web/lamp-development.webp",
+        "width": 768,
+        "height": 768,
+        "bytes": 137958,
+        "sha256": "a5c77586b32eaf837deb39d8de03ebafe809f51fd908ae231e79fd61314a83c3"
+      },
+      "thumb": {
+        "path": "thumb/lamp-development.webp",
+        "width": 256,
+        "height": 256,
+        "bytes": 17990,
+        "sha256": "0702a24e9d9e88fb01278d241e3456a37c0c2ed78d45b392f6e3ae8ca0f042ad"
+      }
+    },
+    {
+      "id": "lamp-turn",
+      "label": "第3格 · 转",
+      "alt": "林禾蹲下看最下面一级。右上路灯亮着，自行车的影子盖住了台阶边沿。",
+      "source": {
+        "kind": "existing-teacher-art",
+        "repositoryPath": "public/module-2/samples/guan-deng-lesson4/turn-clear.jpg",
+        "originalSha256": "1526810bf3e1d45c1983cf7f03a6ab067d393a212a4e07404058083356e02d9c"
+      },
+      "web": {
+        "path": "web/lamp-turn.webp",
+        "width": 768,
+        "height": 768,
+        "bytes": 101326,
+        "sha256": "efafc298fef37c98a63895f8fd84981e0cd48c6e4f89c79834f40885c7d409f8"
+      },
+      "thumb": {
+        "path": "thumb/lamp-turn.webp",
+        "width": 256,
+        "height": 256,
+        "bytes": 12970,
+        "sha256": "7c025bd237b4bb8f608e7b9264e2d4433a687cbd616989cf71a869b173714af0"
+      }
+    },
+    {
+      "id": "lamp-turn-bright",
+      "label": "第3格 · 台阶太亮的对照",
+      "alt": "林禾和陈叔叔姿势相同，三级台阶均受冷白光照亮，最低一级的棱线清晰。",
+      "source": {
+        "kind": "existing-teacher-art",
+        "repositoryPath": "public/module-2/samples/guan-deng-lesson4/turn-bright.jpg",
+        "originalSha256": "3534d96964c032c31eaec17845b367a8a6eb1c9120ef2c4faa6d1e7ea9048aa3"
+      },
+      "web": {
+        "path": "web/lamp-turn-bright.webp",
+        "width": 768,
+        "height": 768,
+        "bytes": 102746,
+        "sha256": "c1d465d12ed534fe202f0c614d5794d274226eae70e8618f2be400941acea6c8"
+      },
+      "thumb": {
+        "path": "thumb/lamp-turn-bright.webp",
+        "width": 256,
+        "height": 256,
+        "bytes": 12854,
+        "sha256": "5b21f413c7fd92294a640c4f4c065282a79c02982d6c25e5588987817bff50c6"
+      }
+    },
+    {
+      "id": "lamp-ending",
+      "label": "第4格 · 合",
+      "alt": "窗缝留着冷白微光。林禾微笑着把手机屏幕朝下放在桌上，看向已无刺眼光带的枕头。",
+      "source": {
+        "kind": "existing-teacher-art",
+        "repositoryPath": "public/module-2/samples/guan-deng-lesson4/ending-clear.jpg",
+        "originalSha256": "2fc07e2c3dda42fdbe7ba1f9b1bca94e850cabaa71c2d208031011c5a04d10b6"
+      },
+      "web": {
+        "path": "web/lamp-ending.webp",
+        "width": 768,
+        "height": 768,
+        "bytes": 26564,
+        "sha256": "eb52b8509342f72b84b4369c8d08bc55d813be1fc22d11a907bb1640f54a6176"
+      },
+      "thumb": {
+        "path": "thumb/lamp-ending.webp",
+        "width": 256,
+        "height": 256,
+        "bytes": 4188,
+        "sha256": "4b91807e3aa1fc52fb75a3a6ba48593a0d38bf74448e3fa5f909273dfe73f1cf"
+      }
+    },
+    {
+      "id": "shore-down",
+      "label": "低头看图",
+      "alt": "海边，女孩低头看手中的地图，另一人正指向沙滩。",
+      "source": {
+        "kind": "fictional-teaching-reconstruction",
+        "promptId": "shore",
+        "half": "left"
+      },
+      "web": {
+        "path": "web/shore-down.webp",
+        "width": 768,
+        "height": 768,
+        "bytes": 86808,
+        "sha256": "33c3a0d8c1c2847e3ddea3e6739958ee27254621fecfb859c23aab50b98a24c5"
+      },
+      "thumb": {
+        "path": "thumb/shore-down.webp",
+        "width": 256,
+        "height": 256,
+        "bytes": 12530,
+        "sha256": "1e2cdbb35d2da3d0d40842673b76ea807b9d65d66a743e527ff497d92107393e"
+      }
+    },
+    {
+      "id": "shore-up",
+      "label": "抬眼听人",
+      "alt": "女孩抬头看向指路的人，手里仍摊着同一张地图。",
+      "source": {
+        "kind": "fictional-teaching-reconstruction",
+        "promptId": "shore",
+        "half": "right"
+      },
+      "web": {
+        "path": "web/shore-up.webp",
+        "width": 768,
+        "height": 768,
+        "bytes": 86056,
+        "sha256": "a0573a2b98d6f3ac9dcb186251e5bf687dca38a269bbf0749961972782eae93f"
+      },
+      "thumb": {
+        "path": "thumb/shore-up.webp",
+        "width": 256,
+        "height": 256,
+        "bytes": 12616,
+        "sha256": "9f85bd0be3b99cb660b2b4293519dcc7255dee6ce784cb7d3357d6acfbb27d05"
+      }
+    },
+    {
+      "id": "letter-hold",
+      "label": "手持信封",
+      "alt": "浅色信封拿在手中，信封和箱口之间留有空隙。",
+      "source": {
+        "kind": "fictional-teaching-reconstruction",
+        "promptId": "letter",
+        "half": "left"
+      },
+      "web": {
+        "path": "web/letter-hold.webp",
+        "width": 768,
+        "height": 768,
+        "bytes": 42896,
+        "sha256": "61e83ac85e4fb7812585514ff7c88062f2d62f4ec084fdeb840843754173c816"
+      },
+      "thumb": {
+        "path": "thumb/letter-hold.webp",
+        "width": 256,
+        "height": 256,
+        "bytes": 8356,
+        "sha256": "54d186a58b32c25d4bf00c3892055f2fca475976bf4f66a4e0201ff68763f5fc"
+      }
+    },
+    {
+      "id": "letter-insert",
+      "label": "信封入箱",
+      "alt": "信封前端伸入深色投信口，手指仍扶着露出的一端。",
+      "source": {
+        "kind": "fictional-teaching-reconstruction",
+        "promptId": "letter",
+        "half": "right"
+      },
+      "web": {
+        "path": "web/letter-insert.webp",
+        "width": 768,
+        "height": 768,
+        "bytes": 42430,
+        "sha256": "2a09c1271ee43cac9f4d3158637dd6c6593fda19081aa089539872a8da066114"
+      },
+      "thumb": {
+        "path": "thumb/letter-insert.webp",
+        "width": 256,
+        "height": 256,
+        "bytes": 8304,
+        "sha256": "d2e59d568b041143046449b7ccfbdda977a783ade562d4ede7aa98c5050ffb2f"
+      }
+    }
+  ],
+  "cases": [
+    {
+      "id": "lamp",
+      "title": "关灯这件事",
+      "mode": "教师原作",
+      "before": "lamp-turn",
+      "after": "lamp-turn-bright",
+      "preferred": "lamp-turn",
+      "strip": [
+        "lamp-opening",
+        "lamp-development",
+        "lamp-turn",
+        "lamp-ending"
+      ],
+      "question": "两张图里灯都亮着。林禾为什么蹲下？指给同桌看。",
+      "observe": "正式版中车影压住最下一级的前缘。重照明版中三级台阶都很亮，人物的动作失去了缘由。",
+      "change": "演练时只调整最低一级的受光，保留灯、车和人物的位置。",
+      "decision": "保留原来的正式版。它让读者同时看见灯亮与台阶边沿难辨。",
+      "teachingOrder": [
+        "lamp-turn-bright",
+        "lamp-turn"
+      ],
+      "productionOrder": [
+        "lamp-turn",
+        "lamp-turn-bright"
+      ],
+      "stage": [
+        1,
+        3,
+        4
+      ]
+    },
+    {
+      "id": "shore",
+      "title": "她在听谁指路？",
+      "mode": "原创教学重构",
+      "before": "shore-down",
+      "after": "shore-up",
+      "preferred": "shore-up",
+      "question": "女孩是在自己看地图，还是在听对方指路？你先看了她的哪里？",
+      "observe": "两张都有地图和指向远方的手。女孩低头时读成查地图，抬眼后能追到两人的视线。",
+      "change": "保留地图、海岸和指路手势，只让女孩抬起下巴看向对方。",
+      "decision": "若这一格要表现她开始听建议，选抬眼版；若要表现她尚未注意对方，低头版更合适。",
+      "stage": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "letter",
+      "title": "信送出去了吗？",
+      "mode": "原创教学重构",
+      "before": "letter-hold",
+      "after": "letter-insert",
+      "preferred": "letter-insert",
+      "question": "哪一张最多只能说“准备投信”？哪一张已经能看见投递动作？",
+      "observe": "左图信封和箱口有空隙；右图信封前端与箱口重叠，靠外一端仍在手上。",
+      "change": "固定信箱、人物和信封，画出信封前端进入箱口的瞬间。",
+      "decision": "若结尾是“开始投递”，选入箱版。仅凭这张还看不出信已寄到、对方已回信。",
+      "stage": [
+        2,
+        3,
+        4
+      ]
+    }
+  ]
+}

@@ -69,6 +69,7 @@ function withVersion(portfolio: Module2Portfolio, id: string, main: Module2Store
     lesson3Context: null,
     promptConfirmedAt: null,
     lesson4Context: null,
+    lesson5Context: null,
   }
   return addModule2ImageVersion(portfolio, version).portfolio
 }
@@ -112,7 +113,7 @@ describe("档案保存与活动指针", () => {
     const { repo } = setup()
     const p = createNewModule2Portfolio(undefined, NOW)
     await repo.savePortfolio(p)
-    const broken = { ...p, schemaVersion: 5 } as unknown as Module2Portfolio
+    const broken = { ...p, schemaVersion: 6 } as unknown as Module2Portfolio
     await expect(repo.savePortfolio(broken)).rejects.toMatchObject({ kind: "invalid" })
     expect((await repo.getActivePortfolio())?.revision).toBe(1)
   })
@@ -419,11 +420,12 @@ describe("IndexedDB 存量 v3 / 早期 v4 读取升级与损坏自救恢复", ()
 
     const loaded = await repo.getActivePortfolio()
     expect(loaded).not.toBeNull()
-    expect(loaded?.schemaVersion).toBe(4)
+    expect(loaded?.schemaVersion).toBe(5)
     expect(loaded?.lesson1.completed).toBe(true)
     expect(loaded?.lesson2?.completed).toBe(true)
     expect(loaded?.lesson3?.completed).toBe(true)
     expect(loaded?.lesson4).toBeNull()
+    expect(loaded?.lesson5).toBeNull()
     expect(loaded?.selectedVersions).toEqual({
       "character-reference": "ref-bird-v1",
       opening: "open-1",
@@ -433,7 +435,7 @@ describe("IndexedDB 存量 v3 / 早期 v4 读取升级与损坏自救恢复", ()
     // 继续编辑保存后落盘为正式 v4 且 revision 递增
     const saved = await repo.savePortfolio(loaded!)
     expect(saved.revision).toBeGreaterThan(Number(rawV3Portfolio.revision ?? 0))
-    expect((await repo.getActivePortfolio())?.schemaVersion).toBe(4)
+    expect((await repo.getActivePortfolio())?.schemaVersion).toBe(5)
   })
 
   it("直接从 IndexedDB 读取早期 v4 开发态残留档案（lesson4 缺 boundSourceSnapshotId / versionPromptReviews、旧图片缺 lesson4Context）不报错且保留前三课", async () => {
@@ -505,12 +507,13 @@ describe("IndexedDB 存量 v3 / 早期 v4 读取升级与损坏自救恢复", ()
 
     const loaded = await repo.getActivePortfolio()
     expect(loaded).not.toBeNull()
-    expect(loaded?.schemaVersion).toBe(4)
+    expect(loaded?.schemaVersion).toBe(5)
     expect(loaded?.lesson1.completed).toBe(true)
     expect(loaded?.lesson2?.completed).toBe(true)
     expect(loaded?.lesson3?.completed).toBe(true)
     expect(loaded?.lesson4?.boundSourceSnapshotId).toBe(unpacked.portfolio.sourceSnapshot!.id)
     expect(loaded?.lesson4?.panels.turn.sceneDescription).toBe("昨晚填写的转格描述")
+    expect(loaded?.lesson5).toBeNull()
   })
 
   it("活动档案真正损坏报错时，仍可通过「重置（clearActivePortfolio）」或「导入学习包（replaceAtomically）」完全恢复正常，且顶栏自救按钮与 Provider 错误清理已就位", async () => {

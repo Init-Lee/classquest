@@ -19,15 +19,19 @@ import {
 } from "./types"
 
 function toImageVersionV3(image: ImageVersion): ImageVersionV3 {
-  const { lesson4Context, recordOrigin, ...rest } = image
+  const { lesson4Context, lesson5Context, recordOrigin, ...rest } = image
   void lesson4Context
-  if (recordOrigin === "lesson4-upload") throw new Error("历史 v3 夹具不能包含课时 4 上传图片")
+  void lesson5Context
+  if (recordOrigin === "lesson4-upload" || recordOrigin === "lesson5-upload") {
+    throw new Error("历史 v3 夹具不能包含课时 4 或课时 5 上传图片")
+  }
   return { ...rest, recordOrigin }
 }
 
 function toPortfolioV3(portfolio: Module2Portfolio): Module2PortfolioV3 {
-  const { lesson4, ...rest } = portfolio
+  const { lesson4, lesson5, ...rest } = portfolio
   void lesson4
+  void lesson5
   return {
     ...rest,
     schemaVersion: MODULE2_SCHEMA_VERSION_V3,
@@ -89,6 +93,7 @@ function version(id: string, overrides: Partial<ImageVersion> = {}): ImageVersio
     lesson3Context: null,
     promptConfirmedAt: null,
     lesson4Context: null,
+    lesson5Context: null,
     ...overrides,
   }
 }
@@ -115,10 +120,11 @@ describe("validateModule2Portfolio：合法输入与白名单保留", () => {
     const result = validateModule2Portfolio(roundTrip(createNewModule2Portfolio(undefined, NOW)))
     expect(result.ok).toBe(true)
     if (result.ok) {
-      expect(result.value.schemaVersion).toBe(4)
+      expect(result.value.schemaVersion).toBe(5)
       expect(result.value.lesson2).toBeNull()
       expect(result.value.lesson3).toBeNull()
       expect(result.value.lesson4).toBeNull()
+      expect(result.value.lesson5).toBeNull()
     }
   })
 
@@ -156,14 +162,16 @@ describe("validateModule2Portfolio：合法输入与白名单保留", () => {
     const decoded = validateModule2Portfolio(v2Raw)
     expect(decoded.ok).toBe(true)
     if (!decoded.ok) return
-    expect(decoded.value.schemaVersion).toBe(4)
+    expect(decoded.value.schemaVersion).toBe(5)
     expect(decoded.value.lesson3).toBeNull()
     expect(decoded.value.lesson4).toBeNull()
+    expect(decoded.value.lesson5).toBeNull()
     expect(decoded.value.imageVersions[0]).toMatchObject({
       recordOrigin: "lesson2-upload",
       lesson3Context: null,
       promptConfirmedAt: null,
       lesson4Context: null,
+      lesson5Context: null,
     })
   })
 
@@ -522,14 +530,14 @@ describe("validateModule2Portfolio：拒绝", () => {
     expect(validateModule2Portfolio([]).ok).toBe(false)
   })
 
-  it("未知未来 schemaVersion（如 5）拒绝并说明原因；缺失或非 1、2、3、4 版本也拒绝", () => {
-    const future = { ...(roundTrip(createNewModule2Portfolio()) as object), schemaVersion: 5, futureField: { x: 1 } }
+  it("未知未来 schemaVersion（如 6）拒绝并说明原因；缺失或非 1、2、3、4、5 版本也拒绝", () => {
+    const future = { ...(roundTrip(createNewModule2Portfolio()) as object), schemaVersion: 6, futureField: { x: 1 } }
     const result = validateModule2Portfolio(future)
     expect(result.ok).toBe(false)
     if (!result.ok) {
       expect(result.reason).toBe("future-version")
       expect(result.message).toContain("更新版本")
-      expect(result.message).toContain("5")
+      expect(result.message).toContain("6")
     }
     const zero = validateModule2Portfolio({ ...(roundTrip(createNewModule2Portfolio()) as object), schemaVersion: 0 })
     expect(!zero.ok && zero.reason).toBe("invalid")
@@ -609,11 +617,12 @@ describe("IndexedDB 存量 v3 与早期 v4 开发态草稿兼容（防本机记�
     const result = readModule2Portfolio(idbV3)
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    expect(result.value.schemaVersion).toBe(4)
+    expect(result.value.schemaVersion).toBe(5)
     expect(result.value.lesson1.completed).toBe(true)
     expect(result.value.lesson2?.completed).toBe(true)
     expect(result.value.lesson3?.completed).toBe(true)
     expect(result.value.lesson4).toBeNull()
+    expect(result.value.lesson5).toBeNull()
     expect(result.value.selectedVersions).toEqual({
       "character-reference": "ref-bird-v1",
       opening: "open-1",
@@ -637,9 +646,10 @@ describe("IndexedDB 存量 v3 与早期 v4 开发态草稿兼容（防本机记�
     const result = readModule2Portfolio(rawV4)
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    expect(result.value.schemaVersion).toBe(4)
+    expect(result.value.schemaVersion).toBe(5)
     expect(result.value.lesson3?.completed).toBe(true)
     expect(result.value.lesson4).toBeNull()
+    expect(result.value.lesson5).toBeNull()
     expect(result.value.imageVersions.every(v => v.lesson4Context === null)).toBe(true)
   })
 

@@ -1,11 +1,11 @@
 /**
  * 文件说明：模块 2 课时 4 完成弹窗组件。
- * 职责：在第 4 关学生保存事务真正落定（或教师演示完成）后弹出，展示课时 4 三项学习目标回顾（T1 / T2 / T3）、区分学生本机保存状态与教师内存演示状态，提供「保存学习包」「回到首页」及「课时 5 待开放」说明。阶段快照按钮由第 4 关通过 snapshotSlot 传入：学生仅在课时 4 完成时可下载，教师模式下载当前演示快照。阶段快照不能恢复学习进度。
+ * 职责：在第 4 关学生保存事务真正落定（或教师演示完成）后弹出，展示课时 4 三项学习目标回顾（T1 / T2 / T3）、区分学生本机保存状态与教师内存演示状态，提供「保存学习包」「回到首页」以及进入课时 5。阶段快照按钮由第 4 关通过 snapshotSlot 传入：学生仅在课时 4 完成时可下载，教师模式下载当前演示快照。阶段快照不能恢复学习进度。
  * 更新触发：当课时 4 完成弹窗文案、学习目标列表、保存学习包交互或阶段快照插槽位置变化时，需要同步更新本文件与页面回归测试。
  */
 
 import { useState } from "react"
-import { CheckCircle2, Clock, Download, Loader2 } from "lucide-react"
+import { CheckCircle2, Download, Loader2 } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import { Button } from "@/shared/ui/button"
 import {
@@ -142,9 +142,18 @@ export function Lesson4CompletePanel({
           <p role="status" className="text-sm text-muted-foreground">{notice}</p>
         )}
 
-        <div className="flex items-center gap-2 rounded-lg border border-dashed bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
-          <Clock className="h-3.5 w-3.5 shrink-0" />
-          <span>课时 5 待开放（课时 5 还没开放，后续将围绕 Check 1 有依据地集中修改画面）。</span>
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              onOpenChange(false)
+              navigate("/module/2/lesson/5/step/1")
+            }}
+          >
+            进入课时 5
+          </Button>
+          <span>围绕当时的 Check 1，把某一格改得更清楚。</span>
         </div>
       </DialogContent>
     </Dialog>

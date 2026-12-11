@@ -1,0 +1,59 @@
+{
+  "notice": "原始制作记录。null 表示未留存，[] 表示有记录证明未附图。角色参考图仍未留存；起、承沿用课时3记录。转、台阶太亮、合来自 2026-12-03 补图，附图都已写下。课堂示范模板另存，不作为历史实投记录。",
+  "records": [
+    {
+      "asset": "character",
+      "actualProductionPrompt": null,
+      "recordedProductionInputs": null,
+      "note": "沿用课时2人物参考图，原制作提示词及附图清单未留存。",
+      "source": "guan-deng-lesson3/generation-log.json"
+    },
+    {
+      "asset": "opening",
+      "actualProductionPrompt": "Use case: lighting-weather. Asset type: Chinese middle-school comic teaching example, single square panel. Edit target: supplied bedroom comic. Change only the color of the outdoor streetlamp and its beam/reflections from warm yellow/orange to neutral cool white (#F4F7FB). Keep EXACT same boy with short black hair, navy zip jacket, light crew-neck shirt and black trousers, holding curtains, same face, pose, composition, room furniture, dark night blue palette, bed and clearly visible bright white stripe on pillow. Outdoor streetlight visible through curtain gap. Desk lamp remains OFF. The story is outdoor light disturbing rest despite closing curtains. Preserve the detailed hand-drawn comic style and all layout. No text, letters, bubbles, labels, border or watermark. One square image, not a collage.",
+      "recordedProductionInputs": [
+        "provenance/opening-original-warm.jpg"
+      ],
+      "note": "输入是此前暖光卧室版本。该历史素材仍可在课时3来源目录找到。",
+      "source": "guan-deng-lesson3/generation-log.json"
+    },
+    {
+      "asset": "development",
+      "actualProductionPrompt": "Use case illustration-story. Reference establishes exact Lin He teenage character, Uncle Chen and apartment entry. Create a NEW square comic panel in DAYTIME of the same fictional story before the nighttime visit. Same short-haired teenage Chinese Lin He in slate-blue zip jacket white shirt dark trousers stands left, listening and lowering a smartphone with blank/non-readable screen. Same adult Uncle Chen in olive jacket stands right holding bicycle and points toward the concrete apartment-entry steps. Slight shadow at bottom step but clear daytime visibility; outdoor lamp is off. Their expressions show curiosity and explanation rather than confrontation. Retain character identities and clothing, practical bicycle design, concrete stairs at building left. Eye-level medium wide composition, no overcrowding, clean expressive linework, cohesive muted comic palette like reference with daylight. One coherent moment. No text, no labels, no speech bubbles, no watermark. Square full bleed.",
+      "recordedProductionInputs": [
+        "provenance/upstream-panel03.jpg"
+      ],
+      "note": "制作时曾参照教学样例的夜间台阶图，课堂叙事按原文的下午组织。",
+      "source": "guan-deng-lesson3/generation-log.json"
+    },
+    {
+      "asset": "turn",
+      "actualProductionPrompt": "用途：illustration-story。画《关灯这件事》的第3格“转”。单独一幅，方形1:1、满出血、1024×1024。输入1 development-clear.webp 是同一地点、建筑和陈叔叔及黑自行车的连续性参考。输入2 linhe-reference.webp 是林禾面貌、发型和没有背包时衣着的权威参考。画风、清晰线稿、细腻质感、人物比例和原作一致。\n仍从参考1同方向看同一住宅楼门口，不要左右翻转。门与金属扶手在左，原来的三级灰水泥台阶在左前景，向右中部铺地落下；让最下面一级的较长的前缘、顶面及其下面的立面占左下方足够面积，便于比较。深蓝夜空，右上原来的高路灯已亮，灯罩芯是近 #F4F7FB 的冷白，右侧行道树和建筑保留清楚的蓝色夜景层次。禁止暖黄、橙光。避免整体太黑，人物脸、动作、衣着和水泥颗粒在教室投影上都辨认得出。\n林禾在画面中偏左、紧靠最下一级台阶的右侧蹲低，屈膝脚着地，头低到接近台阶，眼睛盯住最低一级的前缘，手靠膝盖或接近边沿，留出足够可见的台阶。深蓝白边拉链外套、浅色内搭、黑长裤和浅色鞋；肩背完全空着，不背包、没有肩带。陈叔叔在中偏右站着，短黑发、橄榄绿外套、深色长裤，一手扶有车筐的黑自行车车把，另一手向左下指着那一级。自行车停在右侧、路灯和台阶之间。\n全格最重要的视觉因果：亮着的右上冷白路灯把右侧黑自行车的车轮和车架投影斜向左前方，深冷灰、有浓淡的车轮弧及少量辐条影从车旁铺地延伸上左下最底一级，同时跨过那一级的顶面、前缘折角和立面。观察点附近前缘一大段因同在车影中，顶面与立面明度接近、轮廓断失，难以判断哪里落脚；台阶较高两级和最底一级远端仍看得出结构。让学生一眼能同时指到“亮着的灯、蹲下看的林禾、遮住最下一级边沿的车影”。阴影直接盖住台阶，不能只停在路面；不要把暗处画成死黑或把最低一级轮廓描成白线。只画这一刻，无文字、气泡、箭头、图例、边框或水印。",
+      "recordedProductionInputs": [
+        "development-clear.webp",
+        "linhe-reference.webp"
+      ],
+      "note": "2026-12-03 新画第3格“转”。制作时附了两张参考：课时3的承 development-clear.webp，以及林禾参考 linhe-reference.webp。画面是冷白路灯，林禾蹲下看最下一级，自行车影子盖住台阶边沿，楼门口没有左右翻转。",
+      "source": "20261203 教师补图 generation-notes.json（revision 20261203-v1）"
+    },
+    {
+      "asset": "turn-bright",
+      "actualProductionPrompt": "用途：precise-object-edit。为《关灯这件事》产生单独一幅对照图。唯一输入就是已定稿的 turn-clear.png；这一次做极小范围的局部重照明，原图是固定底片。保持原图1254×1254正方形满出血、同一画幅和完全一样的构图。\n唯一允许改动的是画幅左下角的三级灰水泥台阶的水泥表面（各级顶面、立面和前缘）。重点是最下一级：抹去投射在它顶面、前缘、立面上的深色自行车车影和辐条纹，让顶面、立面受均匀充足的冷白路灯光；用真实浅银灰水泥和原有颗粒保留材料感，三条台阶前缘清晰连续，尤其最下面一级从左到右的棱线、侧面和落脚点在投影上也清晰。只恢复水泥表面上可看清的照明，不添加新的照明装置或道具。台阶边沿几何、厚度和透视原封不动。台阶外铺地上原有自行车影子仍保留，这样学生能隔离比较照在台阶上的光。\n其余区域请直接沿用输入像素。人物姿势、眼神、衣发、手指、鞋子，楼墙门窗和扶手，树叶、深蓝夜空和右上亮着的冷白路灯，右侧黑车的轮子、车筐、车架及停放位置，画幅外沿、地面整体亮度全部固定。不要全画面提亮、重新取景或风格化。没有文字、箭头、图例、气泡、边框、水印或暖黄灯光。",
+      "recordedProductionInputs": [
+        "turn-clear.png"
+      ],
+      "note": "台阶太亮的对照图。唯一底图是刚画好的正式转图 turn-clear.png，只改左下三级水泥台阶的照明，抹掉落在台阶上的车影，让最下一级棱线清楚。台阶以外沿用正式转图。这张在正式转图之后制作，课堂可以先看太亮的问题，再看正式转图。",
+      "source": "20261203 教师补图 generation-notes.json（revision 20261203-v1）"
+    },
+    {
+      "asset": "ending",
+      "actualProductionPrompt": "用途：illustration-story。画《关灯这件事》的第4格“合”，单张、方形1:1、完整满出血，1024×1024。参考图1 opening-clear.webp 是必须锁定的卧室机位和空间底稿；参考图2 linhe-reference.webp 仅锁定同一名中学生林禾的脸、发型、身形和衣着。沿用原图细致的漫画线条、人物比例、质感和透视。\n在参考图1的同一间卧室，同一侧机位、同一取景，不翻转、不重设房间。蓝色双幅窗帘和窄窗缝仍在最左；木书桌、椅子和上方两层书架在中偏右，书桌右端原有黑色长臂台灯明确关着。木床头在最右；床和深蓝格纹被子在前景，浅灰白大枕头仍在右侧原处，朝向相同。让这些固定物件的位置、尺度和轮廓尽量贴合第一张。\n情节是路灯照向调整后的一晚。林禾已走到书桌的左前侧，仍穿深蓝白边拉链外套、浅色圆领内搭和黑色长裤。他微微侧身朝画面右侧放松地笑一笑，眼睛明显望向右边床头枕头，不看镜头。画清单一动作：他一只手的指尖正在把一部手机屏幕朝下放回桌面，露出深色无字手机背面和小摄像头，手指刚要松开；另一只手自然放松，双手均不拉窗帘。手机与指尖在浅一点的桌面上清楚可读。\n同款路灯在左侧窄窗缝留一线浅淡冷白（光源近 #F4F7FB），还能辨认窗边有光。右侧浅灰白枕头保持布料自身的可辨识亮度，只有均匀、柔和的冷蓝灰漫反射与自然褶皱；最重要的是原来落在枕面、床面上的那条刺眼、硬边高亮光带已经消失。弱光只留窗边，卧室安静适合睡觉，人脸、手机、枕头轮廓可供课堂投影清楚辨认。冷蓝夜色，皮肤自然，全图没有黄灯、金橙色光斑。不要文字、字幕、标注、气泡、拼图、分格线、边框或水印。",
+      "recordedProductionInputs": [
+        "opening-clear.webp",
+        "linhe-reference.webp"
+      ],
+      "note": "2026-12-03 新画第4格“合”。制作附图已经留存：课时3的起 opening-clear.webp 锁定同一间卧室机位，林禾参考 linhe-reference.webp 锁定人物。窗缝留着冷白微光，枕头上原来的刺眼光带已经消失。",
+      "source": "20261203 教师补图 generation-notes.json（revision 20261203-v1）"
+    }
+  ]
+}

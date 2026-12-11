@@ -544,6 +544,7 @@ describe("课时 3 路由守卫与按格闭环门禁（A02 / A03 / A04 / A11 / A
       lesson3Context: null,
       promptConfirmedAt: null,
       lesson4Context: null,
+      lesson5Context: null,
     }
     p = addModule2ImageVersion(p, legacyOpen).portfolio
     p = must(initializeModule2Lesson3(p, NOW, opts))

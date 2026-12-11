@@ -1,7 +1,7 @@
 /**
  * 文件说明：模块 2 课时 4 路由门禁、缺项提示、上游变更列表与附图来源徽章纯函数。
  * 职责：判断学生能否打开课时 4 及进入第 1—4 关，为未满足条件提供清晰中文恢复指引，生成设定/前格变更复核提示列表，并将图片版本的实际附图来源（含同二进制多来源）格式化为可读中文标签。
- * 更新触发：当课时 4 解锁规则、各关阻塞文案、第 4 关初始标签策略或附图来源展示口径调整时，需要同步更新本文件与页面回归测试。
+ * 更新触发：当课时 4 解锁规则、各关阻塞文案、第 4 关初始标签策略、附图来源展示口径，或课时 5 换图后的 Check 1 只读回看调整时，需要同步更新本文件与页面回归测试。
  */
 
 import { canAccessModule2Lesson, isModule2LessonAvailable } from "@/modules/module-2-ai-comic/app/lesson-registry"
@@ -28,6 +28,11 @@ import {
   verifyModule2Lesson4VersionPrompt,
   type Module2Lesson4GateOptions,
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson4-selectors"
+import {
+  isLesson5BaselineProjectionActive,
+  lesson5PanelVersionId,
+  projectPortfolioAtLesson4Baseline,
+} from "@/modules/module-2-ai-comic/domains/portfolio/lesson5-projection"
 import type {
   ImageVersion,
   Lesson4PanelSlot,
@@ -313,6 +318,55 @@ export function resolveLesson4AttachedBadgeText(version: ImageVersion): string {
   }
   if (version.referenceAssetIds.length === 0) return "未附参考图"
   return `附参考图 ${version.referenceAssetIds.length} 张`
+}
+
+const LESSON4_HISTORY_SLOT_NUMBER = {
+  opening: "1",
+  development: "2",
+  turn: "3",
+  ending: "4",
+} as const
+
+export interface Lesson4Step4HistoryView {
+  /** 只用于画面展示的四个版本 ID。不能写回档案。 */
+  panelVersionIds: Record<"opening" | "development" | "turn" | "ending", string | null>
+  /** 课时 5 的入场基线仍保护这份 Check 1，页面不应再改它。 */
+  check1ReadOnly: boolean
+  notice: string | null
+}
+
+/**
+ * 课时 5 换图之后，第 4 关回看仍指向入场时的四格。
+ * 这里只读出版本 ID。投影出来的档案对象不返回，避免被写回根上的 selectedVersions。
+ */
+export function resolveLesson4Step4HistoryView(
+  portfolio: Module2Portfolio,
+  options: Module2Lesson4GateOptions = {},
+): Lesson4Step4HistoryView {
+  const root = {
+    opening: portfolio.selectedVersions.opening ?? null,
+    development: portfolio.selectedVersions.development ?? null,
+    turn: portfolio.selectedVersions.turn ?? null,
+    ending: portfolio.selectedVersions.ending ?? null,
+  }
+  const lesson5 = portfolio.lesson5
+  if (!isLesson5BaselineProjectionActive(portfolio, options) || !lesson5) {
+    return { panelVersionIds: root, check1ReadOnly: false, notice: null }
+  }
+  const projected = projectPortfolioAtLesson4Baseline(portfolio, options)
+  const panelVersionIds = {
+    opening: projected.selectedVersions.opening ?? null,
+    development: projected.selectedVersions.development ?? null,
+    turn: projected.selectedVersions.turn ?? null,
+    ending: projected.selectedVersions.ending ?? null,
+  }
+  const updated = (["opening", "development", "turn", "ending"] as const).filter(slot =>
+    (portfolio.selectedVersions[slot] ?? null) !== lesson5PanelVersionId(lesson5.entryBaseline.initialPanels, slot),
+  )
+  const notice = updated.length === 0
+    ? "下方仍是课时 4 当时交上的 Check 1。"
+    : `第 ${updated.map(slot => LESSON4_HISTORY_SLOT_NUMBER[slot]).join("、")} 格已在课时 5 更新为新版；下方保留课时 4 初版记录。`
+  return { panelVersionIds, check1ReadOnly: true, notice }
 }
 
 export function isModule2Lesson4StepComplete(

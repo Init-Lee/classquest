@@ -1,8 +1,8 @@
 /**
  * 文件说明：模块 2 本地优先单一保存协调器。
  * 职责：同步合并函数式乐观更新、串行写入（合并连续保存，只写最新内存态）、flush（等待在途图片任务与排队写入完成）、代次与会话失效（替换 / 新建 / 清除 / 换来源 / 切教师模式后旧任务作废），并对外发布 saveState；
- *       图片提交与文字保存走同一条串行队列：按上传捕获判别联合（lesson2-upload / lesson3-upload / lesson4-upload）深拷贝冻结并在提交时基于最新文字状态追加新版本，不自动改选图或完成态；同 operationId 幂等只写一次，“saved” 只在持久化事务 resolve 后发布。
- * 更新触发：模块 2 保存队列、课时 2/3 图片捕获与分发、教师内存图片暂存、最终确认发布时机、导出等待、代次失效或错误恢复语义变化时，需要同步更新本文件与协调器回归测试。
+ *       图片提交与文字保存走同一条串行队列：按上传捕获判别联合（lesson2-upload / lesson3-upload / lesson4-upload / lesson5-upload）深拷贝冻结并在提交时基于最新文字状态追加新版本，不自动改选图或完成态；同 operationId 幂等只写一次，“saved” 只在持久化事务 resolve 后发布。课时 5 的迟到结果必须对得上当时的作品、来源和轮次，对不上就不写入。
+ * 更新触发：模块 2 保存队列、课时 2/3/4/5 图片捕获与分发、教师内存图片暂存、最终确认发布时机、导出等待、代次失效或错误恢复语义变化时，需要同步更新本文件与协调器回归测试。
  */
 
 import { IMAGE_PRESETS } from "@/modules/module-2-ai-comic/constants/resource-limits"
@@ -11,12 +11,15 @@ import {
   buildModule2Lesson2ImageVersion,
   buildModule2Lesson3ImageVersion,
   buildModule2Lesson4ImageVersion,
+  buildModule2Lesson5ImageVersion,
   cloneModule2ImageUploadCapture,
   cloneModule2Lesson2GenerationContext,
   cloneModule2Lesson3GenerationContext,
   cloneModule2Lesson4GenerationContext,
+  cloneModule2Lesson5GenerationContext,
   isModule2Lesson3PanelSlot,
   isModule2Lesson4PanelSlot,
+  isModule2Lesson5PanelSlot,
   isValidModule2IsoTimestamp,
 } from "@/modules/module-2-ai-comic/domains/portfolio/image-versions"
 import {
@@ -26,12 +29,14 @@ import {
   type Module2CreateLesson2ImageCaptureInput,
   type Module2CreateLesson3ImageCaptureInput,
   type Module2CreateLesson4ImageCaptureInput,
+  type Module2CreateLesson5ImageCaptureInput,
   type Module2ImageSession,
   type Module2ImageSubmitResult,
   type Module2ImageUploadCapture,
   type Module2Lesson2ImageUploadCapture,
   type Module2Lesson3ImageUploadCapture,
   type Module2Lesson4ImageUploadCapture,
+  type Module2Lesson5ImageUploadCapture,
   type PreparedModule2Image,
 } from "@/modules/module-2-ai-comic/domains/portfolio/image-submit"
 import {
@@ -142,6 +147,7 @@ export class Module2SaveCoordinator {
   }
 
   /** 点击上传确认时同步抄下代次、档案、会话并深拷贝冻结上下文。图片解码准备仍在这条调用之外进行。 */
+  createImageCapture(input: Module2CreateLesson5ImageCaptureInput): Module2Lesson5ImageUploadCapture
   createImageCapture(input: Module2CreateLesson4ImageCaptureInput): Module2Lesson4ImageUploadCapture
   createImageCapture(input: Module2CreateLesson3ImageCaptureInput): Module2Lesson3ImageUploadCapture
   createImageCapture(input: Module2CreateLesson2ImageCaptureInput): Module2Lesson2ImageUploadCapture
@@ -154,6 +160,33 @@ export class Module2SaveCoordinator {
       generation: this.generation,
       imageEpoch: this.imageEpoch,
       session: this.session,
+    }
+
+    if (input.origin === "lesson5-upload") {
+      if (!isModule2Lesson5PanelSlot(input.slot)) {
+        throw new Error(`课时 5 上传槽位非法：${String(input.slot)}`)
+      }
+      if (input.prompt.trim() === "") throw new Error("课时 5 上传图片必须核对并填写非空实际提示词。")
+      if (!isValidModule2IsoTimestamp(input.promptConfirmedAt)) {
+        throw new Error("课时 5 上传图片必须提供有效的提示词核对时间。")
+      }
+      if (!input.lesson5Context || input.lesson5Context.slot !== input.slot) {
+        throw new Error("课时 5 生成上下文缺失或与槽位不一致。")
+      }
+      const capture: Module2Lesson5ImageUploadCapture = {
+        ...baseMeta,
+        origin: "lesson5-upload",
+        slot: input.slot,
+        sourceSnapshotId: input.sourceSnapshotId,
+        prompt: input.prompt,
+        promptConfirmedAt: input.promptConfirmedAt,
+        note: input.note,
+        toolLabel: input.toolLabel.trim(),
+        referenceAssetIds: [...input.referenceAssetIds],
+        activate: input.activate,
+        lesson5Context: cloneModule2Lesson5GenerationContext(input.lesson5Context),
+      }
+      return capture
     }
 
     if (input.origin === "lesson4-upload") {
@@ -422,6 +455,21 @@ export class Module2SaveCoordinator {
     now: string,
   ): ImageVersion {
     const id = createModule2Id("m2v")
+    if (capture.origin === "lesson5-upload") {
+      return buildModule2Lesson5ImageVersion({
+        id,
+        slot: capture.slot,
+        sourceSnapshotId: capture.sourceSnapshotId,
+        mainAssetId: prepared.main.assetId,
+        originalAssetId: prepared.original.assetId,
+        prompt: capture.prompt,
+        promptConfirmedAt: capture.promptConfirmedAt,
+        createdAt: now,
+        toolLabel: capture.toolLabel,
+        note: capture.note,
+        lesson5Context: capture.lesson5Context,
+      })
+    }
     if (capture.origin === "lesson4-upload") {
       return buildModule2Lesson4ImageVersion({
         id,
@@ -506,6 +554,18 @@ export class Module2SaveCoordinator {
     if (replay) return replay
     const latest = this.current
     if (!latest) return cancelled
+    if (capture.origin === "lesson5-upload") {
+      const pending = latest.lesson5?.pendingGenerationRound
+      if (
+        !latest.lesson5
+        || !pending
+        || pending.operationId !== capture.lesson5Context.operationId
+        || pending.slot !== capture.slot
+        || pending.sourceSnapshotId !== capture.sourceSnapshotId
+      ) {
+        return cancelled
+      }
+    }
 
     if (!this.referencesExistInPortfolio(latest, prepared, capture)) {
       return module2ImageResult("failed", capture.operationId, MODULE2_IMAGE_STUDENT_MESSAGES.saveFailed, latest)
@@ -521,6 +581,23 @@ export class Module2SaveCoordinator {
     }
 
     let basePortfolio = latest
+    if (capture.origin === "lesson5-upload") {
+      const lesson5 = latest.lesson5
+      if (!lesson5) {
+        return module2ImageResult("failed", capture.operationId, MODULE2_IMAGE_STUDENT_MESSAGES.saveFailed, latest)
+      }
+      const draft = lesson5.activeDraft
+      basePortfolio = {
+        ...latest,
+        lesson5: {
+          ...lesson5,
+          pendingGenerationRound: null,
+          activeDraft: draft && draft.operationId === capture.lesson5Context.operationId
+            ? { ...draft, candidateAfterVersionId: version.id, updatedAt: now }
+            : draft,
+        },
+      }
+    }
     if (capture.origin === "lesson4-upload") {
       const lesson4 = latest.lesson4
       if (!lesson4) {

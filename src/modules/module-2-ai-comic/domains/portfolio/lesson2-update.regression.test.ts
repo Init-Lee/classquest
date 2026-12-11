@@ -177,7 +177,7 @@ describe("A01 合法 v1 升级", () => {
     const before = JSON.stringify(raw)
     const decoded = mustDecoded(raw)
     expect(JSON.stringify(raw)).toBe(before)
-    expect(decoded.schemaVersion).toBe(4)
+    expect(decoded.schemaVersion).toBe(5)
     expect(decoded.id).toBe(raw.id)
     expect(decoded.revision).toBe(12)
     expect(decoded.lesson2).toBeNull()
@@ -244,7 +244,7 @@ describe("A02 损坏、未来版本和坏引用", () => {
     expect(brokenResult.ok).toBe(false)
     expect(JSON.stringify(broken)).toBe(brokenBefore)
 
-    const future = { ...legacyRaw(), schemaVersion: 5, extra: { keep: true } }
+    const future = { ...legacyRaw(), schemaVersion: 6, extra: { keep: true } }
     const futureBefore = JSON.stringify(future)
     const futureResult = decodeModule2Portfolio(future)
     expect(futureResult.ok).toBe(false)
@@ -304,7 +304,7 @@ describe("A02 损坏、未来版本和坏引用", () => {
     const portfolio = startedFromLegacy()
     await repo.savePortfolio(portfolio)
     const saved = await repo.getActivePortfolio()
-    await expect(repo.savePortfolio({ ...portfolio, schemaVersion: 5 } as unknown as Module2Portfolio)).rejects.toMatchObject({ kind: "invalid" })
+    await expect(repo.savePortfolio({ ...portfolio, schemaVersion: 6 } as unknown as Module2Portfolio)).rejects.toMatchObject({ kind: "invalid" })
     const loaded = await repo.getActivePortfolio()
     expect(loaded?.revision).toBe(saved?.revision)
     expect(loaded?.lesson2?.startedAt).toBe(NOW)
@@ -320,7 +320,7 @@ describe("A03 保存、读取、导出、导入", () => {
     const portfolio = completedLesson2(startedFromLegacy(), asset.assetId)
     await repo.saveImageVersion(portfolio, [asset])
     const loaded = await repo.getActivePortfolio()
-    expect(loaded?.schemaVersion).toBe(4)
+    expect(loaded?.schemaVersion).toBe(5)
     expect(loaded?.lesson2?.character.label).toBe("小禾")
     expect(loaded?.lesson2?.appearance.palette.map(color => color.hex)).toEqual(["#34495E", "#F2E8D5", "#D8A66A"])
     expect(loaded?.lesson2?.completed).toBe(true)
@@ -340,7 +340,7 @@ describe("A03 保存、读取、导出、导入", () => {
     const manifest = JSON.parse(new TextDecoder().decode(entries.find(entry => entry.path === "manifest.json")!.bytes)) as { version: number }
     const packed = JSON.parse(new TextDecoder().decode(entries.find(entry => entry.path === "portfolio.json")!.bytes)) as Module2Portfolio
     expect(manifest.version).toBe(1)
-    expect(packed.schemaVersion).toBe(4)
+    expect(packed.schemaVersion).toBe(5)
     expect(packed.lesson2?.sharedConfirmation?.selectedVersionId).toBe("ref-1")
     const imported = await readCqpackArchive(prepared.bytes, LATER)
     expect(imported.preview.lesson2Started).toBe(true)
@@ -594,7 +594,7 @@ describe("A09 草稿、数量和伪造完成", () => {
     const loaded = await repo.getActivePortfolio()
     expect(loaded?.lesson2?.character.label).toBe("")
     expect(loaded?.lesson2?.completed).toBe(false)
-    expect(loaded?.schemaVersion).toBe(4)
+    expect(loaded?.schemaVersion).toBe(5)
   })
 })
 

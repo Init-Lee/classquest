@@ -859,6 +859,7 @@ describe("课时 3 图片通路扩展与保存协调器回归（A05–A10、A16�
       lesson3Context: null,
       promptConfirmedAt: null,
       lesson4Context: null,
+      lesson5Context: null,
     })
     expect(savedL2Ver.lesson2Context?.sourceSnapshotId).toBe(current.sourceSnapshot?.id)
     expect(savedL3Ver).toMatchObject({

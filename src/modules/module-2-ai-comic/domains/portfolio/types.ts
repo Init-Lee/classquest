@@ -1,9 +1,9 @@
 /**
  * 文件说明：模块 2 学习档案的 TypeScript 类型与空档案工厂。
- * 职责：保留课时 1 的 v1、课时 2 的 v2、课时 3 的 v3 输入形状；定义当前最新档案 v4（根上的 lesson4、转/合槽位、lesson4-upload 与出图轮次上下文）。createNewModule2Portfolio 生成尚未开始课时 2、3、4 的 v4 空档案草稿。当前选图只写在根级 selectedVersions。
- * 更新触发：档案 schemaVersion、课时 1—4 状态字段、图片版本来源、生成上下文、出图轮次、Check 1 或空档案初值变化时，需要同步更新本文件、validate.ts、migrate.ts 与相关回归测试。
+ * 职责：保留课时 1 的 v1、课时 2 的 v2、课时 3 的 v3、课时 4 的 v4 输入形状；定义当前最新档案 v5（根上的 lesson5、四格任选目标槽、lesson5-upload 与历史回认绑定）。createNewModule2Portfolio 生成尚未开始课时 2—5 的 v5 空档案草稿。当前选图只写在根级 selectedVersions，课时 5 不另存一套当前选图。
+ * 更新触发：档案 schemaVersion、课时 1—5 状态字段、课时 5 五关步骤或 contentVersion、图片版本来源、生成上下文、出图轮次、Check 1、课时 5 入场基线或空档案初值变化时，需要同步更新本文件、validate.ts、migrate.ts 与相关回归测试。
  *
- * 注意：这里只是静态类型。外部输入必须经 validate.ts 按 v1 / v2 / v3 / v4 分开白名单校验，禁止用类型断言冒充校验。
+ * 注意：这里只是静态类型。外部输入必须经 validate.ts 按 v1 / v2 / v3 / v4 / v5 分开白名单校验，禁止用类型断言冒充校验。
  */
 
 export type Module2LessonId = 1 | 2 | 3 | 4 | 5 | 6
@@ -20,11 +20,17 @@ export type Module2ImageRecordOriginV2 = (typeof MODULE2_IMAGE_RECORD_ORIGINS_V2
 export const MODULE2_IMAGE_RECORD_ORIGINS_V3 = ["legacy-v1", "lesson2-upload", "lesson3-upload"] as const
 export type Module2ImageRecordOriginV3 = (typeof MODULE2_IMAGE_RECORD_ORIGINS_V3)[number]
 
-export const MODULE2_IMAGE_RECORD_ORIGINS = [
+export const MODULE2_IMAGE_RECORD_ORIGINS_V4 = [
   "legacy-v1",
   "lesson2-upload",
   "lesson3-upload",
   "lesson4-upload",
+] as const
+export type Module2ImageRecordOriginV4 = (typeof MODULE2_IMAGE_RECORD_ORIGINS_V4)[number]
+
+export const MODULE2_IMAGE_RECORD_ORIGINS = [
+  ...MODULE2_IMAGE_RECORD_ORIGINS_V4,
+  "lesson5-upload",
 ] as const
 export type Module2ImageRecordOrigin = (typeof MODULE2_IMAGE_RECORD_ORIGINS)[number]
 
@@ -35,8 +41,10 @@ export const MODULE2_SCHEMA_VERSION_V1 = 1 as const
 export const MODULE2_SCHEMA_VERSION_V2 = 2 as const
 /** 旧学习包与旧本机记录的 v3 档案版本。只用于识别和校验 v3 输入。 */
 export const MODULE2_SCHEMA_VERSION_V3 = 3 as const
+/** 旧学习包与旧本机记录的 v4 档案版本。只用于识别和校验 v4 输入。 */
+export const MODULE2_SCHEMA_VERSION_V4 = 4 as const
 /** 当前写入的最新档案版本。高于此版本的记录必须拒绝，不能降级改写。 */
-export const MODULE2_SCHEMA_VERSION = 4 as const
+export const MODULE2_SCHEMA_VERSION = 5 as const
 
 export const MODULE2_FOUR_PARTS = ["opening", "development", "turn", "ending"] as const
 export type FourPart = (typeof MODULE2_FOUR_PARTS)[number]
@@ -49,7 +57,14 @@ export type Lesson3PanelSlot = (typeof MODULE2_LESSON3_SLOTS)[number]
 export const MODULE2_LESSON4_SLOTS = ["turn", "ending"] as const
 export type Lesson4PanelSlot = (typeof MODULE2_LESSON4_SLOTS)[number]
 
+/** 课时 5 四格都可以当作修改目标。选定仍只写在根级 selectedVersions。 */
+export const MODULE2_LESSON5_SLOTS = MODULE2_FOUR_PARTS
+export type Lesson5PanelSlot = FourPart
+
 export type Module2Lesson4StepId = 1 | 2 | 3 | 4
+
+/** 课时 5 五关。contentVersion 为 1 的旧四关草稿仍可能存着 1—4，打开页面时再映射。 */
+export type Module2Lesson5StepId = 1 | 2 | 3 | 4 | 5
 
 /** 画“转”时允许带上的参考来源：角色、起、承。不含本格和未来的合。 */
 export const MODULE2_LESSON4_TURN_SOURCE_ROLES = ["character-reference", "opening", "development"] as const
@@ -279,6 +294,26 @@ export interface Lesson4GenerationContext {
 }
 
 /**
+ * 课时 5 上传四格任意图片时冻结的历史上下文。
+ * 只有 recordOrigin 为 lesson5-upload 才能带非空值；旧图和新课不能冒用 lesson4-upload。
+ * attachedAssetIds 是这一轮实际附给外部工具的参考图；noReferenceAttached 为 true 时必须为空。
+ */
+export interface Lesson5GenerationContext {
+  sourceSnapshotId: string
+  slot: Lesson5PanelSlot
+  beforeVersionId: string
+  roundBasisVersionId: string
+  problem: string
+  changedConditions: string
+  keepNote: string
+  attachedAssetIds: AssetId[]
+  noReferenceAttached: boolean
+  roundId: string
+  operationId: string
+  confirmedAt: string
+}
+
+/**
  * v3 图片版本。只用于识别、校验和迁移旧 v3 档案，没有课时 4 上下文。
  * - legacy-v1：lesson2Context = null, lesson3Context = null, promptConfirmedAt = null
  * - lesson2-upload：lesson2Context 必填, lesson3Context = null, promptConfirmedAt = null
@@ -292,11 +327,21 @@ export interface ImageVersionV3 extends ImageVersionV1 {
 }
 
 /**
- * 当前 v4 图片版本。旧来源的 lesson4Context 必须为 null；只有 lesson4-upload 才能带非空课时 4 上下文。
+ * v4 图片版本。只用于识别、校验和迁移旧 v4 档案，没有课时 5 上下文。
+ * 旧来源的 lesson4Context 必须为 null；只有 lesson4-upload 才能带非空课时 4 上下文。
  */
-export interface ImageVersion extends Omit<ImageVersionV3, "recordOrigin"> {
-  recordOrigin: Module2ImageRecordOrigin
+export interface ImageVersionV4 extends Omit<ImageVersionV3, "recordOrigin"> {
+  recordOrigin: Module2ImageRecordOriginV4
   lesson4Context: Lesson4GenerationContext | null
+}
+
+/**
+ * 当前 v5 图片版本。旧来源的 lesson5Context 必须为 null；只有 lesson5-upload 才能带非空课时 5 上下文。
+ * lesson5-upload 不能同时带课时 4 上下文，也不能把来源写成 lesson4-upload。
+ */
+export interface ImageVersion extends Omit<ImageVersionV4, "recordOrigin"> {
+  recordOrigin: Module2ImageRecordOrigin
+  lesson5Context: Lesson5GenerationContext | null
 }
 
 export interface Lesson2Context {
@@ -646,6 +691,146 @@ export interface Module2Lesson4State {
 
 export type Lesson4State = Module2Lesson4State
 
+/* ---------------- 课时 5 状态类型 ---------------- */
+
+/** 入场时冻结的四格版本。不是第二套当前选图。 */
+export interface Lesson5PanelSet {
+  openingVersionId: string
+  developmentVersionId: string
+  turnVersionId: string
+  endingVersionId: string
+}
+
+/**
+ * 首次选格、课时 5 真正开始时原子写入的入场基线。
+ * 用来识别真正的上游变化，并给课时 3/4 门禁提供只读投影，不写回根级 selectedVersions。
+ */
+export interface Lesson5EntryBaseline {
+  sourceSnapshotId: string
+  lesson3ConfirmedAt: string
+  lesson3SelectedPair: Lesson3SelectedPairSnapshot
+  check1ConfirmedAt: string
+  check1TextSnapshot: string
+  initialPanels: Lesson5PanelSet
+}
+
+/** 尚未核对完的出图轮次。再次进入外部工具不得覆盖它。 */
+export interface Lesson5GenerationRoundBasis {
+  roundId: string
+  operationId: string
+  createdAt: string
+  sourceSnapshotId: string
+  slot: Lesson5PanelSlot
+  beforeVersionId: string
+  roundBasisVersionId: string
+  beforeMainAssetId: AssetId
+  problem: string
+  changedConditions: string
+  keepNote: string
+  promptDraft: string
+}
+
+/**
+ * 进行中的单格草稿。已确认轮次的正文只写在根级 iterations，这里不复制一份。
+ * actualPromptStatus 为 unknown 时 actualPromptText 必须是 null，不能补造历史提示词。
+ */
+export interface Lesson5ActiveDraft {
+  operationId: string
+  slot: Lesson5PanelSlot
+  beforeVersionId: string
+  roundBasisVersionId: string
+  /** 希望读者看出什么，以及容易读成什么，合成这一轮要解决的读图问题。 */
+  problem: string
+  /** 本轮实际准备调整的条件。 */
+  changedConditions: string
+  /** 准备保留的画面内容。 */
+  keepNote: string
+  /** 同格对比时写下的画面可见变化。未对比前可为空。 */
+  evidence: string
+  promptDraft: string
+  actualPromptText: string | null
+  actualPromptStatus: "draft" | "confirmed" | "unknown"
+  referenceAssetIds: AssetId[]
+  noReferenceAttached: boolean
+  candidateAfterVersionId: string | null
+  choice: "adopt-attempt" | "keep-before" | null
+  choiceReason: string
+  updatedAt: string
+}
+
+/**
+ * 已回认或新确认的一轮，只保存指向根级 iterations 的引用和去重键。
+ * unorderedPairKey 是两张主图散列的无序对；reclaimSourceKey 绑定原来的记录。
+ */
+export interface Lesson5RoundBinding {
+  iterationId: string
+  sourceSnapshotId: string
+  slot: Lesson5PanelSlot
+  reclaimSourceKey: string
+  unorderedPairKey: string
+  beforeVersionId: string
+  afterVersionId: string
+  verifiedAt: string
+  countsAsRound: boolean
+  replacedCurrentSelection: boolean
+}
+
+/** 课时 5 显式替换当前格时留下的登记。偏离初版但不在这里的选图，不能当成课时 5 自己的换图。 */
+export interface Lesson5SelectionPromotion {
+  slot: Lesson5PanelSlot
+  versionId: string
+  previousVersionId: string
+  promotedAt: string
+}
+
+export interface Lesson5ReadThrough {
+  text: string
+  confirmedAt: string | null
+}
+
+/** 完成当时的四格与计入轮次。历史记录，不是当前选图指针。 */
+export interface Lesson5CompletionSnapshot {
+  confirmedAt: string
+  initialPanels: Lesson5PanelSet
+  currentPanels: Lesson5PanelSet
+  countedIterationIds: string[]
+  readThroughText: string
+}
+
+/**
+ * 上游真的变了才置位。课时 5 自己替换当前格不算 source / check1 失效。
+ */
+export interface Lesson5ReviewNeeded {
+  source: boolean
+  lesson3Confirmation: boolean
+  check1: boolean
+  baselineImages: boolean
+}
+
+/**
+ * 课时 5「让漫画更清楚」状态。
+ * 根级 selectedVersions 仍是唯一当前选图；轮次正文仍是根级 iterations。
+ * contentVersion 1 是改成五关之前的四关草稿；2 是五关草稿。schema 仍是 5。
+ */
+export interface Module2Lesson5State {
+  contentVersion: 1 | 2
+  startedAt: string
+  step: Module2Lesson5StepId
+  completed: boolean
+  completedAt: string | null
+  boundSourceSnapshotId: string
+  entryBaseline: Lesson5EntryBaseline
+  activeDraft: Lesson5ActiveDraft | null
+  pendingGenerationRound: Lesson5GenerationRoundBasis | null
+  roundBindings: Lesson5RoundBinding[]
+  selectionPromotions: Lesson5SelectionPromotion[]
+  readThrough: Lesson5ReadThrough
+  completionSnapshot: Lesson5CompletionSnapshot | null
+  reviewNeeded: Lesson5ReviewNeeded
+}
+
+export type Lesson5State = Module2Lesson5State
+
 export interface Iteration {
   id: string
   problem: string
@@ -734,7 +919,7 @@ export interface Module2PortfolioV3 {
   iterations: Iteration[]
 }
 
-/** 当前运行中的最新 v4 档案。合法 v1/v2/v3 只在校验通过后迁入这个形状，不在原对象上就地改写。 */
+/** 历史 v4 档案输入形状。合法 v4 在校验通过后无损迁移为 v5。图片还没有课时 5 上下文。 */
 export interface Module2PortfolioV4 {
   schemaVersion: 4
   id: string
@@ -754,13 +939,40 @@ export interface Module2PortfolioV4 {
   storyboard: Storyboard
   visualDirection: VisualDirection
   assetIds: AssetId[]
-  imageVersions: ImageVersion[]
+  imageVersions: ImageVersionV4[]
   /** 当前选图的唯一可写指针，含 turn 与 ending。 */
   selectedVersions: Partial<Record<SelectableSlot, string>>
   iterations: Iteration[]
 }
 
-export type Module2Portfolio = Module2PortfolioV4
+/** 当前运行中的最新 v5 档案。合法 v1—v4 只在校验通过后迁入这个形状，不在原对象上就地改写。 */
+export interface Module2PortfolioV5 {
+  schemaVersion: 5
+  id: string
+  moduleId: typeof MODULE2_MODULE_ID
+  revision: number
+  createdAt: string
+  updatedAt: string
+  student: StudentIdentity
+  sourceSnapshot: SourceSnapshot | null
+  sourceImportDraft: SourceImportDraft | null
+  sourceHistory: SourceSnapshot[]
+  lesson1: Module2Lesson1State
+  lesson2: Lesson2State | null
+  lesson3: Module2Lesson3State | null
+  lesson4: Module2Lesson4State | null
+  /** 未开始课时 5 时为 null。刷新、导入和回看前课都不得重建或覆盖已有对象。 */
+  lesson5: Module2Lesson5State | null
+  storyboard: Storyboard
+  visualDirection: VisualDirection
+  assetIds: AssetId[]
+  imageVersions: ImageVersion[]
+  /** 当前选图的唯一可写指针。课时 5 换图也写在这里，不在 lesson5 里再存一套。 */
+  selectedVersions: Partial<Record<SelectableSlot, string>>
+  iterations: Iteration[]
+}
+
+export type Module2Portfolio = Module2PortfolioV5
 
 /** assets store 中的一条持久资产记录（data-contract 第 2 节）。 */
 export interface Module2StoredAsset {
@@ -795,7 +1007,7 @@ export function createEmptyFourParts<T>(factory: () => T): Record<FourPart, T> {
   }
 }
 
-/** 首次草稿：身份可全空，没有来源、没有任何确认与完成态。revision 为 0，首次成功保存后变为 1。课时 2、3、4 尚未开始。 */
+/** 首次草稿：身份可全空，没有来源、没有任何确认与完成态。revision 为 0，首次成功保存后变为 1。课时 2、3、4、5 尚未开始。 */
 export function createNewModule2Portfolio(
   student: StudentIdentity = createEmptyStudentIdentity(),
   now: string = new Date().toISOString(),
@@ -805,6 +1017,7 @@ export function createNewModule2Portfolio(
     lesson2: null,
     lesson3: null,
     lesson4: null,
+    lesson5: null,
     id: createModule2Id("m2p"),
     moduleId: MODULE2_MODULE_ID,
     revision: 0,

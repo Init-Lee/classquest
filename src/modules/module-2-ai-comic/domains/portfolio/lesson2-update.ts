@@ -6,6 +6,7 @@
 
 import { syncModule2Lesson1Flags } from "@/modules/module-2-ai-comic/domains/portfolio/lesson1-update"
 import { syncModule2Lesson4Flags } from "@/modules/module-2-ai-comic/domains/portfolio/lesson4-update"
+import { syncModule2Lesson5Flags } from "@/modules/module-2-ai-comic/domains/portfolio/lesson5-selectors"
 import { syncModule2Lesson3Flags } from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-update"
 import {
   canonicalizeModule2Hex,
@@ -116,16 +117,18 @@ export function syncModule2Lesson2Flags(portfolio: Module2Portfolio): Module2Por
 }
 
 /**
- * 读回入口：先按版本解码（v1/v2/v3 逐级迁到 v4），再重算课时 1、2、3、4 派生标记。
+ * 读回入口：先按版本解码（v1/v2/v3/v4 逐级迁到 v5），再重算课时 1、2、3、4、5 派生标记。
  * 不使用当前时间补历史完成时间。解码失败时没有档案可返回，调用方不得新建空档案覆盖。
  */
 export function readModule2Portfolio(input: unknown): Module2DecodeResult {
   const decoded = decodeModule2Portfolio(input)
   if (!decoded.ok) return decoded
-  const published = syncModule2Lesson4Flags(
-    syncModule2Lesson3Flags(
-      syncModule2Lesson2Flags(
-        syncModule2Lesson1Flags(decoded.value, decoded.value.updatedAt, { stampCompletedAt: false }),
+  const published = syncModule2Lesson5Flags(
+    syncModule2Lesson4Flags(
+      syncModule2Lesson3Flags(
+        syncModule2Lesson2Flags(
+          syncModule2Lesson1Flags(decoded.value, decoded.value.updatedAt, { stampCompletedAt: false }),
+        ),
       ),
     ),
   )

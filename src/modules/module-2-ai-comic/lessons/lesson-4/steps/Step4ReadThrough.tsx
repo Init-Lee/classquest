@@ -67,6 +67,7 @@ import {
   lesson4Step4BlockReason,
   resolveInitialLesson4CheckTab,
   resolveLesson4AttachedBadgeText,
+  resolveLesson4Step4HistoryView,
   type IndexedLesson4Version,
   type Lesson4CheckTabId,
 } from "@/modules/module-2-ai-comic/lessons/lesson-4/guards"
@@ -222,6 +223,7 @@ export default function Step4ReadThrough() {
   }, [portfolio, gateOptions])
 
   if (!portfolio) return null
+  const historyView = resolveLesson4Step4HistoryView(portfolio, gateOptions)
 
   if (isTeacherMode && portfolio.lesson4 === null) {
     return (
@@ -254,8 +256,8 @@ export default function Step4ReadThrough() {
   const turnGroups = lesson4SlotVersionGroups(portfolio, "turn", gateOptions)
   const endingGroups = lesson4SlotVersionGroups(portfolio, "ending", gateOptions)
 
-  const turnSelected = turnGroups.readableIndexed.find(item => item.version.id === portfolio.selectedVersions.turn) ?? null
-  const endingSelected = endingGroups.readableIndexed.find(item => item.version.id === portfolio.selectedVersions.ending) ?? null
+  const turnSelected = turnGroups.readableIndexed.find(item => item.version.id === historyView.panelVersionIds.turn) ?? null
+  const endingSelected = endingGroups.readableIndexed.find(item => item.version.id === historyView.panelVersionIds.ending) ?? null
 
   const turnChoiceRequired = lesson4ChoiceReviewRequired(portfolio, "turn", gateOptions)
   const turnChoiceValid = !turnChoiceRequired || isLesson4ChoiceReviewValid(
@@ -334,6 +336,7 @@ export default function Step4ReadThrough() {
       choiceReason: string
     },
   ) => {
+    if (historyView.check1ReadOnly) return
     setError("")
     setTabJumpNotice("")
     setTeacherReadyNotice("")
@@ -351,6 +354,7 @@ export default function Step4ReadThrough() {
   }
 
   const handleCheck1TextChange = (value: string) => {
+    if (historyView.check1ReadOnly) return
     setError("")
     setTabJumpNotice("")
     setTeacherReadyNotice("")
@@ -361,7 +365,7 @@ export default function Step4ReadThrough() {
   }
 
   const save = async () => {
-    if (saving) return
+    if (saving || historyView.check1ReadOnly) return
     setError("")
     setTabJumpNotice("")
     setTeacherReadyNotice("")
@@ -565,7 +569,7 @@ export default function Step4ReadThrough() {
           {LESSON4_MULTI_VERSION_NOTE}
         </p>
 
-        {selectionChangedAfterSave && selectedEntry && comparisonEntry && (
+        {selectionChangedAfterSave && selectedEntry && comparisonEntry && !historyView.check1ReadOnly && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50/90 px-3 py-2 text-xs text-amber-950">
             <span>
               本格最终选定已更换为 <strong>{selectedLabel}</strong>，请核对或更新下方选择依据以重新绑定。
@@ -866,10 +870,16 @@ export default function Step4ReadThrough() {
           </Button>
         </div>
 
+        {historyView.notice && (
+          <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-950">
+            {historyView.notice}
+          </p>
+        )}
+
         <div className={LESSON4_FOUR_GRID_CLASS} data-lesson4-four-grid="">
           {PANELS.map((panelMeta) => {
             const slot = panelMeta.slot
-            const selectedId = portfolio.selectedVersions[slot]
+            const selectedId = historyView.panelVersionIds[slot]
             const scopedList = portfolio.imageVersions
               .filter(v => v.slot === slot && (sourceId === null || v.sourceSnapshotId === sourceId))
               .map((version, idx) => ({ version, number: idx + 1 }))
@@ -1043,6 +1053,7 @@ export default function Step4ReadThrough() {
                   disabled={!isTeacherMode && !lesson4}
                   placeholder="例如：第 3 格到第 4 格光线变亮很自然，但第 4 格桌上的字条偏小，下节课想放大字条特写；或写：暂未发现明显问题，从第 3 格捡起字条到第 4 格夹进笔记本动作连贯、外套颜色一致。"
                   value={lesson4?.check1.text ?? ""}
+                  readOnly={historyView.check1ReadOnly}
                   onChange={event => handleCheck1TextChange(event.target.value)}
                   className="max-w-full whitespace-pre-wrap break-words text-xs sm:text-sm"
                 />
@@ -1105,8 +1116,9 @@ export default function Step4ReadThrough() {
                     </p>
                   </div>
                   {(() => {
-                    const openVer = portfolio.selectedVersions.opening
-                      ? portfolio.imageVersions.find(v => v.id === portfolio.selectedVersions.opening) ?? null
+                    const openId = historyView.panelVersionIds.opening
+                    const openVer = openId
+                      ? portfolio.imageVersions.find(v => v.id === openId) ?? null
                       : null
                     const openCheck = openVer && lesson3ForPrior
                       ? verifyModule2Lesson3VersionPrompt(openVer, lesson3ForPrior)
@@ -1166,6 +1178,7 @@ export default function Step4ReadThrough() {
               查看本课小结
             </Button>
           )}
+          {!historyView.check1ReadOnly && (
           <Button
             type="button"
             disabled={saving || (!isTeacherMode && studentFinishDisabled)}
@@ -1184,6 +1197,7 @@ export default function Step4ReadThrough() {
               </>
             )}
           </Button>
+          )}
         </div>
       </div>
 

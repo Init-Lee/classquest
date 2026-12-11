@@ -1,6 +1,6 @@
 /**
  * 文件说明：模块 2 课时 3 阶段快照。
- * 职责：把当前档案里的身份、小说、本课生效设定、生效角色参考图、选定的第 1 格起和第 2 格承、实际提示词、附图情况、多版本对比记录和前后衔接说明渲染成一份转义过的独立 HTML。三张图压成 data URL 嵌进这一页，断网也能看。评价表的「系统初看」只展示纯函数返回的档位和事实说明；教师记录留空。学生版只在课时 3 真实完成且三张图都能解码时生成。教师演示可以展示缺项，页首标明教师演示、未计入学生成绩，身份栏留空。快照只用于交作业，不能恢复学习进度，也不写回学生档案或资产库。
+ * 职责：把当前档案里的身份、小说、本课生效设定、生效角色参考图、选定的第 1 格起和第 2 格承、实际提示词、附图情况、多版本对比记录和前后衔接说明渲染成一份转义过的独立 HTML。三张图压成 data URL 嵌进这一页，断网也能看。课时 5 的入场基线仍有效时，起承用当时的初版投影来呈现，不把这份投影写回根上的 selectedVersions。评价表的「系统初看」只展示纯函数返回的档位和事实说明；教师记录留空。学生版只在课时 3 真实完成且三张图都能解码时生成。教师演示可以展示缺项，页首标明教师演示、未计入学生成绩，身份栏留空。快照只用于交作业，不能恢复学习进度，也不写回学生档案或资产库。
  * 更新触发：课时 3 快照字段、离线预览尺寸、系统初看的展示方式、转义或颜色规则、文件名、课卡或教师课时页入口变化时，需要同步更新本文件与回归测试。档位规则本身改 lesson3-system-preview.ts。
  */
 
@@ -27,6 +27,7 @@ import type {
   Module2StoredAsset,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import { safeModule2SnapshotFilenamePart } from "@/modules/module-2-ai-comic/features/global-actions/lesson1-stage-snapshot"
+import { projectPortfolioAtLesson4Baseline } from "@/modules/module-2-ai-comic/domains/portfolio/lesson5-projection"
 import {
   previewModule2Lesson3SystemLook,
   type Module2Lesson3SystemLook,
@@ -588,6 +589,8 @@ export function buildModule2Lesson3StageSnapshotHtml(
   frames: Module2Lesson3SnapshotFrames,
   now = new Date(),
 ): string | null {
+  // 只改本次渲染用的局部变量。投影不写回调用方档案根上的 selectedVersions。
+  portfolio = projectPortfolioAtLesson4Baseline(portfolio)
   const safe: Module2Lesson3SnapshotFrames = {
     reference: sanitizePreview(frames.reference),
     opening: sanitizePreview(frames.opening),
@@ -617,12 +620,13 @@ export async function prepareModule2Lesson3StageSnapshot(
   if (mode === "student" && !lesson3ActuallyComplete(flushed)) {
     return { ok: false, message: NOT_COMPLETE }
   }
-  const referenceId = getModule2Lesson3EffectiveReferenceVersion(flushed)?.mainAssetId ?? null
+  const view = projectPortfolioAtLesson4Baseline(flushed)
+  const referenceId = getModule2Lesson3EffectiveReferenceVersion(view)?.mainAssetId ?? null
   const referenceRead = await readOnePreview(referenceId, session, seal)
   if (!referenceRead.ok) return referenceRead
-  const openingRead = await readOnePreview(selectedPanelVersion(flushed, "opening")?.mainAssetId ?? null, session, seal)
+  const openingRead = await readOnePreview(selectedPanelVersion(view, "opening")?.mainAssetId ?? null, session, seal)
   if (!openingRead.ok) return openingRead
-  const developmentRead = await readOnePreview(selectedPanelVersion(flushed, "development")?.mainAssetId ?? null, session, seal)
+  const developmentRead = await readOnePreview(selectedPanelVersion(view, "development")?.mainAssetId ?? null, session, seal)
   if (!developmentRead.ok) return developmentRead
   if (!sameWork(session.readCurrent(), seal)) return { ok: false, message: CANCELLED }
   if (mode === "student") {

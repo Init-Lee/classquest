@@ -1,6 +1,6 @@
 /**
  * 文件说明：模块 2 学习档案与单一保存队列 Provider。
- * 职责：从本机数据库读取活动档案、学生首次进入课时 1 时按需创建空草稿档案；通过保存协调器提供乐观更新、串行保存、flush、重试、原子替换，以及课时 2 参考图、课时 3 起承图和课时 4 转合图的上传捕获冻结和已准备图片提交，并发布 saveState；当读取异常（loadError）后通过导入学习包或重置本机记录恢复时同步清理错误锁定；
+ * 职责：从本机数据库读取活动档案、学生首次进入课时 1 时按需创建空草稿档案；通过保存协调器提供乐观更新、串行保存、flush、重试、原子替换，以及课时 2 参考图、课时 3 起承图、课时 4 转合图和课时 5 四格修改图的上传捕获冻结和已准备图片提交，并发布 saveState；当读取异常（loadError）后通过导入学习包或重置本机记录恢复时同步清理错误锁定；
  *       教师讲解模式使用独立内存档案、内存图片和内存缩略图，不碰学生数据库；替换/清除学生档案在教师模式下一律 no-op，退出或重置教师模式时使旧演示在途上传作废并释放内存图片。
  * 更新触发：模块 2 状态容器字段、仓库边界、课时 2/3/4 图片上传捕获与提交入口、教师内存图片暂存与隔离释放、最终确认发布时机、阶段快照读取当前内存档案、读取异常自救恢复、首次建档策略或保存状态展示变化时，需要同步更新本文件。
  */
@@ -17,6 +17,10 @@ import {
   type Module2Lesson4PanelUploadRequest,
 } from "@/modules/module-2-ai-comic/features/assets/upload-lesson4-panel-image"
 import {
+  captureModule2Lesson5PanelUpload,
+  type Module2Lesson5PanelUploadRequest,
+} from "@/modules/module-2-ai-comic/features/assets/upload-lesson5-panel-image"
+import {
   MODULE2_IMAGE_STUDENT_MESSAGES,
   module2ImageResult,
   type Module2ImageSubmitResult,
@@ -24,6 +28,7 @@ import {
   type Module2Lesson2ImageUploadCapture,
   type Module2Lesson3ImageUploadCapture,
   type Module2Lesson4ImageUploadCapture,
+  type Module2Lesson5ImageUploadCapture,
   type PreparedModule2Image,
 } from "@/modules/module-2-ai-comic/domains/portfolio/image-submit"
 import {
@@ -92,7 +97,11 @@ interface Module2ContextValue {
   captureLesson4PanelImageUpload: (
     input: Module2Lesson4PanelUploadRequest,
   ) => { ok: true; capture: Module2Lesson4ImageUploadCapture } | { ok: false; message: string }
-  /** 提交一张已经准备好的图片（支持课时 2、3、4，按会话写入本机库或教师内存库）。页面不要自己写数据库。 */
+  /** 课时 5：点击保存某一格的新图时冻结轮次、实际提示词和附图。不自动改当前选图。 */
+  captureLesson5PanelImageUpload: (
+    input: Module2Lesson5PanelUploadRequest,
+  ) => { ok: true; capture: Module2Lesson5ImageUploadCapture } | { ok: false; message: string }
+  /** 提交一张已经准备好的图片（支持课时 2、3、4、5，按会话写入本机库或教师内存库）。页面不要自己写数据库。 */
   submitPreparedImage: (prepared: PreparedModule2Image, capture: Module2ImageUploadCapture) => Promise<Module2ImageSubmitResult>
   /** 课时 2 兼容别名：等价于 submitPreparedImage。 */
   submitPreparedReferenceImage: (prepared: PreparedModule2Image, capture: Module2ImageUploadCapture) => Promise<Module2ImageSubmitResult>
@@ -324,6 +333,20 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
     return result
   }, [activeCoordinator])
 
+  const captureLesson5PanelImageUpload = useCallback((input: Module2Lesson5PanelUploadRequest) => {
+    const target = activeCoordinator()
+    const result = captureModule2Lesson5PanelUpload({
+      getCurrent: () => target.getCurrent(),
+      createImageCapture: value => target.createImageCapture(value),
+      commitPortfolio: next => {
+        target.update(() => next)
+      },
+    }, input)
+    if (isTeacherModeRef.current) setDemoPortfolio(target.getCurrent())
+    else setPortfolio(target.getCurrent())
+    return result
+  }, [activeCoordinator])
+
   const submitPreparedImage = useCallback(async (prepared: PreparedModule2Image, capture: Module2ImageUploadCapture) => {
     if (capture.session === "teacher") {
       const target = teacherCoordinatorRef.current
@@ -413,6 +436,7 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
       captureReferenceImageUpload,
       captureLesson3PanelImageUpload,
       captureLesson4PanelImageUpload,
+      captureLesson5PanelImageUpload,
       submitPreparedImage,
       submitPreparedReferenceImage,
       trackImageWork,

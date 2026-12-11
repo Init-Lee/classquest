@@ -19,6 +19,7 @@ import {
   type Lesson3EffectiveSharedSettings,
   type Module2Lesson3GateOptions,
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson3-selectors"
+import { isLesson5UploadHiddenFromPriorCandidates, projectPortfolioAtLesson4Baseline } from "@/modules/module-2-ai-comic/domains/portfolio/lesson5-projection"
 import {
   MODULE2_LESSON4_ENDING_SOURCE_ROLES,
   MODULE2_LESSON4_TURN_SOURCE_ROLES,
@@ -377,6 +378,7 @@ export function getModule2Lesson4CandidateVersions(
   if (!sourceId) return []
   return portfolio.imageVersions.filter(version => {
     if (version.slot !== slot || version.sourceSnapshotId !== sourceId) return false
+    if (isLesson5UploadHiddenFromPriorCandidates(portfolio, version)) return false
     return assetReadable(portfolio, version, options)
   })
 }
@@ -603,10 +605,11 @@ export function verifyModule2Lesson4VersionPrompt(
 }
 
 export function lesson4PanelReviewMatches(
-  portfolio: Module2Portfolio,
+  input: Module2Portfolio,
   slot: Lesson4PanelSlot,
   options: Module2Lesson4GateOptions = {},
 ): boolean {
+  const portfolio = projectPortfolioAtLesson4Baseline(input, options)
   const lesson4 = portfolio.lesson4
   if (!lesson4 || !lesson4PanelDescriptionConfirmed(lesson4.panels[slot])) return false
   const selected = selectedPanelVersion(portfolio, slot, options)
@@ -643,10 +646,11 @@ export function isLesson4ChoiceReviewValid(
 }
 
 function check1Matches(
-  portfolio: Module2Portfolio,
+  input: Module2Portfolio,
   lesson4: Module2Lesson4State,
   options: Module2Lesson4GateOptions,
 ): boolean {
+  const portfolio = projectPortfolioAtLesson4Baseline(input, options)
   const check1: Lesson4Check1 = lesson4.check1
   if (normalizeModule2Lesson3Text(check1.text) === "") return false
   if (!check1.confirmedAt || !check1.selectedPanels) return false
@@ -721,9 +725,10 @@ export function hasModule2Lesson4TeachingSampleContextBasis(
 }
 
 export function computeModule2Lesson4Gates(
-  portfolio: Module2Portfolio | null,
+  input: Module2Portfolio | null,
   options: Module2Lesson4GateOptions = {},
 ): Module2Lesson4Gates {
+  const portfolio = input ? projectPortfolioAtLesson4Baseline(input, options) : input
   const empty: Module2Lesson4Gates = { step1: false, step2: false, step3: false, step4: false, completed: false }
   const lesson4 = portfolio?.lesson4
   if (!portfolio || !lesson4) return empty
@@ -763,9 +768,10 @@ export function getModule2Lesson4FurthestStep(
 }
 
 export function deriveModule2Lesson4ReviewNeeded(
-  portfolio: Module2Portfolio,
+  input: Module2Portfolio,
   options: Module2Lesson4GateOptions = {},
 ): Lesson4ReviewNeeded {
+  const portfolio = projectPortfolioAtLesson4Baseline(input, options)
   const lesson4 = portfolio.lesson4
   const none: Lesson4ReviewNeeded = {
     source: false,

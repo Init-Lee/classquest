@@ -33,6 +33,7 @@ import {
   verifyModule2Lesson4VersionPrompt,
   type Module2Lesson4GateOptions,
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson4-selectors"
+import { syncModule2Lesson5Flags } from "@/modules/module-2-ai-comic/domains/portfolio/lesson5-selectors"
 import {
   type Lesson2PaletteColor,
   type Lesson3VersionChoiceReview,
@@ -102,7 +103,7 @@ export function syncModule2Lesson4Flags(
   portfolio: Module2Portfolio,
   options: Module2Lesson4GateOptions = {},
 ): Module2Portfolio {
-  if (!portfolio.lesson4) return portfolio
+  if (!portfolio.lesson4) return syncModule2Lesson5Flags(portfolio, options)
   const cleared = clearCrossSourceSelections(portfolio)
   const lesson4 = cleared.lesson4
   if (!lesson4) return cleared
@@ -120,12 +121,12 @@ export function syncModule2Lesson4Flags(
     && lesson4.completedAt === completedAt
     && sameReview
   ) {
-    return portfolio
+    return syncModule2Lesson5Flags(portfolio, options)
   }
-  return {
+  return syncModule2Lesson5Flags({
     ...cleared,
     lesson4: { ...lesson4, step, completed: gates.completed, completedAt, reviewNeeded },
-  }
+  }, options)
 }
 
 function commit(portfolio: Module2Portfolio, lesson4: Module2Lesson4State, options: Module2Lesson4GateOptions = {}): Module2Portfolio {
