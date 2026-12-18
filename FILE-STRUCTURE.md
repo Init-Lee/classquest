@@ -26,7 +26,8 @@ classquest/
 │   │   └── module-4-ai-info-detective/
 │   └── shared/                     # 业务无关 UI 与纯工具
 ├── backend/                        # V1.5 FastAPI 后端骨架，含模块 4 课时 5 Phase 0 地基/C1a-C7a API 与课时 6 C0-C1b 后端
-├── docs/                           # V1.5 架构与迁移文档
+├── docs/                           # 架构、迁移与课时实施记录
+│   └── module2-lesson6-plan.md      # 模块二课时 6 上线与学习包兼容性复验
 ├── scripts/                        # 前端根级构建与发布前检查脚本
 ├── package.json
 ├── vite.config.ts

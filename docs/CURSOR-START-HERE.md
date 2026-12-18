@@ -44,6 +44,7 @@ Platform Portal → Module → Lesson → Step
 ## 当前阶段约束
 
 - 模块 1 已建立独立模块边界；阶段 2 开放课时 1 与课时 2，固定六课时，`/module/1/story` 不计为课时。
+- 模块 2 已开放六课时。先读[模块说明](../src/modules/module-2-ai-comic/README.md)和[课时 6 上线记录](module2-lesson6-plan.md)。修改选图或学习包时同时回归旧版来源、课时 3 到 4 的衔接和课时 6 定稿。
 - 模块 3 已完成，平台化改动不得破坏其本地进度、继续学习包、阶段快照和教师演示。
 - 模块 4 课时 1-6 已开放；新增改动按最近一层 README / FILE-STRUCTURE 边界推进，不要越层或反向依赖。
 - shared 只放业务无关 UI 与纯工具。
