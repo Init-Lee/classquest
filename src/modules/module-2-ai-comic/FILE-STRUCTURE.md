@@ -43,8 +43,10 @@ module-2-ai-comic/
 │   ├── lesson3-update.ts                    # 课时 3 初始化一次、失效矩阵、选图复核、按格多版本选择依据实时更新与旧图提示词补核对
 │   ├── lesson3-update.regression.test.ts    # 课时 3 v3 迁移、门禁、失效矩阵、旧图补核对与学习包往返回归
 │   ├── lesson4-selectors.ts                 # 课时 4 纯读取：转/合参考来源、轮次差异、Check 1 与 G1—G4；不写档案
+│   ├── lesson4-source-review.ts             # 首次进入时识别本人的旧版选图，确认后按当前小说初始化
 │   ├── lesson4-update.ts                    # 课时 4 只初始化一次；分镜、共同设定和角色参考图只写本课副本；选图与 Check 1 落盘
 │   ├── __tests__/lesson4-portfolio.regression.test.ts # 课时 4 schema v4 迁移、门禁与高于 v4 拒绝
+│   ├── __tests__/lesson4-source-review.regression.test.ts # 旧版选图确认、身份、图片和状态变化
 │   ├── lesson5-selectors.ts                 # 课时 5 入场、计轮、五关解锁与完成重算；不写档案
 │   ├── lesson5-update.ts                    # 课时 5 入场基线、草稿、历史回认、选版与连读确认
 │   ├── lesson5-projection.ts                # 课时 4 Check 1 的内存只读投影；不写回 selectedVersions
@@ -226,6 +228,7 @@ module-2-ai-comic/
 ├── lessons/lesson-4/                        # 课时 4「画出转和合」：明确转合任务、画第 3 格转、画第 4 格合、四格连读 Check 1
 │   ├── components/
 │   │   ├── lesson4-chrome.tsx           # 课时 4 关卡标题头与进入下一关按钮（等待协调器落盘后再跳转）
+│   │   ├── Lesson4SourceReviewPanel.tsx # 旧版画面逐图核对与保存，正常选图跳过
 │   │   ├── Lesson4ComparisonDeck.tsx    # 课时 4 教师四组先问后析对照；只读样例图，不写入学生资产
 │   │   ├── Lesson4SharedSettingsCard.tsx # 第 1 关共同设定在本课微调，不回写课时 3
 │   │   ├── Lesson4PanelWorkshop.tsx     # 第 2 关「转」与第 3 关「合」共用的单格四子步工作台

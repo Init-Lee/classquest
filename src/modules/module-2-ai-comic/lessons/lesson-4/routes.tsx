@@ -34,6 +34,8 @@ import {
   isValidModule2Lesson4Step,
   MODULE2_LESSON4_ENTRY_PATH,
 } from "@/modules/module-2-ai-comic/lessons/lesson-4/guards"
+import { getLesson4SourceReview } from "@/modules/module-2-ai-comic/domains/portfolio/lesson4-source-review"
+import { Lesson4SourceReviewPanel } from "./components/Lesson4SourceReviewPanel"
 import { Lesson4AssetsProvider, useLesson4Assets } from "@/modules/module-2-ai-comic/lessons/lesson-4/lesson4-asset-check"
 import { Lesson4TeacherDemoBanner } from "@/modules/module-2-ai-comic/lessons/lesson-4/components/Lesson4TeacherDemoBanner"
 import { Lesson4TeacherSampleProvider } from "@/modules/module-2-ai-comic/lessons/lesson-4/lesson4-teacher-sample-context"
@@ -43,7 +45,7 @@ import Step3EndingPanel from "@/modules/module-2-ai-comic/lessons/lesson-4/steps
 import Step4ReadThrough from "@/modules/module-2-ai-comic/lessons/lesson-4/steps/Step4ReadThrough"
 
 function Lesson4Frame({ children }: { children: React.ReactNode }) {
-  const { portfolio, loading, loadError, isTeacherMode, updatePortfolio } = useModule2State()
+  const { portfolio, loading, loadError, isTeacherMode, updatePortfolio, archiveSession } = useModule2State()
   const { checking, gateOptions } = useLesson4Assets()
   const params = useParams<{ "*": string }>()
   const navigate = useNavigate()
@@ -149,17 +151,21 @@ function Lesson4Frame({ children }: { children: React.ReactNode }) {
     )
   }
 
-  // 若首次进入时档案记录存在，但核实发现角色参考图或起承已选图已损坏/缺失，无法初始化课时 4
+  // 开课前区分已核实的旧版选图和真正缺失的图片，未确认时不写入档案。
   if (!isTeacherMode && portfolio.lesson4 === null && !canStartModule2Lesson4(portfolio, gateOptions)) {
+    const review = getLesson4SourceReview(portfolio, gateOptions)
+    if (review?.kind === "review") {
+      return <Lesson4SourceReviewPanel key={archiveSession + review.key} review={review} />
+    }
     const detail = getModule2Lesson4OpenBlockDetail(portfolio, gateOptions)
     return (
       <div className="mx-auto max-w-xl px-4 py-12">
         <Card>
           <CardHeader><CardTitle>暂时无法开始课时 4</CardTitle></CardHeader>
           <CardContent className="space-y-4">
-            <p className="text-sm leading-relaxed text-muted-foreground">{detail.message}</p>
+            <p className="text-sm leading-relaxed text-muted-foreground">{review?.reason ?? detail.message}</p>
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => navigate(detail.backPath)}>{detail.backLabel}</Button>
+              {!review && <Button onClick={() => navigate(detail.backPath)}>{detail.backLabel}</Button>}
               <Button variant="outline" onClick={() => navigate("/module/2")}>返回模块首页</Button>
             </div>
           </CardContent>
