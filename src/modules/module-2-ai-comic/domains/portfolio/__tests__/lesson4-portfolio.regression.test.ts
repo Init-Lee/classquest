@@ -90,11 +90,12 @@ function addPanelVersion(
   return addModule2ImageVersion(frozen.portfolio, version).portfolio
 }
 
-describe("A01 课时 3 完成夹具迁入 v4", () => {
+describe("A01 课时 3 完成夹具迁入 v6", () => {
   it("导入后前三课、选图和旧来源保持原样，课时 4 为空", async () => {
     const portfolio = await loadFixture()
-    expect(portfolio.schemaVersion).toBe(5)
+    expect(portfolio.schemaVersion).toBe(6)
     expect(portfolio.lesson5).toBeNull()
+    expect(portfolio.lesson6).toBeNull()
     expect(portfolio.lesson1.completed).toBe(true)
     expect(portfolio.lesson2?.completed).toBe(true)
     expect(portfolio.lesson3?.completed).toBe(true)
@@ -119,9 +120,9 @@ describe("A01 课时 3 完成夹具迁入 v4", () => {
     ])
   })
 
-  it("高于 v4 的档案被拒绝，且不改输入对象", async () => {
+  it("高于 v6 的档案被拒绝，且不改输入对象", async () => {
     const portfolio = await loadFixture()
-    const future = { ...portfolio, schemaVersion: 6, extra: { keep: true } }
+    const future = { ...portfolio, schemaVersion: 7, extra: { keep: true } }
     const before = JSON.stringify(future)
     const result = decodeModule2Portfolio(future)
     expect(result.ok).toBe(false)

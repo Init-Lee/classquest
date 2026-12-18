@@ -1,10 +1,10 @@
 /**
  * 文件说明：模块 2 顶栏全局学习包操作。
- * 职责：学生模式在同一行提供小号的保存学习包、导入学习包和重置。导入前预览身份、小说、课时 1—5 状态、课时 5 已核实轮次、角色参考图版本数、起承转合选图概况及漫画版本数，确认后才替换本机作品。重置前确认，确认后只清除模块二当前档案；当本机记录读取报错（loadError）时仍开放导入学习包与重置自救通道。教师讲解模式不显示这三颗，也不执行导入或重置。按钮文案仍是「保存学习包 / 导入学习包」。
+ * 职责：学生模式提供保存学习包、导入和重置。跨页冲突可从本页草稿做只读备份，使用导入包内的四张主图核对课时 6。导入前预览身份、小说、课时 1—5 状态、课时 5 已核实轮次、角色参考图版本数、起承转合选图概况及漫画版本数，确认后才替换本机作品。重置前确认，确认后只清除模块二当前档案；当本机记录读取报错（loadError）时仍开放导入学习包与重置自救通道。教师讲解模式不显示这三颗，也不执行导入或重置。按钮文案仍是「保存学习包 / 导入学习包」。
  * 更新触发：学习包导出顺序、导入预览、点击或拖入读文件、覆盖提示、重置确认文案、读取异常自救可用性、教师模式按钮规则或给学生看的文案变化时，需要同步更新本文件。
  */
 
-import { useRef, useState, type ChangeEvent, type DragEvent } from "react"
+import { useLayoutEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react"
 import { Download, Loader2, RotateCcw, Upload } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import { Button } from "@/shared/ui/button"
@@ -16,9 +16,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/ui/dialog"
+import { probeLesson6Assets } from "@/modules/module-2-ai-comic/features/assets/lesson6-asset-check"
+import { resolveLesson6Navigation } from "@/modules/module-2-ai-comic/domains/portfolio/lesson6-navigation"
 import { useModule2State } from "@/modules/module-2-ai-comic/app/providers/Module2Provider"
-import { Module2PersistenceError } from "@/modules/module-2-ai-comic/infra/persistence/indexeddb/transaction"
-import { module2PortfolioRepository } from "@/modules/module-2-ai-comic/infra/persistence/module2-persistence"
+import { isModule2StaleWrite, Module2PersistenceError } from "@/modules/module-2-ai-comic/infra/persistence/indexeddb/transaction"
+import { saveStudentPackage } from "./student-file-session"
 import {
   CqpackError,
   isZipSignature,
@@ -26,9 +28,7 @@ import {
   type LearningPackagePreview,
 } from "@/modules/module-2-ai-comic/features/learning-package/package-contract"
 import { explainNonZipLearningPackage, interpretCqpack } from "@/modules/module-2-ai-comic/features/learning-package/package-read"
-import { prepareModule2LearningPackage } from "@/modules/module-2-ai-comic/features/learning-package/prepare-learning-package"
-import { unzipWithPackWorker, zipWithPackWorker } from "@/modules/module-2-ai-comic/features/learning-package/pack-client"
-import { downloadCqpack } from "@/modules/module-2-ai-comic/features/learning-package/download-cqpack"
+import { unzipWithPackWorker } from "@/modules/module-2-ai-comic/features/learning-package/pack-client"
 import { takeChosenImportFiles } from "@/modules/module-2-ai-comic/features/global-actions/take-chosen-import-files"
 import type { Module2Portfolio, Module2StoredAsset } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
@@ -85,6 +85,7 @@ function PreviewFacts({ preview, replacing }: { preview: LearningPackagePreview;
     ["课时 5", preview.lesson5Label],
     ["已核实轮次", preview.lesson5VerifiedRounds],
   ]
+  if (preview.lesson6Label) rows.push(["课时 6", preview.lesson6Label])
   return (
     <div className="mt-3 space-y-2 text-sm">
       {rows.map(([label, value]) => (
@@ -93,7 +94,8 @@ function PreviewFacts({ preview, replacing }: { preview: LearningPackagePreview;
           <span className="font-medium">{value}</span>
         </p>
       ))}
-      {replacing && <p className="font-medium text-destructive">{LEARNING_PACKAGE_MESSAGES.replaceHint}</p>}
+      {replacing && <p className="font-medium text-destructive">请先备份当前作品。{LEARNING_PACKAGE_MESSAGES.replaceHint}</p>}
+      <p className="text-xs text-muted-foreground">请留好原包。新版保存的学习包可能无法在旧版网页中打开。</p>
     </div>
   )
 }
@@ -109,7 +111,11 @@ function Diagnostic({ text }: { text: string }) {
 }
 
 export function Module2GlobalActions() {
-  const { portfolio, loadError, isTeacherMode, flushPortfolio, replaceStudentPortfolio, clearStudentPortfolio } = useModule2State()
+  const session = useModule2State()
+  const { portfolio, loadError, isTeacherMode, replaceStudentPortfolio, clearStudentPortfolio, saveStatus, archiveSession } = session
+  const activeSave = useRef<AbortController | null>(null)
+  useLayoutEffect(() => () => activeSave.current?.abort(), [archiveSession, isTeacherMode])
+  const conflict = isModule2StaleWrite(saveStatus.error)
   const canReset = Boolean(portfolio || loadError)
   const navigate = useNavigate()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -144,29 +150,29 @@ export function Module2GlobalActions() {
       setNoticeDetail("")
       return
     }
+    if (activeSave.current) return
+    const task = new AbortController()
+    activeSave.current = task
     setBusy(true)
     setSaving(true)
     setNotice(LEARNING_PACKAGE_MESSAGES.preparing)
     setNoticeDetail("")
     try {
-      const prepared = await prepareModule2LearningPackage({
-        flush: flushPortfolio,
-        readSnapshot: id => module2PortfolioRepository.readExportSnapshot(id),
-        zip: zipWithPackWorker,
-      })
+      const prepared = await saveStudentPackage(session, task.signal, conflict)
+      if (task.signal.aborted) return
       if (!prepared.ok) {
         setNotice(prepared.message)
         setNoticeDetail(prepared.diagnostic)
         return
       }
-      setNotice(LEARNING_PACKAGE_MESSAGES.downloading)
-      downloadCqpack(prepared.bytes, prepared.filename)
       const warning = prepared.warning ? ` ${prepared.warning}` : ""
-      setNotice(`${prepared.message}${warning}`)
+      setNotice(conflict ? "已请求下载本页草稿。请先检查下载文件，再重新载入。本机作品未被覆盖。" : prepared.message + warning)
     } catch (error) {
-      setNotice(LEARNING_PACKAGE_MESSAGES.packFailed)
+      if (task.signal.aborted) return
+      setNotice(error instanceof Error && /作品已|本页作品/.test(error.message) ? error.message : LEARNING_PACKAGE_MESSAGES.packFailed)
       setNoticeDetail(error instanceof Error ? error.message : "保存学习包没有完成")
     } finally {
+      activeSave.current = null
       setSaving(false)
       setBusy(false)
     }
@@ -188,7 +194,10 @@ export function Module2GlobalActions() {
       }
       const entries = await unzipWithPackWorker(bytes)
       const read = await interpretCqpack(entries, new Date().toISOString())
-      setPending({ portfolio: read.portfolio, assets: read.assets, preview: read.preview })
+      const byId = new Map(read.assets.map(asset => [asset.assetId, asset]))
+      const checked = await probeLesson6Assets(read.portfolio, async id => byId.get(id) ?? null)
+      const preview = { ...read.preview, lesson6Label: resolveLesson6Navigation(read.portfolio, checked).previewLabel }
+      setPending({ portfolio: read.portfolio, assets: read.assets, preview })
     } catch (error) {
       if (error instanceof CqpackError) {
         setImportError(error.studentMessage)
@@ -313,17 +322,17 @@ export function Module2GlobalActions() {
 
   return (
     <>
-      <div className="flex flex-col items-end gap-1">
-        <div className="flex flex-nowrap items-center justify-end gap-1.5 sm:gap-2">
+      <div className="flex min-w-0 flex-col items-end gap-1">
+        <div className="flex max-w-full flex-wrap items-center justify-end gap-1.5 sm:gap-2">
           <Button
             size="sm"
             disabled={busy}
-            title="把当前作品保存成学习包"
+            title={conflict ? "单独下载本页草稿，不覆盖其他页面的修改" : "把当前作品保存成学习包"}
             onClick={() => void handleSave()}
             className="gap-1.5 border-blue-600 bg-blue-600 px-2 text-xs text-white hover:bg-blue-700 sm:px-3"
           >
             {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-            保存学习包
+            {conflict ? "备份本页草稿" : "保存学习包"}
           </Button>
           <Button
             size="sm"
@@ -352,7 +361,7 @@ export function Module2GlobalActions() {
           </Button>
         </div>
         {notice && (
-          <div role="status" className="max-w-xs text-right text-xs text-muted-foreground">
+          <div role="status" className="w-full max-w-xs text-right text-xs break-words text-muted-foreground">
             <p>{notice}</p>
             <Diagnostic text={noticeDetail} />
           </div>

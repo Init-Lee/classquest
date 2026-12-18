@@ -691,9 +691,10 @@ describe("模块 2 课时 4 B3：教师讲解样例、6 图 4 对照、留存披
     const studentPortfolioRepo = new Module2PortfolioRepository(getDb)
 
     const studentSeed = await buildCompletedLesson3StudentPortfolio(NOW)
-    await studentPortfolioRepo.replaceAtomically(studentSeed.portfolio, studentSeed.assets)
+    const importedStudent = await studentPortfolioRepo.replaceAtomically(studentSeed.portfolio, studentSeed.assets)
     const savedStudent = await studentPortfolioRepo.savePortfolio({
       ...studentSeed.portfolio,
+      revision: importedStudent.revision,
       updatedAt: NOW,
     })
 

@@ -1,9 +1,9 @@
 /**
  * 文件说明：模块 2 学习档案的 TypeScript 类型与空档案工厂。
- * 职责：保留课时 1 的 v1、课时 2 的 v2、课时 3 的 v3、课时 4 的 v4 输入形状；定义当前最新档案 v5（根上的 lesson5、四格任选目标槽、lesson5-upload 与历史回认绑定）。createNewModule2Portfolio 生成尚未开始课时 2—5 的 v5 空档案草稿。当前选图只写在根级 selectedVersions，课时 5 不另存一套当前选图。
- * 更新触发：档案 schemaVersion、课时 1—5 状态字段、课时 5 五关步骤或 contentVersion、图片版本来源、生成上下文、出图轮次、Check 1、课时 5 入场基线或空档案初值变化时，需要同步更新本文件、validate.ts、migrate.ts 与相关回归测试。
+ * 职责：保留 v1—v5 输入形状。当前 v6 增加第六课排版、试读与定稿快照，只有根级 selectedVersions 记录当前选图。新档案从第二课到第六课均未开始。
+ * 更新触发：档案版本、图片来源、各课状态或确认快照变化时同步更新本文件、validate.ts、migrate.ts 与回归测试。
  *
- * 注意：这里只是静态类型。外部输入必须经 validate.ts 按 v1 / v2 / v3 / v4 / v5 分开白名单校验，禁止用类型断言冒充校验。
+ * 注意：这里只是静态类型。外部输入须由 validate.ts 按原版本白名单校验，不能用类型断言替代。
  */
 
 export type Module2LessonId = 1 | 2 | 3 | 4 | 5 | 6
@@ -43,8 +43,10 @@ export const MODULE2_SCHEMA_VERSION_V2 = 2 as const
 export const MODULE2_SCHEMA_VERSION_V3 = 3 as const
 /** 旧学习包与旧本机记录的 v4 档案版本。只用于识别和校验 v4 输入。 */
 export const MODULE2_SCHEMA_VERSION_V4 = 4 as const
+/** 只用于识别、校验和迁移历史 v5 档案。 */
+export const MODULE2_SCHEMA_VERSION_V5 = 5 as const
 /** 当前写入的最新档案版本。高于此版本的记录必须拒绝，不能降级改写。 */
-export const MODULE2_SCHEMA_VERSION = 5 as const
+export const MODULE2_SCHEMA_VERSION = 6 as const
 
 export const MODULE2_FOUR_PARTS = ["opening", "development", "turn", "ending"] as const
 export type FourPart = (typeof MODULE2_FOUR_PARTS)[number]
@@ -63,7 +65,7 @@ export type Lesson5PanelSlot = FourPart
 
 export type Module2Lesson4StepId = 1 | 2 | 3 | 4
 
-/** 课时 5 五关。contentVersion 为 1 的旧四关草稿仍可能存着 1—4，打开页面时再映射。 */
+/** 课时 5 五关。contentVersion 为 1 的旧四关草稿仍可能存着 1—4，迁移时按已完成的任务映射。 */
 export type Module2Lesson5StepId = 1 | 2 | 3 | 4 | 5
 
 /** 画“转”时允许带上的参考来源：角色、起、承。不含本格和未来的合。 */
@@ -336,7 +338,7 @@ export interface ImageVersionV4 extends Omit<ImageVersionV3, "recordOrigin"> {
 }
 
 /**
- * 当前 v5 图片版本。旧来源的 lesson5Context 必须为 null；只有 lesson5-upload 才能带非空课时 5 上下文。
+ * v5 和 v6 共用的图片版本。旧来源的 lesson5Context 必须为 null；只有 lesson5-upload 才能带非空课时 5 上下文。
  * lesson5-upload 不能同时带课时 4 上下文，也不能把来源写成 lesson4-upload。
  */
 export interface ImageVersion extends Omit<ImageVersionV4, "recordOrigin"> {
@@ -810,7 +812,7 @@ export interface Lesson5ReviewNeeded {
 /**
  * 课时 5「让漫画更清楚」状态。
  * 根级 selectedVersions 仍是唯一当前选图；轮次正文仍是根级 iterations。
- * contentVersion 1 是改成五关之前的四关草稿；2 是五关草稿。schema 仍是 5。
+ * contentVersion 1 是改成五关之前的四关草稿；2 是五关草稿。
  */
 export interface Module2Lesson5State {
   contentVersion: 1 | 2
@@ -830,6 +832,57 @@ export interface Module2Lesson5State {
 }
 
 export type Lesson5State = Module2Lesson5State
+
+/** 第六课依次为示范、排版、试读、定稿。 */
+export type Module2Lesson6StepId = 1 | 2 | 3 | 4
+
+export interface Lesson6Caption {
+  text: string
+  kind: "narration" | "speech"
+  position: "below" | "top" | "bottom"
+  scale: "regular" | "large"
+}
+
+export interface Lesson6VisibleDraft {
+  title: string
+  byline: string
+  layout: "grid2x2"
+  captions: Record<FourPart, Lesson6Caption>
+}
+
+/** 只记录当时的文字和四张主图引用，不复制图片，也不参与当前选图。 */
+export interface Lesson6Composition {
+  sourceId: string
+  panels: Record<FourPart, { versionId: string; mainAssetId: AssetId }>
+  draft: Lesson6VisibleDraft
+  layoutVersion: 1
+}
+
+export interface Lesson6ReaderCheck {
+  read: Lesson6Composition
+  accepted: Lesson6Composition
+  reflection: string
+  confirmedAt: string
+}
+
+export interface Lesson6Final {
+  work: Lesson6Composition
+  check2: Lesson6ReaderCheck
+  statement: string
+  confirmedAt: string
+}
+
+export interface Module2Lesson6State {
+  contentVersion: 1
+  step: Module2Lesson6StepId
+  draft: Lesson6VisibleDraft
+  basedOnSourceId: string
+  reflectionDraft: string
+  statement: string
+  check2: Lesson6ReaderCheck | null
+  /** 只保留上一次确认的定稿。可能已过期，不能凭此字段独立判断完成。 */
+  final: Lesson6Final | null
+}
 
 export interface Iteration {
   id: string
@@ -945,7 +998,7 @@ export interface Module2PortfolioV4 {
   iterations: Iteration[]
 }
 
-/** 当前运行中的最新 v5 档案。合法 v1—v4 只在校验通过后迁入这个形状，不在原对象上就地改写。 */
+/** 历史 v5 档案。只用于校验和迁移，不含课时 6。 */
 export interface Module2PortfolioV5 {
   schemaVersion: 5
   id: string
@@ -972,7 +1025,13 @@ export interface Module2PortfolioV5 {
   iterations: Iteration[]
 }
 
-export type Module2Portfolio = Module2PortfolioV5
+export type Module2PortfolioV6 = Omit<Module2PortfolioV5, "schemaVersion"> & {
+  schemaVersion: 6
+  /** 首次进入本人的排版任务时才建立草稿。 */
+  lesson6: Module2Lesson6State | null
+}
+
+export type Module2Portfolio = Module2PortfolioV6
 
 /** assets store 中的一条持久资产记录（data-contract 第 2 节）。 */
 export interface Module2StoredAsset {
@@ -1007,7 +1066,7 @@ export function createEmptyFourParts<T>(factory: () => T): Record<FourPart, T> {
   }
 }
 
-/** 首次草稿：身份可全空，没有来源、没有任何确认与完成态。revision 为 0，首次成功保存后变为 1。课时 2、3、4、5 尚未开始。 */
+/** 首次草稿：身份可全空，没有来源、没有任何确认与完成态。revision 为 0，首次成功保存后变为 1。课时 2—6 尚未开始。 */
 export function createNewModule2Portfolio(
   student: StudentIdentity = createEmptyStudentIdentity(),
   now: string = new Date().toISOString(),
@@ -1018,6 +1077,7 @@ export function createNewModule2Portfolio(
     lesson3: null,
     lesson4: null,
     lesson5: null,
+    lesson6: null,
     id: createModule2Id("m2p"),
     moduleId: MODULE2_MODULE_ID,
     revision: 0,

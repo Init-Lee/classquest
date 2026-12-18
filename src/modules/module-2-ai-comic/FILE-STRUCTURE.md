@@ -6,7 +6,7 @@
 
 # FILE-STRUCTURE — Module 2
 
-## 当前结构（课时 1—5 已开放，课时 5 为五关；课时 6 与 `/module/2/comic` 未开放）
+## 当前结构（课时 1–6 与本机作品页）
 
 ```text
 module-2-ai-comic/
@@ -17,23 +17,23 @@ module-2-ai-comic/
 │   │   ├── Module2TopProgress.tsx           # 顶部六课时进度
 │   │   └── module2-top-progress-state.ts    # 顶部进度纯函数状态
 │   ├── providers/
-│   │   ├── Module2Provider.tsx              # 学生档案加载／自动创建、保存状态、清除当前档案、课时 2/3/4/5 图片上传捕获与提交、教师模式
+│   │   ├── Module2Provider.tsx              # 学生档案、保存状态、图片上传、第六课核图与导航、讲解模式
 │   │   ├── module2-save-coordinator.ts      # 唯一保存协调器：文字、课时 2/3/4/5 图片分发提交、导入、重置同一队列；教师会话可暂存内存图
 │   │   ├── module2-save-coordinator.regression.test.ts
 │   │   ├── module2-image-save.regression.test.ts # 课时 2 A11–A17：文字不丢、旧任务失效、教师隔离、缩略图可重建
 │   │   ├── module2-lesson3-image-save.regression.test.ts # 课时 3 A05–A10/A16/A23：逐图提示词核对、附图如实记录、并发改字切页签不串格、教师隔离与课时 2 回归
 │   │   └── module2-teacher-mode.ts          # 教师模式内存档案、内存图片和缩略图；退出释放；导入／重置不写学生库
-│   └── lesson-registry.ts                   # 六课时注册表与访问规则纯函数（当前开放课时 1—5，课时 6 与 /module/2/comic 锁定）
+│   └── lesson-registry.ts                   # 六课时开放、真实完成与访问判定，课时 6 读取已核图的导航结果
 ├── constants/
 │   ├── class-options.ts                     # 班级／座号选项（与模块一口径一致，独立维护）
 │   ├── class-options.regression.test.ts
 │   ├── resource-limits.ts                   # RESOURCE_LIMITS 与 IMAGE_PRESETS（初始值，待机房验证）
 │   └── teacher-passphrase.ts                # 模块内独立课堂口令校验
 ├── domains/portfolio/
-│   ├── types.ts                             # 数据契约：保留 v1 / v2 / v3 / v4 输入形状，当前档案为第 5 版（含 lesson5；高于 5 拒绝且不覆盖当前档案）
-│   ├── validate.ts                          # v1 / v2 / v3 / v4 / v5 分开校验、统一解码；高于 5 的版本拒绝且不覆盖当前档案
+│   ├── types.ts                             # 保留 v1–v5 输入形状，v6 定义第六课文字、试读与定稿快照
+│   ├── validate.ts                          # v1–v6 分版校验，检查来源与四图快照，拒绝未来版本
 │   ├── validate.regression.test.ts
-│   ├── migrate.ts                           # 合法 v1 -> v2 -> v3 -> v4 -> v5 纯函数迁移链：v4 迁 v5 只补 lesson5: null 与旧图 lesson5Context: null
+│   ├── migrate.ts                           # v1 → v2 → v3 → v4 → v5 → v6，旧档添加 lesson6: null
 │   ├── lesson1-update.ts                    # 课时 1 修改语义、失效规则与四关门禁
 │   ├── lesson1-update.regression.test.ts
 │   ├── lesson2-selectors.ts                 # 课时 2 快照比较与 G1—G4，不相信 completed
@@ -49,6 +49,17 @@ module-2-ai-comic/
 │   ├── lesson5-update.ts                    # 课时 5 入场基线、草稿、历史回认、选版与连读确认
 │   ├── lesson5-projection.ts                # 课时 4 Check 1 的内存只读投影；不写回 selectedVersions
 │   ├── __tests__/lesson5-portfolio.regression.test.ts # 第 5 版迁移、两轮直通与换图后 Check 1 仍指向初版
+│   ├── lesson6-composition.ts               # 档案署名、版本归属、四图引用和可见内容比较
+│   ├── lesson6-dialogue.ts                  # 对话角色、自动冒号、发言行与完整性检查
+│   ├── __tests__/lesson6-dialogue.regression.test.ts
+│   ├── lesson6-selectors.ts                 # 初版、当前选图和前课有效性判断
+│   ├── lesson6-navigation.ts                # 任务清单、试读及定稿有效性、续学与直达限制
+│   ├── lesson6-update.ts                    # 开始本人排版、编辑、试读确认和定稿
+│   ├── __tests__/lesson6-update.regression.test.ts
+│   ├── __tests__/lesson6-fixtures.ts        # 虚构前课学生档案
+│   ├── __tests__/lesson6-entry.regression.test.ts
+│   ├── __tests__/lesson6-portfolio.regression.test.ts
+│   ├── __tests__/lesson6-selectors.regression.test.ts
 │   ├── image-versions.ts                    # 档案内图片版本与资产清单追加；课时 2、课时 3、课时 4 与课时 5 上传上下文冻结与版本工厂
 │   └── image-submit.ts                      # 按课时判别的图片上传捕获联合（lesson2-upload / lesson3-upload / lesson4-upload / lesson5-upload）、提交参数与学生四句短句
 ├── infra/persistence/
@@ -56,13 +67,20 @@ module-2-ai-comic/
 │   │   ├── connection.ts                    # 数据库 classquest-module2-v1 与四个 store 的定义、连接
 │   │   └── transaction.ts                   # 事务封装：只在 complete 时成功，异常即 abort；错误分类
 │   ├── repositories/
-│   │   ├── portfolio.repository.ts          # 唯一的档案仓库：保存、图片版本、导出快照、原子替换、清除当前活动档案
+│   │   ├── portfolio.repository.ts          # 档案、图片同事务核对活动 ID 与修订号，显式导入、导出快照和清除
 │   │   ├── asset.repository.ts              # 资产 blob 与缩略图缓存读写
 │   │   └── asset-record.ts                  # 资产记录的读取校验
 │   ├── module2-persistence.ts               # 默认仓库实例（共享一个连接）
 │   └── persistence.regression.test.ts       # 基于 fake-indexeddb 的仓库测试
 ├── features/
+│   ├── comic-export/
+│   │   ├── comic-canvas.ts                 # 公开画布的四格坐标、测字、排版、文件名与 JPG 编码
+│   │   ├── comic-canvas.regression.test.ts # 图片比例、断行、溢出、过期导出与尺寸检查
+│   │   ├── lesson6-jpeg.ts                  # 提取可见内容、核对字体和 JPG 元数据
+│   │   └── lesson6-jpeg.regression.test.ts
 │   ├── assets/
+│   │   ├── lesson6-asset-check.ts           # 逐格核对哈希和浏览器解码，切换档案或模式时取消旧请求
+│   │   ├── lesson6-asset-check.regression.test.ts
 │   │   ├── asset-service.ts                 # 事务外准备图片：识别、文件头尺寸、解码显示尺寸、主图／缩略图；不重编码原图
 │   │   ├── upload-reference-image.ts        # 课时 2 参考图上传：先准备图片，再把结果交给保存协调器的提交接口
 │   │   ├── upload-panel-image.ts            # 课时 3 起承漫画图上传：前置校验冻结槽位／实际提示词／实际附图并登记在途任务，复用 prepareModule2Image 后提交协调器
@@ -77,7 +95,7 @@ module-2-ai-comic/
 │   │   ├── serial-queue.ts                  # 串行／限并发执行器
 │   │   └── assets.regression.test.ts
 │   ├── global-actions/
-│   │   ├── Module2GlobalActions.tsx         # 学生顶栏同一行：保存学习包、导入学习包（含课时 1—5、已核实轮次与选图预览）、重置；教师模式不显示也不执行导入或重置
+│   │   ├── Module2GlobalActions.tsx         # 学生顶栏同一行：保存学习包、导入学习包（含课时 1—6、已核实轮次与选图预览）、重置；教师模式不显示也不执行导入或重置
 │   │   ├── lesson1-system-preview.ts        # 课时 1 系统初看纯函数：字段与规则检查，返回档位和事实说明；不实现 agent，不写教师记录
 │   │   ├── lesson1-stage-snapshot.ts        # 课时 1 阶段快照 HTML、文件名与入口规则；只展示系统初看，教师记录留空，不写学生库
 │   │   ├── lesson1-stage-snapshot.regression.test.ts
@@ -97,7 +115,15 @@ module-2-ai-comic/
 │   │   ├── lesson5-system-preview.ts        # 课时 5 系统初看纯函数：三项档位；Check 1 和连读只要写了字仍是需教师判断
 │   │   ├── lesson5-stage-snapshot.ts        # 课时 5 阶段快照 HTML；图片内嵌，不能恢复进度，不写回档案
 │   │   ├── lesson5-stage-snapshot.regression.test.ts
-│   │   └── Lesson5StageSnapshotButton.tsx   # 课时 5 完成弹窗、完成后的课卡、教师课时顶栏共用的下载按钮
+│   │   ├── Lesson5StageSnapshotButton.tsx   # 课时 5 完成弹窗、完成后的课卡、教师课时顶栏共用的下载按钮
+│   │   ├── student-file-session.ts          # 保存前后档案版本核对、共用学习包与冲突草稿备份
+│   │   ├── lesson6-download.ts              # 从已保存定稿重验四张图片，下载 JPG 或 HTML
+│   │   ├── lesson6-download.regression.test.ts
+│   │   ├── lesson6-system-preview.ts        # 三项材料核对与事实说明
+│   │   ├── lesson6-stage-snapshot.ts        # 第六课学生与教学示例快照，三处教师记录留空
+│   │   ├── lesson6-stage-snapshot.regression.test.ts
+│   │   ├── lesson6-teacher-export.ts        # 教师示例快照和无署名 JPG，仅使用示范图文
+│   │   └── lesson6-teacher-export.regression.test.ts
 │   ├── source-import/                       # 小说字符串解析与候选草稿，不覆盖已确认来源
 │   │   ├── parse-novel.ts                   # 按文件内容分流；阶段快照与模块一进度文件只给指引
 │   │   ├── parse-novel-html.ts              # 新版数据块与旧版 HTML
@@ -107,13 +133,14 @@ module-2-ai-comic/
 │   │   ├── teaching-sample.ts               # 教学样例题目与四段正文指纹
 │   │   └── source-import.regression.test.ts
 │   ├── learning-package/                    # .cqpack 打包、校验与下载
-│   │   ├── package-contract.ts              # 路径、体积、文件名、导入预览（课时 1—5 状态、课时 5 已核实轮次、参考图与四格选图）；外层 version 仍是 1
+│   │   ├── package-contract.ts              # 路径、体积、文件名、导入预览（课时 1—6 状态、课时 5 已核实轮次、参考图与四格选图）；外层 version 仍是 1
 │   │   ├── package-zip.ts                   # fflate 打包与限额解压
 │   │   ├── package-read.ts                  # 清单、图片与门禁重算
 │   │   ├── prepare-learning-package.ts      # 先保存再取快照，自检后才可下载
 │   │   ├── pack.worker.ts                   # Vite 模块 Worker
 │   │   ├── pack-client.ts                   # 页面侧 Worker 调用
 │   │   ├── download-cqpack.ts               # 交给浏览器下载，不声称已写入磁盘
+│   │   ├── lesson6-package.regression.test.ts # 新旧包、错版、未确认稿与换机恢复
 │   │   └── learning-package.regression.test.ts
 │   └── progress-ui/
 │       ├── InnerStepProgress.tsx            # 课时内四关进度组件
@@ -218,7 +245,7 @@ module-2-ai-comic/
 │   ├── panel-substep.ts                     # 单格四子步停留，只记在本次浏览器会话
 │   ├── prompt-draft.ts                      # 按教学顺序组装转/合待生成提示词草稿
 │   ├── teacher-sample.ts                    # 读取 guan-deng-lesson4 清单：转、台阶太亮、合用本目录 jpg，角色、起、承引用课时 3 jpg
-│   ├── lesson4-page.regression.test.ts      # 四关、Check 1、首页续学，以及课时 5 已开放、课时 6 与 /module/2/comic 仍锁定
+│   ├── lesson4-page.regression.test.ts      # 四关、Check 1、首页续学与第六课前置条件
 │   ├── lesson4-teacher-sample.regression.test.ts # 教师内存样例、对照与学生库隔离
 │   └── routes.tsx                           # 课时 4 四关路由、首次初始化一次、教师顶栏阶段快照；学生顶栏不放阶段快照
 ├── lessons/lesson-5/                        # 课时 5「让漫画更清楚」五关：看图找出容易看错的地方、想好这次怎么改、带回新图、比较后选一张、放回四格再读一次
@@ -227,7 +254,7 @@ module-2-ai-comic/
 │   │   ├── Lesson5FourStrip.tsx         # 四格总览；默认遮住分镜文字
 │   │   ├── Lesson5ComparisonCaseDeck.tsx # 灯、岸、信三组对照；学生端默认折叠，展开后才请求图片
 │   │   ├── Lesson5TeacherDemoBanner.tsx # 教师讲解横幅；案例留在本次内存，不写学生档案
-│   │   └── Lesson5CompletePanel.tsx     # 完成弹窗：保存学习包与阶段快照；第 1—4 关页面没有下载按钮
+│   │   └── Lesson5CompletePanel.tsx     # 学习包、阶段快照与第六课入口。学生先保存再跳转，教师进入第 1 关
 │   ├── steps/
 │   │   ├── Step1SelectProblem.tsx       # 第 1 关：看图找出容易看错的地方
 │   │   ├── Step2AdjustConditions.tsx    # 第 2 关：想好这次怎么改
@@ -245,14 +272,41 @@ module-2-ai-comic/
 │   ├── lesson5-page.regression.test.ts      # 五关、两轮直达第 5 关、换图后课时 4 Check 1 仍指向初版
 │   ├── lesson5-teacher-sample.regression.test.ts # 灯、岸、信按需加载，学生库零写入
 │   └── routes.tsx                           # 五关路由、旧四关地址映射、教师顶栏阶段快照
+├── lessons/lesson-6/                       # 学生四关、定稿与教师逐关讲解
+│   ├── Lesson6Frame.tsx                    # 师生共用课内进度、切关与返回
+│   ├── Lesson6TeacherPreview.tsx           # 教师的四关操作、示例文件与位图释放
+│   ├── lesson6-teacher-context.tsx         # 跨关保留本次教师内存记录
+│   ├── lesson6-teaching.ts                 # 教学示例的试读、修改和确认状态
+│   ├── lesson6-teaching.regression.test.ts
+│   ├── Lesson6Projection.tsx               # 第 1 关投影，复用四图，关闭后归还焦点
+│   ├── lesson6-projection.regression.test.ts
+│   ├── Lesson6StudentPreview.tsx           # 学生路由、四关进度、整页试读和本机作品
+│   ├── Lesson6Student.module.css           # 宽窄屏布局、作品区和控件位置
+│   ├── Lesson6Example.tsx                  # 第 1 关，同图三读与示范切换
+│   ├── Lesson6Editor.tsx                   # 第 2、3 关共用的标题、自动署名、旁白与两行对话编辑
+│   ├── Lesson6Artwork.tsx                  # 作品画布与键盘选格
+│   ├── Lesson6Artwork.module.css           # 编辑选框与焦点样式
+│   ├── Lesson6Tasks.tsx                    # 反馈、作品说明、隐私核对与定稿
+│   ├── Lesson6Downloads.tsx                # 成果下载、交作业及班级展示说明
+│   ├── lesson6-board.ts                    # 按班核对校内链接与座号分列
+│   ├── lesson6-board.regression.test.ts
+│   ├── useLesson6Session.ts                # 实际取图时复查摘要与尺寸、保存、版本复核和异步清理
+│   ├── lesson6-images.regression.test.ts    # 替换图片、有效预览和迟到位图释放
+│   ├── navigation.regression.test.ts       # 各种学生进度、顶栏、首页和直达路径
+│   ├── Lesson6Demo.tsx                     # 三版预览、局部编辑状态与下载
+│   ├── Lesson6Demo.module.css              # 投影、窄屏、放大和全屏布局
+│   ├── Lesson6Controls.tsx                 # 课堂追问、逐格选择、标题和配文
+│   ├── Lesson6Views.tsx                    # 画面放大、展开原文与读者试读
+│   ├── teacher-sample.ts                   # 复用课时 3 原文与课时 5 正式四图
+│   └── teacher-sample.regression.test.ts   # 按需加载、图序、字节核对和位图释放
 ├── pages/
-│   ├── Module2HomePage.tsx                  # 模块首页；支持课时 1—5 进入与续学；课时 4 和课时 5 课卡只在完成后显示阶段快照
-│   ├── module2-home-continue.ts             # 首页主按钮：开始课时 1—5、继续学习或查看课时 5
+│   ├── Module2HomePage.tsx                  # 六课卡片与完成数、第五课待补、第六课续学、阶段快照与教师入口
+│   ├── module2-home-continue.ts             # 按档案决定主入口，第五课待补时保留常规续学
 │   ├── module2-home-continue.regression.test.ts
 │   └── dev/Module2AssetsDevPage.tsx         # 仅开发环境：图片资产测试页（独立夹具档案，不切换活动档案）
 ├── module.config.ts                         # 平台配置（id/slug/basePath/status/lessonCount）
 ├── module2.regression.test.ts               # 骨架纯函数、门禁与模块边界回归测试
-├── routes.tsx                               # 模块内部路由
+├── routes.tsx                               # 六课路由、学生作品页、师生切换及教师内存会话
 ├── README.md
 └── FILE-STRUCTURE.md
 ```
@@ -267,12 +321,6 @@ module-2-ai-comic/
 
 `classquest/public/module-2/samples/lesson5-comparisons/` 是课时 5 教师三组对照：清单、提示词、制作记录、`thumb/` 256 WebP 与 `web/` 768 WebP。灯、岸、信只进教师内存，不进入学生资产库或学习包。没有另做 `image-originals`。
 
-## 计划中的模块（尚未创建）
-
-按后续批次与阶段新增，创建时同步更新本文件：
-
-- 课时 6 的关卡页面与 `/module/2/comic` 完整作品页（当前保持锁定）。
-
 ## 依赖方向
 
 ```text
@@ -285,7 +333,7 @@ domains          → constants；不依赖 app / pages / lessons / features / in
 ```
 
 - 上述方向约束生产代码；`*.regression.test.ts` 为组装测试场景可引用其他层。
-- 课时 1 门禁只在 `lesson1-update.ts`，课时 2 门禁只在 `lesson2-selectors.ts`，课时 3 门禁只在 `lesson3-selectors.ts`，课时 4 门禁只在 `lesson4-selectors.ts`，课时 5 门禁只在 `lesson5-selectors.ts`（前课门禁直接复用前课选择器，不复制第二套前课判定）。档案仓库和保存状态组件仍各只有一套（`portfolio.repository.ts`、`Module2SaveStatus.tsx`），不要再新增平行实现。
+- 课时 1 门禁只在 `lesson1-update.ts`，课时 2 门禁只在 `lesson2-selectors.ts`，课时 3 门禁只在 `lesson3-selectors.ts`，课时 4 门禁只在 `lesson4-selectors.ts`，课时 5 门禁只在 `lesson5-selectors.ts`，课时 6 的前课判断在 `lesson6-selectors.ts`（前课门禁直接复用前课选择器，不复制第二套前课判定）。档案仓库和保存状态组件仍各只有一套（`portfolio.repository.ts`、`Module2SaveStatus.tsx`），不要再新增平行实现。
 - IndexedDB 事务内不 await 异步工作（哈希、解码、字节比较都在事务外完成）。
 - `pages/dev/` 只能通过 `import.meta.env.DEV` 条件懒加载注册，不能被生产代码静态 import；它只能读写自己的夹具档案。
 - 禁止 import 其他模块（含模块 1）业务代码；与模块 1 只通过“小说文件”契约连接。`module2.regression.test.ts` 会扫描源码中的跨模块 import。
@@ -307,8 +355,8 @@ domains          → constants；不依赖 app / pages / lessons / features / in
 | `/module/2/lesson/5` | 课时 5 入口，进入最近可访问的一关（已完成时进入第 5 关） |
 | `/module/2/lesson/5/step/1—5` | 课时 5 五关：看图找出容易看错的地方、想好这次怎么改、带回新图、比较后选一张、放回四格再读一次。教师可浏览 |
 | `/module/2/dev/assets` | 仅开发环境：图片资产测试页；生产构建不注册 |
-| `/module/2/lesson/6/*` | 未开放，回到 `/module/2` |
-| `/module/2/comic` | 预留给「我的漫画」，当前未开放，回到 `/module/2` |
+| `/module/2/lesson/6`、`/module/2/lesson/6/step/:step` | 学生按当前四图、身份与有效进度续学。教师从第 1 关进入，可任选关卡。投影仅在教师第 1 关打开 |
+| `/module/2/comic` | 学生有有效定稿时可查看本机漫画并返回修改，否则按档案续学或提示前置条件。教师会话回模块首页 |
 | 其他未知地址 | 回到 `/module/2` |
 
 ## 新增课时 / 关卡步骤

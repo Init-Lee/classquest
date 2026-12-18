@@ -515,7 +515,7 @@ describe("A10 v4 学习包往返", () => {
     const imported = await repo.getActivePortfolio()
     expect(imported).not.toBeNull()
     if (!imported?.lesson4) throw new Error("导入后没有课时 4")
-    expect(imported.schemaVersion).toBe(5)
+    expect(imported.schemaVersion).toBe(6)
     expect(imported.selectedVersions.opening).toBe("open-1")
     expect(imported.selectedVersions.development).toBe("dev-1")
     expect(imported.selectedVersions.turn).toBe("turn-v1")

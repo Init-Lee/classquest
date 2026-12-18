@@ -5,22 +5,21 @@
  */
 
 import { CheckCircle2, Circle, Clock, Lock } from "lucide-react"
-import { useLocation, useNavigate } from "react-router-dom"
+import { useLocation } from "react-router-dom"
 import { useModule2State } from "@/modules/module-2-ai-comic/app/providers/Module2Provider"
 import { buildModule2TopProgressItems } from "@/modules/module-2-ai-comic/app/layout/module2-top-progress-state"
 import { cn } from "@/shared/utils/cn"
 
-export function Module2TopProgress() {
-  const { portfolio, isTeacherMode } = useModule2State()
+export function Module2TopProgress({ navigate }: { navigate: (path: string) => void }) {
+  const { portfolio, isTeacherMode, lesson6Nav } = useModule2State()
   const location = useLocation()
-  const navigate = useNavigate()
   const match = location.pathname.match(/^\/module\/2\/lesson\/(\d+)/)
-  const currentLessonId = match ? Number.parseInt(match[1], 10) : 0
-  const items = buildModule2TopProgressItems(portfolio, currentLessonId, isTeacherMode)
+  const currentLessonId = match ? Number.parseInt(match[1], 10) : location.pathname === "/module/2/comic" ? 6 : 0
+  const items = buildModule2TopProgressItems(portfolio, currentLessonId, isTeacherMode, lesson6Nav)
 
   return (
     <nav aria-label="模块二课时进度" className="max-w-full overflow-x-auto">
-      <div className="flex min-w-max items-center gap-1 px-2 py-1.5">
+      <div className="flex min-w-max items-center gap-1 px-2 py-1.5 max-sm:justify-between max-sm:gap-0.5 max-sm:px-0">
         {items.map((item, index) => (
           <div key={item.id} className="flex items-center">
             <button
@@ -31,9 +30,10 @@ export function Module2TopProgress() {
               title={`课时 ${item.id}：${item.title}（${item.statusLabel}）`}
               className={cn(
                 "relative flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap transition-colors",
-                item.status === "completed" && "bg-green-100 text-green-700 hover:bg-green-200",
+                "max-sm:gap-0.5 max-sm:px-1 max-[360px]:gap-0 max-[360px]:px-0.5",
+                item.status === "completed" && "bg-green-100 text-green-700 enabled:hover:bg-green-200",
                 item.status === "current" && "bg-primary text-primary-foreground shadow-sm",
-                item.status === "available" && "bg-secondary text-secondary-foreground hover:bg-accent",
+                item.status === "available" && "bg-secondary text-secondary-foreground enabled:hover:bg-accent",
                 item.status === "locked" && "cursor-not-allowed bg-muted text-muted-foreground opacity-60",
                 item.status === "upcoming" && "cursor-not-allowed border border-dashed bg-transparent text-muted-foreground",
               )}
@@ -45,7 +45,7 @@ export function Module2TopProgress() {
               <span>课时{item.id}</span>
               <span className="sr-only">（{item.statusLabel}）</span>
             </button>
-            {index < items.length - 1 && <span aria-hidden="true" className="mx-0.5 h-px w-2 bg-border" />}
+            {index < items.length - 1 && <span aria-hidden="true" className="mx-0.5 h-px w-2 bg-border max-sm:hidden" />}
           </div>
         ))}
         {items.some(item => item.status === "upcoming") && (

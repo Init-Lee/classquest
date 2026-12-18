@@ -502,7 +502,7 @@ describe("课时 5 学习包往返", () => {
 
     expect(MODULE2_DB_NAME).toBe("classquest-module2-v1")
     expect(CQPACK_VERSION).toBe(1)
-    expect(done.portfolio.schemaVersion).toBe(5)
+    expect(done.portfolio.schemaVersion).toBe(6)
     const factory = new IDBFactory()
     const repo = new Module2PortfolioRepository(createModule2DbProvider(factory))
     await repo.replaceAtomically(done.portfolio, done.assets)
@@ -527,7 +527,7 @@ describe("课时 5 学习包往返", () => {
     const imported = await repo.getActivePortfolio()
     expect(imported).not.toBeNull()
     if (!imported?.lesson5) throw new Error("导入后没有课时 5")
-    expect(imported.schemaVersion).toBe(5)
+    expect(imported.schemaVersion).toBe(6)
     expect(imported.selectedVersions.turn).toBe("turn-new")
     expect(imported.selectedVersions.opening).toBe("open-new")
     expect(imported.selectedVersions.ending).toBe("ending-v1")

@@ -137,6 +137,8 @@ export interface LearningPackagePreview {
   lesson5Label: string
   /** 已核实修改轮次，只显示 0/2、1/2 或 2/2。 */
   lesson5VerifiedRounds: "0/2" | "1/2" | "2/2"
+  /** 按导入包内的前课记录、当前四张主图和定稿证据核对后生成，不写入档案。 */
+  lesson6Label?: string
   updatedAt: string
 }
 

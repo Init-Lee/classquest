@@ -13,6 +13,7 @@ export type Module2PersistenceErrorKind =
   | "aborted"
   | "invalid"
   | "conflict"
+  | "stale"
   | "missing"
   | "unavailable"
   | "unknown"
@@ -28,6 +29,10 @@ export class Module2PersistenceError extends Error {
     this.kind = kind
     this.details = details
   }
+}
+
+export function isModule2StaleWrite(error: unknown): error is Module2PersistenceError {
+  return error instanceof Module2PersistenceError && error.kind === "stale"
 }
 
 export function toModule2PersistenceError(

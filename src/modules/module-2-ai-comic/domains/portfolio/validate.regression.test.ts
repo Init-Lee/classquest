@@ -1,6 +1,6 @@
 /**
  * 文件说明：模块 2 档案运行时校验器回归测试。
- * 职责：锁定合法空草稿与空字段候选可通过、v2 迁到当前版本、历史 v3 全量字段白名单无损保留、浏览器 IndexedDB 结构化克隆 undefined 键兼容、早期 v4 开发态残留草稿无损归一化与隔离回退、坏引用 / 重复 ID / 类型错误被拒、未知未来版本（>4）被拒并说明原因、危险键被安全忽略且不污染原型。
+ * 职责：锁定合法空草稿与空字段候选可通过、v2 迁到当前版本、历史 v3 全量字段白名单无损保留、浏览器 IndexedDB 结构化克隆 undefined 键兼容、早期 v4 开发态残留草稿无损归一化与隔离回退、坏引用 / 重复 ID / 类型错误被拒、未知未来版本（>6）被拒并说明原因、危险键被安全忽略且不污染原型。
  * 更新触发：validate.ts 的字段、长度、引用、课时 3/4 状态或版本规则变化时，需要同步更新本文件。
  */
 
@@ -29,9 +29,10 @@ function toImageVersionV3(image: ImageVersion): ImageVersionV3 {
 }
 
 function toPortfolioV3(portfolio: Module2Portfolio): Module2PortfolioV3 {
-  const { lesson4, lesson5, ...rest } = portfolio
+  const { lesson4, lesson5, lesson6, ...rest } = portfolio
   void lesson4
   void lesson5
+  void lesson6
   return {
     ...rest,
     schemaVersion: MODULE2_SCHEMA_VERSION_V3,
@@ -116,15 +117,16 @@ function roundTrip(value: unknown): unknown {
 }
 
 describe("validateModule2Portfolio：合法输入与白名单保留", () => {
-  it("身份全空的首次 v4 草稿合法，lesson2、lesson3 与 lesson4 初始均为 null", () => {
+  it("身份全空的首次 v6 草稿合法，lesson2 至 lesson6 初始均为 null", () => {
     const result = validateModule2Portfolio(roundTrip(createNewModule2Portfolio(undefined, NOW)))
     expect(result.ok).toBe(true)
     if (result.ok) {
-      expect(result.value.schemaVersion).toBe(5)
+      expect(result.value.schemaVersion).toBe(6)
       expect(result.value.lesson2).toBeNull()
       expect(result.value.lesson3).toBeNull()
       expect(result.value.lesson4).toBeNull()
       expect(result.value.lesson5).toBeNull()
+      expect(result.value.lesson6).toBeNull()
     }
   })
 
@@ -148,24 +150,30 @@ describe("validateModule2Portfolio：合法输入与白名单保留", () => {
     }
   })
 
-  it("合法 v2 档案经统一解码无损迁入 v3（补 lesson3:null 与图片空课时 3 字段）", () => {
+  it("合法 v2 档案经统一解码无损迁入 v6（补 lesson3:null 与图片空课时 3 字段）", () => {
     const v2Raw = {
       ...(roundTrip(withImages()) as Record<string, unknown>),
       schemaVersion: 2,
     }
     delete v2Raw.lesson3
+    delete v2Raw.lesson4
+    delete v2Raw.lesson5
+    delete v2Raw.lesson6
     for (const img of v2Raw.imageVersions as Record<string, unknown>[]) {
       delete img.lesson3Context
+      delete img.lesson4Context
+      delete img.lesson5Context
       delete img.promptConfirmedAt
     }
     expect(validateModule2PortfolioV2(v2Raw).ok).toBe(true)
     const decoded = validateModule2Portfolio(v2Raw)
     expect(decoded.ok).toBe(true)
     if (!decoded.ok) return
-    expect(decoded.value.schemaVersion).toBe(5)
+    expect(decoded.value.schemaVersion).toBe(6)
     expect(decoded.value.lesson3).toBeNull()
     expect(decoded.value.lesson4).toBeNull()
     expect(decoded.value.lesson5).toBeNull()
+    expect(decoded.value.lesson6).toBeNull()
     expect(decoded.value.imageVersions[0]).toMatchObject({
       recordOrigin: "lesson2-upload",
       lesson3Context: null,
@@ -530,14 +538,14 @@ describe("validateModule2Portfolio：拒绝", () => {
     expect(validateModule2Portfolio([]).ok).toBe(false)
   })
 
-  it("未知未来 schemaVersion（如 6）拒绝并说明原因；缺失或非 1、2、3、4、5 版本也拒绝", () => {
-    const future = { ...(roundTrip(createNewModule2Portfolio()) as object), schemaVersion: 6, futureField: { x: 1 } }
+  it("未来 schemaVersion（如 7）拒绝并说明原因，非 1—6 的版本也拒绝", () => {
+    const future = { ...(roundTrip(createNewModule2Portfolio()) as object), schemaVersion: 7, futureField: { x: 1 } }
     const result = validateModule2Portfolio(future)
     expect(result.ok).toBe(false)
     if (!result.ok) {
       expect(result.reason).toBe("future-version")
       expect(result.message).toContain("更新版本")
-      expect(result.message).toContain("6")
+      expect(result.message).toContain("7")
     }
     const zero = validateModule2Portfolio({ ...(roundTrip(createNewModule2Portfolio()) as object), schemaVersion: 0 })
     expect(!zero.ok && zero.reason).toBe("invalid")
@@ -589,8 +597,20 @@ describe("validateModule2Portfolio：危险键", () => {
 
 const LESSON3_V3_FIXTURE = "/Users/percyli/PycharmProjects/AI-Class/build_Plan/module-2/Module2-Lesson4/.cursor/skills/build-classquest-module2-lesson4/assets/fixtures/lesson3-complete-v3.cqpack"
 
+/** readCqpackArchive 已返回当前版本，模拟旧记录时须还原旧版本号和字段。 */
+function legacyRecord(portfolio: Module2Portfolio, schemaVersion: 4 | 5): Record<string, unknown> {
+  const raw = JSON.parse(JSON.stringify(portfolio)) as Record<string, unknown>
+  raw.schemaVersion = schemaVersion
+  delete raw.lesson6
+  if (schemaVersion === 4) {
+    delete raw.lesson5
+    for (const image of raw.imageVersions as Record<string, unknown>[]) delete image.lesson5Context
+  }
+  return raw
+}
+
 describe("IndexedDB 存量 v3 与早期 v4 开发态草稿兼容（防本机记录读取红字报错）", () => {
-  it("场景 A：浏览器 IndexedDB 结构化克隆的 v3 完成档案（含 undefined 可选键与未选槽位键）平滑升级到 v4", async () => {
+  it("场景 A：浏览器 IndexedDB 结构化克隆的 v3 完成档案（含 undefined 可选键与未选槽位键）平滑升级到 v6", async () => {
     const unpacked = await readCqpackArchive(readFileSync(LESSON3_V3_FIXTURE), NOW)
     const baseV3 = toPortfolioV3(unpacked.portfolio) as unknown as Record<string, unknown>
 
@@ -617,7 +637,7 @@ describe("IndexedDB 存量 v3 与早期 v4 开发态草稿兼容（防本机记�
     const result = readModule2Portfolio(idbV3)
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    expect(result.value.schemaVersion).toBe(5)
+    expect(result.value.schemaVersion).toBe(6)
     expect(result.value.lesson1.completed).toBe(true)
     expect(result.value.lesson2?.completed).toBe(true)
     expect(result.value.lesson3?.completed).toBe(true)
@@ -631,9 +651,9 @@ describe("IndexedDB 存量 v3 与早期 v4 开发态草稿兼容（防本机记�
     expect(result.value.imageVersions.every(v => v.lesson4Context === null)).toBe(true)
   })
 
-  it("场景 B-1：v4 存量记录中旧图片缺 lesson4Context（undefined）或根级缺 lesson4 时安全补 null", async () => {
+  it.each([4, 5] as const)("v%i 存量记录场景 B-1：v4 存量记录中旧图片缺 lesson4Context（undefined）或根级缺 lesson4 时安全补 null", async schemaVersion => {
     const unpacked = await readCqpackArchive(readFileSync(LESSON3_V3_FIXTURE), NOW)
-    const rawV4 = JSON.parse(JSON.stringify(unpacked.portfolio)) as Record<string, unknown>
+    const rawV4 = legacyRecord(unpacked.portfolio, schemaVersion)
     delete rawV4.lesson4
     for (const img of rawV4.imageVersions as Record<string, unknown>[]) {
       delete img.lesson4Context
@@ -646,16 +666,16 @@ describe("IndexedDB 存量 v3 与早期 v4 开发态草稿兼容（防本机记�
     const result = readModule2Portfolio(rawV4)
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    expect(result.value.schemaVersion).toBe(5)
+    expect(result.value.schemaVersion).toBe(6)
     expect(result.value.lesson3?.completed).toBe(true)
     expect(result.value.lesson4).toBeNull()
     expect(result.value.lesson5).toBeNull()
     expect(result.value.imageVersions.every(v => v.lesson4Context === null)).toBe(true)
   })
 
-  it("场景 B-2：早期 v4 开发态落盘的课时 4 草稿（缺 boundSourceSnapshotId / versionPromptReviews、旧 contextConfirmation / panelReviews / selectedQuad）无损兼容读取", async () => {
+  it.each([4, 5] as const)("v%i 存量记录场景 B-2：早期 v4 开发态落盘的课时 4 草稿（缺 boundSourceSnapshotId / versionPromptReviews、旧 contextConfirmation / panelReviews / selectedQuad）无损兼容读取", async schemaVersion => {
     const unpacked = await readCqpackArchive(readFileSync(LESSON3_V3_FIXTURE), NOW)
-    const base = JSON.parse(JSON.stringify(unpacked.portfolio)) as Record<string, unknown>
+    const base = legacyRecord(unpacked.portfolio, schemaVersion)
     const sourceId = unpacked.portfolio.sourceSnapshot!.id
     const refAssetId = unpacked.portfolio.imageVersions.find(v => v.id === "ref-bird-v1")!.mainAssetId
     const turnAssetId = `sha256:${"77".repeat(32)}`
@@ -842,9 +862,9 @@ describe("IndexedDB 存量 v3 与早期 v4 开发态草稿兼容（防本机记�
     expect(result.value.lesson4?.check1.selectedPanels?.turnVersionId).toBe("turn-dev-1")
   })
 
-  it("场景 B-3：若旧开发态 lesson4 子树本身残缺不兼容但课时 1—3 合法，安全重置 lesson4:null 保住前三课；正式版坏数据或二进制注入仍严格拒绝", async () => {
+  it.each([4, 5] as const)("v%i 存量记录场景 B-3：若旧开发态 lesson4 子树本身残缺不兼容但课时 1—3 合法，安全重置 lesson4:null 保住前三课；正式版坏数据或二进制注入仍严格拒绝", async schemaVersion => {
     const unpacked = await readCqpackArchive(readFileSync(LESSON3_V3_FIXTURE), NOW)
-    const brokenDevDraft = JSON.parse(JSON.stringify(unpacked.portfolio)) as Record<string, unknown>
+    const brokenDevDraft = legacyRecord(unpacked.portfolio, schemaVersion)
     brokenDevDraft.selectedVersions = {
       ...(brokenDevDraft.selectedVersions as Record<string, unknown>),
       turn: "dangling-dev-turn",
@@ -875,7 +895,7 @@ describe("IndexedDB 存量 v3 与早期 v4 开发态草稿兼容（防本机记�
     expect(readModule2Portfolio(injectedDraft).ok).toBe(false)
 
     // 安全底线 2：正式版 v4（带 boundSourceSnapshotId）若 lesson4 坏引用或非法字段仍严格拒绝
-    const brokenFormalV4 = JSON.parse(JSON.stringify(unpacked.portfolio)) as Record<string, unknown>
+    const brokenFormalV4 = legacyRecord(unpacked.portfolio, schemaVersion)
     brokenFormalV4.lesson4 = {
       boundSourceSnapshotId: unpacked.portfolio.sourceSnapshot!.id,
       contentVersion: 99,
@@ -883,7 +903,7 @@ describe("IndexedDB 存量 v3 与早期 v4 开发态草稿兼容（防本机记�
     expect(readModule2Portfolio(brokenFormalV4).ok).toBe(false)
 
     // 安全底线 3：lesson4-upload 图片缺 lesson4Context 仍严格拒绝
-    const missingUploadCtx = JSON.parse(JSON.stringify(unpacked.portfolio)) as Record<string, unknown>
+    const missingUploadCtx = legacyRecord(unpacked.portfolio, schemaVersion)
     const badAsset = `sha256:${"99".repeat(32)}`
     missingUploadCtx.assetIds = [...unpacked.portfolio.assetIds, badAsset]
     ;(missingUploadCtx.imageVersions as Record<string, unknown>[]).push({

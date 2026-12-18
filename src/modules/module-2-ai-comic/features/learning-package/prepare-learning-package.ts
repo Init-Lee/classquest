@@ -5,6 +5,7 @@
  */
 
 import { RESOURCE_LIMITS } from "@/modules/module-2-ai-comic/constants/resource-limits"
+import { readModule2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/lesson2-update"
 import type { Module2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 import { sha256Hex } from "@/modules/module-2-ai-comic/features/assets/sha256"
 import type { Module2ExportSnapshot } from "@/modules/module-2-ai-comic/infra/persistence/repositories/portfolio.repository"
@@ -57,7 +58,7 @@ export async function prepareModule2LearningPackage(options: {
   readSnapshot: (portfolioId: string) => Promise<Module2ExportSnapshot | null>
   now?: Date
   zip?: (files: ZipFileInput[]) => Uint8Array | Promise<Uint8Array>
-  /** 导出后用与导入相同的读入逻辑再查一遍。 */
+  /** 可额外检查压缩结果，始终保留正式导入的读回校验。 */
   selfCheck?: (bytes: Uint8Array) => Promise<unknown>
 }): Promise<PrepareLearningPackageResult> {
   const now = options.now ?? new Date()
@@ -70,9 +71,13 @@ export async function prepareModule2LearningPackage(options: {
 
   const snapshot = await options.readSnapshot(flushed.id)
   if (!snapshot) return rejected(LEARNING_PACKAGE_MESSAGES.noRecord, "没有读到已保存的作品")
-  if (snapshot.revision !== flushed.revision || snapshot.portfolio.revision !== flushed.revision) {
+  if (snapshot.portfolio.id !== flushed.id || snapshot.revision !== flushed.revision
+    || snapshot.portfolio.revision !== flushed.revision) {
     return rejected(LEARNING_PACKAGE_MESSAGES.stale, "快照与刚保存的版本不一致")
   }
+
+  const expected = readModule2Portfolio(flushed)
+  if (!expected.ok) return rejected(LEARNING_PACKAGE_MESSAGES.incomplete, expected.message)
 
   const missing = new Set(snapshot.missingAssetIds)
   if (!sameIds(snapshot.assets.map(asset => asset.assetId), snapshot.portfolio.assetIds.filter(id => !missing.has(id)))) {
@@ -140,7 +145,12 @@ export async function prepareModule2LearningPackage(options: {
     return rejected(LEARNING_PACKAGE_MESSAGES.tooBig, "打包结果超过可以再次导入的大小")
   }
   try {
-    await (options.selfCheck ?? ((bytes: Uint8Array) => readCqpackArchive(bytes, now.toISOString())))(packed)
+    await options.selfCheck?.(packed)
+    const checked = await readCqpackArchive(packed, now.toISOString())
+    // 两边都由同一读入器重建字段、重算完成状态。合法的另一份压缩包也不能替代本次保存。
+    if (JSON.stringify(checked.portfolio) !== JSON.stringify(expected.value)) {
+      return rejected(LEARNING_PACKAGE_MESSAGES.stale, "读回的学习包与本次保存的作品不一致")
+    }
   } catch (error) {
     return rejected(
       error instanceof CqpackError ? error.studentMessage : LEARNING_PACKAGE_MESSAGES.incomplete,

@@ -1,6 +1,6 @@
 /**
  * 文件说明：模块 2 课时 5 数据契约回归测试。
- * 职责：锁定 v4 完成档迁到 v5、高于 v5 拒绝、入场必须重算前课门禁、历史两轮核实后不用新上传也能连读，以及课时 5 换图后课时 4 的 Check 1 仍指向当时四格。不覆盖学生页面。
+ * 职责：锁定 v4 完成档逐级迁到 v6、历史 v5 和当前 v6 的版本边界、入场必须重算前课门禁、历史两轮核实后不用新上传也能连读，以及课时 5 换图后课时 4 的 Check 1 仍指向当时四格。不覆盖学生页面。
  * 更新触发：schema v5、迁移链、课时 5 计轮、只读投影或上传轮次规则变化时，需要同步更新本文件。
  */
 
@@ -47,7 +47,8 @@ import {
   confirmModule2Lesson5ReadThrough,
   verifyModule2Lesson5HistoricalRound,
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson5-update"
-import { decodeModule2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/validate"
+import { migrateModule2PortfolioV4ToV5 } from "../migrate"
+import { decodeModule2Portfolio, validateModule2PortfolioV4, validateModule2PortfolioV5 } from "@/modules/module-2-ai-comic/domains/portfolio/validate"
 import {
   createModule2Id,
   type Lesson5PanelSlot,
@@ -180,8 +181,8 @@ async function startedLesson5(): Promise<Module2Portfolio> {
   return mustPortfolio(initializeModule2Lesson5(await completedLesson4(), NOW))
 }
 
-describe("v4 完成档迁到 v5，更高版本拒绝", () => {
-  it("只补 lesson5:null，旧图和 Check 1 不变；schema 6 拒绝且不改输入", async () => {
+describe("v4 完成档逐级迁到 v6，旧 v5 和当前 v6 校验器各自拒绝更高版本", () => {
+  it("逐级补空课时，旧图和 Check 1 不变，未来版本拒绝且不改输入", async () => {
     const done = await completedLesson4()
     const check1 = JSON.stringify(done.lesson4?.check1)
     const images = done.imageVersions.map(version => [version.id, version.recordOrigin, version.lesson4Context])
@@ -195,18 +196,28 @@ describe("v4 完成档迁到 v5，更高版本拒绝", () => {
       }),
     }
     delete (stored as { lesson5?: unknown }).lesson5
+    delete (stored as { lesson6?: unknown }).lesson6
     const before = JSON.stringify(stored)
+    const v4 = validateModule2PortfolioV4(stored)
+    if (!v4.ok) throw new Error(v4.message)
+    const v5 = migrateModule2PortfolioV4ToV5(v4.value)
+    expect(v5.schemaVersion).toBe(5)
+    expect(v5.lesson5).toBeNull()
+    expect(v5).not.toHaveProperty("lesson6")
+    expect(validateModule2PortfolioV5(v5)).toEqual({ ok: true, value: v5 })
     const decoded = decodeModule2Portfolio(stored)
     expect(JSON.stringify(stored)).toBe(before)
     expect(decoded.ok).toBe(true)
     if (!decoded.ok) return
-    expect(decoded.value.schemaVersion).toBe(5)
+    expect(decoded.value.schemaVersion).toBe(6)
     expect(decoded.value.lesson5).toBeNull()
+    expect(decoded.value.lesson6).toBeNull()
+    expect(validateModule2PortfolioV5(decoded.value)).toMatchObject({ ok: false, reason: "future-version" })
     expect(JSON.stringify(decoded.value.lesson4?.check1)).toBe(check1)
     expect(decoded.value.imageVersions.map(version => [version.id, version.recordOrigin, version.lesson4Context])).toEqual(images)
     expect(decoded.value.imageVersions.every(version => version.lesson5Context === null)).toBe(true)
 
-    const future = { ...decoded.value, schemaVersion: 6 }
+    const future = { ...decoded.value, schemaVersion: 7 }
     const futureBefore = JSON.stringify(future)
     const rejected = decodeModule2Portfolio(future)
     expect(rejected.ok).toBe(false)

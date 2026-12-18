@@ -1653,6 +1653,7 @@ export function buildLesson4CompleteTeacherDemoPortfolio(
       confirmedAt: now,
     },
     lesson5: null,
+    lesson6: null,
     assetIds,
     imageVersions: [
       charRefVersion,

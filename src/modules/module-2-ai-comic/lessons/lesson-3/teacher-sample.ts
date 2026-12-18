@@ -1272,6 +1272,7 @@ export function buildLesson3CompleteTeacherDemoPortfolio(input: {
     lesson3: null,
     lesson4: null,
     lesson5: null,
+    lesson6: null,
     assetIds: [],
     imageVersions: [],
     selectedVersions: {},

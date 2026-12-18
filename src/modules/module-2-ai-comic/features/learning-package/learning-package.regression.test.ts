@@ -208,9 +208,10 @@ describe("学习包打包与校验", () => {
     }
     await expectReject(duplicate)
 
+    const saved = { ...createNewModule2Portfolio(undefined, NOW), revision: 1 }
     const empty = await prepareModule2LearningPackage({
-      flush: async () => ({ ...createNewModule2Portfolio(undefined, NOW), revision: 1 }),
-      readSnapshot: async () => snapshotOf({ ...createNewModule2Portfolio(undefined, NOW), revision: 1 }),
+      flush: async () => saved,
+      readSnapshot: async () => snapshotOf(saved),
     })
     expect(empty.ok).toBe(true)
     if (!empty.ok) return
@@ -292,7 +293,7 @@ describe("坏包不改旧档案", () => {
     expect(restored?.lesson1.completed).toBe(false)
   })
 
-  it("v3 档案含 lesson3 与 versionPromptReviews 随 .cqpack 往返不丢，schemaVersion:4 未来包被拒且不改当前档案", async () => {
+  it("v6 档案含 lesson3 与 versionPromptReviews 随 .cqpack 往返不丢，schemaVersion:7 未来包被拒且不改当前档案", async () => {
     const { repo } = setup()
     const asset = await pngAsset()
     const base = createNewModule2Portfolio({ clazz: "初一（1）班", studentName: "陈晨", classSeatCode: "0102" }, NOW)
@@ -426,7 +427,8 @@ describe("坏包不改旧档案", () => {
     if (!packed.ok) return
 
     const unpacked = await readCqpackArchive(packed.bytes, NOW)
-    expect(unpacked.portfolio.schemaVersion).toBe(5)
+    expect(unpacked.portfolio.schemaVersion).toBe(6)
+    expect(unpacked.portfolio.lesson6).toBeNull()
     expect(unpacked.portfolio.lesson3?.panels.opening.sceneDescription).toBe("起格草稿描述")
     expect(unpacked.portfolio.lesson3?.versionPromptReviews["legacy-open-v1"]).toEqual({
       status: "supplemented",
@@ -444,8 +446,8 @@ describe("坏包不改旧档案", () => {
     expect(unpacked.preview.developmentVersionCount).toBe(0)
     expect(unpacked.preview.referenceVersionCount).toBe(1)
 
-    // 高于当前 v4 的包必须报 future 错误且不写库
-    const futureBytes = utf8(JSON.stringify({ ...active, schemaVersion: 6 }))
+    // 高于当前 v6 的包必须报 future 错误且不写库
+    const futureBytes = utf8(JSON.stringify({ ...active, schemaVersion: 7 }))
     const futureSha = await sha256Hex(futureBytes)
     const futureZip = zipSync({
       "manifest.json": strToU8(JSON.stringify({

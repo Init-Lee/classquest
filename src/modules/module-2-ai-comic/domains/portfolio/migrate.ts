@@ -1,9 +1,10 @@
 /**
- * 文件说明：模块 2 学习档案 v1 -> v2 -> v3 -> v4 -> v5 的纯函数迁移链。
- * 职责：在各版本已通过独立严格白名单校验之后逐级升级。v3 迁 v4 只补 lesson4: null 和 lesson4Context: null。v4 迁 v5 只补 lesson5: null 和 lesson5Context: null。不改旧字段、时间、来源和已有选图。
+ * 文件说明：模块 2 学习档案 v1 到 v6 的纯函数迁移链。
+ * 职责：在各版本已通过独立严格白名单校验之后逐级升级。v5 迁 v6 只补未开始的第六课并映射旧四关草稿，保留来源、时间、选图与核对记录。
  * 更新触发：历史版本字段、图片版本新字段、课时根字段或“迁移不得补造历史事实”规则变化时，需要同步更新本文件、validate.ts 与回归测试。
  */
 
+import { mapLegacyLesson5FourStep } from "@/modules/module-2-ai-comic/domains/portfolio/lesson5-selectors"
 import type {
   ImageVersion,
   ImageVersionV2,
@@ -19,6 +20,8 @@ import type {
   Module2PortfolioV2,
   Module2PortfolioV3,
   Module2PortfolioV4,
+  Module2PortfolioV5,
+  Module2PortfolioV6,
 } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
 function cloneSettingsSnapshot(snapshot: Lesson2SettingsSnapshot): Lesson2SettingsSnapshot {
@@ -290,7 +293,7 @@ function cloneLesson4State(lesson4: Module2Lesson4State | null): Module2Lesson4S
  * 仅用于已通过 v4 严格校验的对象：升级到 v5。
  * 只补 lesson5: null 和旧图的 lesson5Context: null，不改旧字段、时间、来源和 Check 1。
  */
-export function migrateModule2PortfolioV4ToV5(portfolio: Module2PortfolioV4): Module2Portfolio {
+export function migrateModule2PortfolioV4ToV5(portfolio: Module2PortfolioV4): Module2PortfolioV5 {
   const imageVersions: ImageVersion[] = portfolio.imageVersions.map(version => ({
     id: version.id,
     slot: version.slot,
@@ -356,12 +359,24 @@ export function migrateModule2PortfolioV4ToV5(portfolio: Module2PortfolioV4): Mo
   }
 }
 
-/** 合法 v1 一直迁到当前 v5。输出全新对象，不修改输入。 */
-export function migrateModule2PortfolioV1ToCurrent(portfolio: Module2PortfolioV1): Module2Portfolio {
-  return migrateModule2PortfolioV4ToV5(migrateModule2PortfolioV3ToV4(migrateModule2PortfolioV1ToV3(portfolio)))
+/** v5 已通过白名单校验。只映射旧四关，派生进度留给读回入口重算。 */
+export function migrateModule2PortfolioV5ToV6(portfolio: Module2PortfolioV5): Module2PortfolioV6 {
+  const copy = structuredClone(portfolio)
+  if (copy.lesson5?.contentVersion === 1) {
+    copy.lesson5.step = mapLegacyLesson5FourStep(copy.lesson5)
+    copy.lesson5.contentVersion = 2
+  }
+  return { ...copy, schemaVersion: 6, lesson6: null }
 }
 
-/** 合法 v2 先迁 v3、v4，再迁到当前 v5。 */
+export function migrateModule2PortfolioV3ToCurrent(portfolio: Module2PortfolioV3): Module2Portfolio {
+  return migrateModule2PortfolioV5ToV6(migrateModule2PortfolioV4ToV5(migrateModule2PortfolioV3ToV4(portfolio)))
+}
+
 export function migrateModule2PortfolioV2ToCurrent(portfolio: Module2PortfolioV2): Module2Portfolio {
-  return migrateModule2PortfolioV4ToV5(migrateModule2PortfolioV3ToV4(migrateModule2PortfolioV2ToV3(portfolio)))
+  return migrateModule2PortfolioV3ToCurrent(migrateModule2PortfolioV2ToV3(portfolio))
+}
+
+export function migrateModule2PortfolioV1ToCurrent(portfolio: Module2PortfolioV1): Module2Portfolio {
+  return migrateModule2PortfolioV3ToCurrent(migrateModule2PortfolioV1ToV3(portfolio))
 }

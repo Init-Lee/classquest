@@ -20,7 +20,7 @@ export const MODULE_REGISTRY: PlatformModuleEntry[] = [
     id: "module-2",
     slug: "ai-comic",
     title: "AI 四格漫画",
-    subtitle: "图像生成：把模块一的小说改编成四格漫画。课时 1—5 已开放，课时 6 后续开放。",
+    subtitle: "课时 1—6 已开放。把模块一的小说画成四格漫画，配上文字，请同学试读后完成定稿。",
     route: "/module/2",
     status: "active",
     grade: "七年级 · 模块二",

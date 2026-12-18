@@ -5,6 +5,7 @@
  */
 
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
+import { isModule2StaleWrite } from "@/modules/module-2-ai-comic/infra/persistence/indexeddb/transaction"
 import { Button } from "@/shared/ui/button"
 import { useModule2State } from "@/modules/module-2-ai-comic/app/providers/Module2Provider"
 
@@ -26,6 +27,17 @@ export function Module2SaveStatus() {
         <CheckCircle2 className="h-3.5 w-3.5" />
         已保存到本机
       </span>
+    )
+  }
+  if (isModule2StaleWrite(saveStatus.error)) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-amber-900">
+        <AlertCircle className="h-4 w-4" />
+        <span>另一页已更新作品。本页未保存，请先备份草稿。</span>
+        <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => {
+          if (window.confirm("重新载入会丢弃本页未保存的修改。已备份并确认载入本机最新作品吗？")) window.location.reload()
+        }}>重新载入</Button>
+      </div>
     )
   }
   return (

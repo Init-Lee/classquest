@@ -20,6 +20,17 @@ import { parseModule2StoredAsset } from "@/modules/module-2-ai-comic/infra/persi
 
 export const MODULE2_ACTIVE_PORTFOLIO_KEY = "activePortfolioId"
 
+// 清除后再导入相同 ID 的旧学习包也不能重用修订号。只留下一个数字，不保留身份或作品内容。
+const REVISION_FLOOR = "clearedRevisionFloor"
+
+function validRevision(value: unknown): number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0
+}
+
+function stalePortfolioError() {
+  return new Module2PersistenceError("stale", "另一页已更新或切换作品，请先备份本页草稿，再重新载入。")
+}
+
 export interface Module2SaveResult {
   revision: number
 }
@@ -257,7 +268,7 @@ export class Module2PortfolioRepository {
       "readwrite",
       (tx, ctx) => {
         this.writeAssetsInTx(tx, ctx, unique, [], [], () => {
-          this.writePortfolioInTx(tx, ctx, valid, true, saved => ctx.setResult(saved))
+          this.writePortfolioInTx(tx, ctx, valid, true, saved => ctx.setResult(saved), true)
         })
       },
     )
@@ -268,7 +279,7 @@ export class Module2PortfolioRepository {
    * 同一内容哈希仍被其他档案引用的图片留下；对应缩略图只删不再引用的那些。
    * 不打开、不写入模块一的数据库。没有活动档案时什么都不改。
    */
-  async clearActivePortfolio(): Promise<void> {
+  async clearActivePortfolio(expected?: Pick<Module2Portfolio, "id" | "revision"> | null): Promise<void> {
     const db = await this.db()
     await runModule2Transaction<void>(
       db,
@@ -281,11 +292,17 @@ export class Module2PortfolioRepository {
         const thumbs = tx.objectStore(MODULE2_STORES.thumbnailCache)
         ctx.request(settings.get(MODULE2_ACTIVE_PORTFOLIO_KEY), (pointer: SettingRecord | undefined) => {
           const activeId = typeof pointer?.value === "string" ? pointer.value : null
+          if (expected !== undefined && (expected?.id ?? null) !== activeId) throw stalePortfolioError()
           if (!activeId) {
             if (pointer) ctx.request(settings.delete(MODULE2_ACTIVE_PORTFOLIO_KEY))
             return
           }
-          ctx.request(portfolios.get(activeId), (record: { assetIds?: unknown } | undefined) => {
+          ctx.request(portfolios.get(activeId), (record: { assetIds?: unknown; revision?: unknown } | undefined) => {
+            if (expected && expected.revision !== record?.revision) throw stalePortfolioError()
+            ctx.request(settings.get(REVISION_FLOOR), (prior: SettingRecord | undefined) => {
+              const floor = Math.max(validRevision(record?.revision), validRevision(prior?.value))
+              if (floor > 0 && floor < Number.MAX_SAFE_INTEGER) ctx.request(settings.put({ key: REVISION_FLOOR, value: floor }))
+            })
             const owned = new Set(
               Array.isArray(record?.assetIds)
                 ? record.assetIds.filter((id): id is string => typeof id === "string")
@@ -382,23 +399,35 @@ export class Module2PortfolioRepository {
     portfolio: Module2Portfolio,
     activate: boolean,
     onSaved: (saved: Module2SaveResult) => void,
+    confirmedImport = false,
   ): void {
     const portfolioStore = tx.objectStore(MODULE2_STORES.portfolios)
-    ctx.request(tx.objectStore(MODULE2_STORES.assets).getAllKeys(), (keys: IDBValidKey[]) => {
-      const stored = new Set(keys.map(String))
-      const missing = portfolio.assetIds.filter(id => !stored.has(id))
-      if (missing.length) {
-        throw new Module2PersistenceError("missing", "档案库存中有图片未能在本机找到", missing)
+    const settings = tx.objectStore(MODULE2_STORES.settings)
+    let activeId: unknown
+    let floor = 0
+    // 同一事务内的请求按入队顺序执行。读完指针和修订号后才发布新档案。
+    ctx.request(settings.get(MODULE2_ACTIVE_PORTFOLIO_KEY), (record: SettingRecord | undefined) => {
+      activeId = record?.value
+    })
+    ctx.request(settings.get(REVISION_FLOOR), (record: SettingRecord | undefined) => {
+      floor = validRevision(record?.value)
+    })
+    ctx.request(portfolioStore.get(portfolio.id), (existing: { revision?: unknown } | undefined) => {
+      if (!confirmedImport) {
+        const newDraft = !existing && portfolio.revision === 0
+        // 学生上传即使选用 activate: false 也必须指向这份活动档案。图片测试页用独立的非活动夹具。
+        const detached = !activate && (newDraft || portfolio.sourceSnapshot?.isTeachingSample === true)
+        const wrongPointer = !detached && (newDraft ? activeId != null : activeId !== portfolio.id)
+        if (wrongPointer || (!newDraft && existing?.revision !== portfolio.revision)) throw stalePortfolioError()
       }
-      ctx.request(portfolioStore.get(portfolio.id), (existing: { revision?: unknown } | undefined) => {
-        const previous = typeof existing?.revision === "number" && Number.isSafeInteger(existing.revision) && existing.revision >= 0
-          ? existing.revision
-          : 0
-        const revision = Math.max(previous, portfolio.revision) + 1
+      const revision = Math.max(validRevision(existing?.revision), portfolio.revision, floor) + 1
+      if (!Number.isSafeInteger(revision)) throw new Module2PersistenceError("invalid", "学习记录的修订号已超出范围")
+      ctx.request(tx.objectStore(MODULE2_STORES.assets).getAllKeys(), (keys: IDBValidKey[]) => {
+        const stored = new Set(keys.map(String))
+        const missing = portfolio.assetIds.filter(id => !stored.has(id))
+        if (missing.length) throw new Module2PersistenceError("missing", "档案库存中有图片未能在本机找到", missing)
         ctx.request(portfolioStore.put({ ...portfolio, revision }))
-        if (activate) {
-          ctx.request(tx.objectStore(MODULE2_STORES.settings).put({ key: MODULE2_ACTIVE_PORTFOLIO_KEY, value: portfolio.id }))
-        }
+        if (activate) ctx.request(settings.put({ key: MODULE2_ACTIVE_PORTFOLIO_KEY, value: portfolio.id }))
         onSaved({ revision })
       })
     })

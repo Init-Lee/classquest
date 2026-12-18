@@ -20,6 +20,7 @@
 
 - 模块 3 课时逻辑
 - 模块 1 故事课程逻辑
+- 模块 2 四格漫画的课时进度、讲解模式和作品导出
 - 模块 4 题卡逻辑
 - 继续学习包格式
 - 教师审核业务
@@ -31,6 +32,7 @@
 ```text
 /             → 平台门户
 /module/1     → 模块 1 首页（Module1Shell + Module1Provider）
+/module/2     → 模块 2 六课时与本机作品（Module2Shell + Module2Provider）
 /module/3     → 模块 3 首页
 /module/4     → 模块 4 首页（Module4Shell + Module4Provider）
 /m4/challenge → 模块 4 课时 6 公共挑战匿名页（绕开 Module4Shell/Module4Provider/guards）

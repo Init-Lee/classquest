@@ -1,6 +1,6 @@
 /**
  * 文件说明：模块 2 课时 5 完成弹窗。
- * 职责：连读保存成功后展示本课三项目标，并提供「保存学习包」、本课阶段快照和「回到首页」。阶段快照只在这个完成弹窗里下载，不出现在第 1—4 关。教师演示不写学生学习包，但可以下载教学演示快照。
+ * 职责：连读保存成功后展示本课三项目标，提供学习包、阶段快照、首页和课时 6 入口。阶段快照只在这个完成弹窗里下载，不出现在第 1—4 关。教师演示不写学生学习包，但可以下载教学演示快照。
  * 更新触发：完成弹窗文案、学习包按钮、阶段快照按钮或课时 6 提示变化时，需要同步更新本文件。
  */
 
@@ -33,7 +33,7 @@ export function Lesson5CompletePanel({
   onOpenChange: (open: boolean) => void
 }) {
   const navigate = useNavigate()
-  const { portfolio, isTeacherMode, flushPortfolio, saveStatus } = useModule2State()
+  const { portfolio, isTeacherMode, flushPortfolio, saveStatus, lesson6Nav } = useModule2State()
   const completed = computeModule2Lesson5Completed(portfolio)
   const [notice, setNotice] = useState("")
   const [busy, setBusy] = useState(false)
@@ -137,10 +137,30 @@ export function Lesson5CompletePanel({
           </p>
         )}
         {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
-        <div className="flex items-center gap-2 rounded-lg border border-dashed bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
-          <Clock className="h-3.5 w-3.5 shrink-0" />
-          <span>课时 6 还没开放。排版和后面的检查留到下一课。</span>
-        </div>
+        {isTeacherMode ? (
+          <Button type="button" onClick={() => {
+            onOpenChange(false)
+            navigate("/module/2/lesson/6/step/1")
+          }}>浏览课时 6</Button>
+        ) : lesson6Nav?.canEnter ? (
+          <Button type="button" disabled={busy || !savedOk} onClick={async () => {
+            setBusy(true)
+            try {
+              await flushPortfolio()
+              onOpenChange(false)
+              navigate(lesson6Nav.path)
+            } catch {
+              setNotice("当前修改还未保存，请先检查顶部保存提示。")
+            } finally {
+              setBusy(false)
+            }
+          }}>{lesson6Nav.label}</Button>
+        ) : (
+          <div className="flex items-center gap-2 rounded-lg border border-dashed bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
+            <Clock className="h-3.5 w-3.5 shrink-0" />
+            <span>{lesson6Nav?.previewLabel ?? "正在核对四格图片…"}</span>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   )

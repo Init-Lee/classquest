@@ -5,7 +5,7 @@
  */
 
 import { useLayoutEffect, useRef } from "react"
-import { Outlet, useNavigate } from "react-router-dom"
+import { Outlet, useLocation, useNavigate } from "react-router-dom"
 import { Button } from "@/shared/ui/button"
 import { Module2Provider, useModule2State } from "@/modules/module-2-ai-comic/app/providers/Module2Provider"
 import { Module2TopProgress } from "@/modules/module-2-ai-comic/app/layout/Module2TopProgress"
@@ -14,8 +14,32 @@ import { Module2GlobalActions } from "@/modules/module-2-ai-comic/features/globa
 import { MODULE2_CONFIG } from "@/modules/module-2-ai-comic/module.config"
 
 function Module2ShellInner() {
-  const { isTeacherMode, exitTeacherMode, resetTeacherMode } = useModule2State()
+  const {
+    isTeacherMode, exitTeacherMode, resetTeacherMode, saveStatus, archiveSession, flushPortfolio, readLivePortfolio,
+  } = useModule2State()
+  const showError = !isTeacherMode && saveStatus.state === "error"
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const pending = useRef<AbortController | null>(null)
+  useLayoutEffect(() => () => {
+    pending.current?.abort()
+    pending.current = null
+  }, [archiveSession, isTeacherMode, pathname])
+
+  function goFromHeader(path: string) {
+    const inStudio = pathname.startsWith("/module/2/lesson/6/") || pathname === "/module/2/comic"
+    if (isTeacherMode || !inStudio) return navigate(path)
+    if (pending.current) return
+    const request = new AbortController()
+    pending.current = request
+    void flushPortfolio().then(saved => {
+      if (!request.signal.aborted && saved === readLivePortfolio()) navigate(path)
+    }).catch(() => {
+      // 写入失败时仍留在作品页。顶栏由同一保存队列提供重试、备份与重新载入入口。
+    }).finally(() => {
+      if (pending.current === request) pending.current = null
+    })
+  }
   const teacherBannerRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLElement>(null)
 
@@ -47,7 +71,7 @@ function Module2ShellInner() {
           className="sticky top-0 z-50 border-b border-amber-600/30 bg-amber-400 text-amber-900"
         >
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm font-medium">
-            <span className="min-w-0">教师讲解模式 — 可浏览课时 1—5；课时 6 还没开放。演示不写入学生本机档案</span>
+            <span className="min-w-0">教师讲解模式 · 演示不写入学生本机档案</span>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               <Button
                 variant="outline"
@@ -74,8 +98,8 @@ function Module2ShellInner() {
         className="sticky z-40 border-b bg-white shadow-sm"
         style={{ top: isTeacherMode ? "var(--module2-teacher-banner-height, 0px)" : 0 }}
       >
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2">
-          <button type="button" onClick={() => navigate("/module/2")} className="flex min-w-0 items-center gap-3 text-left">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-2 py-2 sm:gap-3 sm:px-4">
+          <button type="button" onClick={() => goFromHeader("/module/2")} className="flex shrink-0 items-center gap-3 text-left" aria-label="AI 四格漫画 · 模块二首页">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">CQ</span>
             <span className="hidden sm:block">
               <span className="block text-sm font-semibold">{MODULE2_CONFIG.title}</span>
@@ -83,16 +107,21 @@ function Module2ShellInner() {
             </span>
           </button>
           <div className="hidden min-w-0 flex-1 justify-center overflow-hidden lg:flex">
-            <Module2TopProgress />
+            <Module2TopProgress navigate={goFromHeader} />
           </div>
           {/* 教师模式不显示保存、导入和重置；保存状态只在学生模式出现 */}
-          <div className="flex shrink-0 items-center gap-3">
-            {!isTeacherMode && <Module2SaveStatus />}
+          <div className="flex min-w-0 flex-wrap-reverse items-center justify-end gap-x-3 gap-y-1 sm:shrink-0">
+            {!isTeacherMode && !showError && <Module2SaveStatus />}
             <Module2GlobalActions />
           </div>
         </div>
+        {showError && (
+          <div className="border-t bg-amber-50 px-4 py-2">
+            <div className="mx-auto max-w-7xl"><Module2SaveStatus /></div>
+          </div>
+        )}
         <div className="border-t px-2 lg:hidden">
-          <Module2TopProgress />
+          <Module2TopProgress navigate={goFromHeader} />
         </div>
         {isTeacherMode && (
           <div className="mx-auto flex w-full max-w-7xl flex-wrap gap-x-4 bg-muted/30 px-4 py-1 text-xs text-muted-foreground">

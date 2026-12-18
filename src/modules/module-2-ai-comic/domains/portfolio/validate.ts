@@ -1,7 +1,7 @@
 /**
- * 文件说明：模块 2 学习档案 v1 / v2 / v3 / v4 / v5 运行时白名单校验与统一解码。
- * 职责：五个版本分开独立白名单重建。坏历史版本直接拒绝；合法 v1、v2、v3、v4 逐级迁到 v5。v4 仍严格校验课时 4，并保留浏览器 IndexedDB 结构化克隆下的缺省可空键及早期 v4 开发态残留草稿保护（主体课时 1—3 合法时绝不因旧开发态 lesson4 草稿锁死档案）。v5 增加课时 5 与 lesson5-upload。高于 5 的版本直接拒绝且保留旧档案。结构合法不等于课堂完成。
- * 更新触发：档案字段、长度上限、引用规则、schemaVersion、课时 3/4/5 状态或迁移入口变化时，需要同步更新本文件、migrate.ts 与回归测试。
+ * 文件说明：模块 2 学习档案 v1—v6 运行时白名单校验与统一解码。
+ * 职责：各版先按原形状校验，再把旧档迁移并复核为 v6。保留历史 v4 开发态兼容规则。第六课的草稿和历史证据独立重建，课堂完成另行计算。
+ * 更新触发：档案字段、长度上限、引用规则、课时状态或迁移入口变化时同步更新 migrate.ts 与回归测试。
  *
  * 安全约定：只读取输入对象的自有属性（hasOwnProperty），`__proto__`、`constructor` 等危险键既不读取也不复制，
  * 输出对象逐字段新建，不做任何原型合并或展开拷贝。
@@ -16,10 +16,16 @@ import {
   sameLesson4AssetIdSet,
 } from "@/modules/module-2-ai-comic/domains/portfolio/lesson4-selectors"
 import {
+  isLesson6PanelVersion,
+  sameLesson6Composition,
+  sameLesson6Panels,
+} from "@/modules/module-2-ai-comic/domains/portfolio/lesson6-composition"
+import {
   migrateModule2PortfolioV1ToCurrent,
   migrateModule2PortfolioV2ToCurrent,
-  migrateModule2PortfolioV3ToV4,
+  migrateModule2PortfolioV3ToCurrent,
   migrateModule2PortfolioV4ToV5,
+  migrateModule2PortfolioV5ToV6,
 } from "@/modules/module-2-ai-comic/domains/portfolio/migrate"
 import {
   MODULE2_FOUR_PARTS,
@@ -36,6 +42,7 @@ import {
   MODULE2_SCHEMA_VERSION_V2,
   MODULE2_SCHEMA_VERSION_V3,
   MODULE2_SCHEMA_VERSION_V4,
+  MODULE2_SCHEMA_VERSION_V5,
   MODULE2_SELECTABLE_SLOTS,
   MODULE2_SOURCE_ORIGINS,
   MODULE2_VERSION_PROMPT_REVIEW_STATUSES,
@@ -68,7 +75,14 @@ import {
   type Lesson5SelectionPromotion,
   type Module2Lesson4State,
   type Module2Lesson5State,
+  type Lesson6Caption,
+  type Lesson6Composition,
+  type Lesson6Final,
+  type Lesson6ReaderCheck,
+  type Lesson6VisibleDraft,
+  type Module2Lesson6State,
   type Module2PortfolioV5,
+  type Module2PortfolioV6,
   type Module2Lesson4StepId,
   type Module2PortfolioV3,
   type Module2PortfolioV4,
@@ -2608,7 +2622,9 @@ function parseLesson5(c: Collector, source: Record_, path: string): Module2Lesso
   }
 }
 
-function checkLesson5References(c: Collector, portfolio: Module2PortfolioV5): void {
+type PortfolioThroughLesson5 = Omit<Module2PortfolioV5, "schemaVersion">
+
+function checkLesson5References(c: Collector, portfolio: PortfolioThroughLesson5): void {
   const lesson5 = portfolio.lesson5
   if (!lesson5) return
   const versionMap = new Map(portfolio.imageVersions.map(version => [version.id, version]))
@@ -2659,16 +2675,10 @@ function lesson5PanelId(panels: Lesson5PanelSet, slot: "opening" | "development"
   return panels.endingVersionId
 }
 
-/** 只校验当前最新 v5。高于 5 直接拒绝，不改写调用方手里的旧档案。 */
-export function validateModule2PortfolioV5(input: unknown): Module2ValidationResult<Module2Portfolio> {
-  if (!isRecord(input)) return invalid(["portfolio：须为对象"])
-  const schemaVersion = own(input, "schemaVersion")
-  if (typeof schemaVersion === "number" && Number.isInteger(schemaVersion) && schemaVersion > MODULE2_SCHEMA_VERSION) {
-    return futureVersion(schemaVersion, MODULE2_SCHEMA_VERSION)
-  }
+/** v5、v6 一到五课的存储形状相同。版本号与第六课由各自入口校验。 */
+function parsePortfolioThroughLesson5(input: Record_): Module2ValidationResult<PortfolioThroughLesson5> {
   const c = new Collector()
   const path = "portfolio"
-  if (schemaVersion !== MODULE2_SCHEMA_VERSION) c.add(`${path}.schemaVersion`, `须为 ${MODULE2_SCHEMA_VERSION}`)
   if (own(input, "moduleId") !== MODULE2_MODULE_ID) c.add(`${path}.moduleId`, `须为 ${MODULE2_MODULE_ID}`)
   const revision = own(input, "revision")
   if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0) c.add(`${path}.revision`, "须为非负整数")
@@ -2680,8 +2690,7 @@ export function validateModule2PortfolioV5(input: unknown): Module2ValidationRes
     else c.add(`${path}.sourceImportDraft`, "须为对象或 null")
   }
   const parsedSnapshot = rawSnapshot === null ? null : parseSnapshot(c, rawSnapshot, `${path}.sourceSnapshot`)
-  const portfolio: Module2PortfolioV5 = {
-    schemaVersion: MODULE2_SCHEMA_VERSION,
+  const portfolio: PortfolioThroughLesson5 = {
     id: readNonEmptyString(c, input, "id", path, MODULE2_FIELD_LIMITS.id),
     moduleId: MODULE2_MODULE_ID,
     revision: typeof revision === "number" ? revision : 0,
@@ -2740,7 +2749,7 @@ export function validateModule2PortfolioV5(input: unknown): Module2ValidationRes
       const cleanedSelected = { ...portfolio.selectedVersions }
       if (cleanedSelected.turn && !versionIds.has(cleanedSelected.turn)) delete cleanedSelected.turn
       if (cleanedSelected.ending && !versionIds.has(cleanedSelected.ending)) delete cleanedSelected.ending
-      const fallbackPortfolio: Module2PortfolioV5 = {
+      const fallbackPortfolio: PortfolioThroughLesson5 = {
         ...portfolio,
         lesson4: null,
         selectedVersions: cleanedSelected,
@@ -2765,12 +2774,166 @@ export function validateModule2PortfolioV5(input: unknown): Module2ValidationRes
   return { ok: true, value: portfolio }
 }
 
-/**
- * 统一解码：
- * - 合法 v1 / v2 / v3 / v4 先按原版本严格校验，再逐级迁到 v5
- * - 合法 v5 原样校验
- * - 高于 5 或未知版本直接拒绝，不修改输入对象，不覆盖旧档案
- */
+/** v5 输入只认旧版本号。课时 6 不属于其白名单，不能用 v5 校验器读取 v6。 */
+export function validateModule2PortfolioV5(input: unknown): Module2ValidationResult<Module2PortfolioV5> {
+  if (!isRecord(input)) return invalid(["portfolio：须为对象"])
+  const schemaVersion = own(input, "schemaVersion")
+  if (typeof schemaVersion === "number" && Number.isInteger(schemaVersion) && schemaVersion > MODULE2_SCHEMA_VERSION_V5) {
+    return futureVersion(schemaVersion, MODULE2_SCHEMA_VERSION_V5)
+  }
+  if (schemaVersion !== MODULE2_SCHEMA_VERSION_V5) return invalid(["portfolio.schemaVersion：须为 5"])
+  const parsed = parsePortfolioThroughLesson5(input)
+  if (!parsed.ok) return parsed
+  return { ok: true, value: { ...parsed.value, schemaVersion } }
+}
+
+function readLesson6Record(
+  c: Collector, source: Record_, key: string, path: string, fields: readonly string[],
+): Record_ {
+  const record = readRecord(c, source, key, path) ?? {}
+  if (Object.keys(record).some(name => !fields.includes(name))) c.add(`${path}.${key}`, "含有未知字段")
+  return record
+}
+
+function readLesson6Text(
+  c: Collector, source: Record_, key: string, path: string, max: number, required = false,
+): string {
+  const text = required ? readNonEmptyString(c, source, key, path, max) : readString(c, source, key, path, max)
+  rejectEmbeddedBinary(c, text, `${path}.${key}`)
+  return text
+}
+
+function readLesson6Slots<T>(
+  c: Collector, source: Record_, key: string, path: string, fields: readonly string[],
+  parse: (item: Record_, base: string, slot: FourPart) => T,
+): Record<FourPart, T> {
+  const record = readLesson6Record(c, source, key, path, MODULE2_FOUR_PARTS)
+  const base = `${path}.${key}`
+  const read = (slot: FourPart) =>
+    parse(readLesson6Record(c, record, slot, base, fields), `${base}.${slot}`, slot)
+  return { opening: read("opening"), development: read("development"), turn: read("turn"), ending: read("ending") }
+}
+
+function parseLesson6Draft(c: Collector, source: Record_, path: string): Lesson6VisibleDraft {
+  const raw = readLesson6Record(c, source, "draft", path, ["title", "byline", "layout", "captions"])
+  const base = `${path}.draft`
+  // 兼容旧笔名。只有合成署名可以额外存放全角空格和四位学号，历史记录不要求与当前身份相同。
+  const byline = readLesson6Text(c, raw, "byline", base, MODULE2_FIELD_LIMITS.identity + 5)
+  if (byline.length > MODULE2_FIELD_LIMITS.identity && !/\u3000\d{4}$/u.test(byline)) {
+    c.add(`${base}.byline`, "超长署名须含全角空格和四位学号")
+  }
+  return {
+    title: readLesson6Text(c, raw, "title", base, MODULE2_FIELD_LIMITS.storyTitle),
+    byline,
+    layout: readEnum(c, raw, "layout", base, ["grid2x2"] as const),
+    captions: readLesson6Slots<Lesson6Caption>(c, raw, "captions", base,
+      ["text", "kind", "position", "scale"], (caption, captionPath) => ({
+        text: readLesson6Text(c, caption, "text", captionPath, MODULE2_FIELD_LIMITS.note),
+        kind: readEnum(c, caption, "kind", captionPath, ["narration", "speech"] as const),
+        position: readEnum(c, caption, "position", captionPath, ["below", "top", "bottom"] as const),
+        scale: readEnum(c, caption, "scale", captionPath, ["regular", "large"] as const),
+      })),
+  }
+}
+
+/** 当前原作、选图和草稿均可改变。只核对证据内部的一致性，不要求历史证据仍是当前定稿。 */
+function parseLesson6(c: Collector, input: Record_, portfolio: PortfolioThroughLesson5): Module2Lesson6State | null {
+  if (own(input, "lesson6") === null) return null
+  const path = "portfolio.lesson6"
+  const raw = readLesson6Record(c, input, "lesson6", "portfolio", [
+    "contentVersion", "step", "draft", "basedOnSourceId", "reflectionDraft", "statement", "check2", "final",
+  ])
+  if (own(raw, "contentVersion") !== 1) c.add(`${path}.contentVersion`, "须为 1")
+  const step = own(raw, "step")
+  const stepOk = step === 1 || step === 2 || step === 3 || step === 4
+  if (!stepOk) c.add(`${path}.step`, "须为 1—4")
+  const basedOnSourceId = readNonEmptyString(c, raw, "basedOnSourceId", path, MODULE2_FIELD_LIMITS.id)
+  const source = portfolio.sourceSnapshot?.id === basedOnSourceId
+    ? portfolio.sourceSnapshot
+    : portfolio.sourceHistory.find(snapshot => snapshot.id === basedOnSourceId)
+  if (!source || source.isTeachingSample) c.add(`${path}.basedOnSourceId`, "须引用本档案的学生原作")
+  const versions = new Map(portfolio.imageVersions.map(version => [version.id, version]))
+
+  function composition(parent: Record_, key: string, base: string): Lesson6Composition {
+    const item = readLesson6Record(c, parent, key, base, ["sourceId", "panels", "draft", "layoutVersion"])
+    const itemPath = `${base}.${key}`
+    const sourceId = readNonEmptyString(c, item, "sourceId", itemPath, MODULE2_FIELD_LIMITS.id)
+    if (sourceId !== basedOnSourceId) c.add(`${itemPath}.sourceId`, "与排版的原作不符")
+    if (own(item, "layoutVersion") !== 1) c.add(`${itemPath}.layoutVersion`, "须为 1")
+    const panels = readLesson6Slots(c, item, "panels", itemPath, ["versionId", "mainAssetId"], (panel, panelPath, slot) => {
+      const versionId = readNonEmptyString(c, panel, "versionId", panelPath, MODULE2_FIELD_LIMITS.id)
+      const mainAssetId = readAssetId(c, own(panel, "mainAssetId"), `${panelPath}.mainAssetId`)
+      const version = versions.get(versionId)
+      if (!version || !isLesson6PanelVersion(version, slot, sourceId) || version.mainAssetId !== mainAssetId) {
+        c.add(panelPath, "图片版本、格位、原作或主图不符")
+      }
+      return { versionId, mainAssetId }
+    })
+    return { sourceId, panels, draft: parseLesson6Draft(c, item, itemPath), layoutVersion: 1 }
+  }
+
+  function readerCheck(parent: Record_, base: string): Lesson6ReaderCheck {
+    const item = readLesson6Record(c, parent, "check2", base, ["read", "accepted", "reflection", "confirmedAt"])
+    const itemPath = `${base}.check2`
+    const read = composition(item, "read", itemPath)
+    const accepted = composition(item, "accepted", itemPath)
+    if (!sameLesson6Panels(read, accepted)) c.add(itemPath, "试读期间不能替换图片")
+    return {
+      read, accepted,
+      reflection: readLesson6Text(c, item, "reflection", itemPath, MODULE2_FIELD_LIMITS.iterationText, true),
+      confirmedAt: readIso(c, item, "confirmedAt", itemPath),
+    }
+  }
+
+  let final: Lesson6Final | null = null
+  if (own(raw, "final") !== null) {
+    const item = readLesson6Record(c, raw, "final", path, ["work", "check2", "statement", "confirmedAt"])
+    const itemPath = `${path}.final`
+    const work = composition(item, "work", itemPath)
+    const check2 = readerCheck(item, itemPath)
+    if (!work.draft.title.trim()) c.add(`${itemPath}.work.draft.title`, "定稿标题不能为空")
+    if (!sameLesson6Composition(work, check2.accepted)) c.add(itemPath, "定稿与当次试读确认的作品不符")
+    final = {
+      work, check2,
+      statement: readLesson6Text(c, item, "statement", itemPath, MODULE2_FIELD_LIMITS.iterationText, true),
+      confirmedAt: readIso(c, item, "confirmedAt", itemPath),
+    }
+  }
+  return {
+    contentVersion: 1,
+    step: stepOk ? step : 1,
+    draft: parseLesson6Draft(c, raw, path),
+    basedOnSourceId,
+    reflectionDraft: readLesson6Text(c, raw, "reflectionDraft", path, MODULE2_FIELD_LIMITS.iterationText),
+    statement: readLesson6Text(c, raw, "statement", path, MODULE2_FIELD_LIMITS.iterationText),
+    check2: own(raw, "check2") === null ? null : readerCheck(raw, path),
+    final,
+  }
+}
+
+export function validateModule2PortfolioV6(input: unknown): Module2ValidationResult<Module2PortfolioV6> {
+  if (!isRecord(input)) return invalid(["portfolio：须为对象"])
+  const schemaVersion = own(input, "schemaVersion")
+  if (typeof schemaVersion === "number" && Number.isInteger(schemaVersion) && schemaVersion > MODULE2_SCHEMA_VERSION) {
+    return futureVersion(schemaVersion, MODULE2_SCHEMA_VERSION)
+  }
+  if (schemaVersion !== MODULE2_SCHEMA_VERSION) return invalid(["portfolio.schemaVersion：须为 6"])
+  // 早期开发草稿只在旧版入口归一化。v6 不得以历史兼容为由清掉受损的课时记录。
+  const lesson4 = own(input, "lesson4")
+  if (lesson4 === undefined || (isRecord(lesson4) && isLegacyDevLesson4Draft(lesson4))) {
+    return invalid(["portfolio.lesson4：须为完整的课时 4 记录或 null"])
+  }
+  if (own(input, "lesson5") === undefined) return invalid(["portfolio.lesson5：须为课时 5 记录或 null"])
+  if (own(input, "lesson6") === undefined) return invalid(["portfolio.lesson6：须为课时 6 记录或 null"])
+  const parsed = parsePortfolioThroughLesson5(input)
+  if (!parsed.ok) return parsed
+  const c = new Collector()
+  const lesson6 = parseLesson6(c, input, parsed.value)
+  if (c.errors.length > 0) return invalid(c.errors)
+  return { ok: true, value: { ...parsed.value, schemaVersion, lesson6 } }
+}
+
+/** 旧档按其版本校验，逐级迁移后再以 v6 白名单复查。新档直接校验，不回写输入。 */
 export function decodeModule2Portfolio(input: unknown): Module2DecodeResult {
   if (!isRecord(input)) return invalid(["portfolio：须为对象"])
   const schemaVersion = own(input, "schemaVersion")
@@ -2780,27 +2943,30 @@ export function decodeModule2Portfolio(input: unknown): Module2DecodeResult {
   if (schemaVersion === MODULE2_SCHEMA_VERSION_V1) {
     const validated = validateModule2PortfolioV1(input)
     if (!validated.ok) return validated
-    return { ok: true, value: migrateModule2PortfolioV1ToCurrent(validated.value) }
+    return validateModule2PortfolioV6(migrateModule2PortfolioV1ToCurrent(validated.value))
   }
   if (schemaVersion === MODULE2_SCHEMA_VERSION_V2) {
     const validated = validateModule2PortfolioV2(input)
     if (!validated.ok) return validated
-    return { ok: true, value: migrateModule2PortfolioV2ToCurrent(validated.value) }
+    return validateModule2PortfolioV6(migrateModule2PortfolioV2ToCurrent(validated.value))
   }
   if (schemaVersion === MODULE2_SCHEMA_VERSION_V3) {
     const validated = validateModule2PortfolioV3(input)
     if (!validated.ok) return validated
-    return { ok: true, value: migrateModule2PortfolioV4ToV5(migrateModule2PortfolioV3ToV4(validated.value)) }
+    return validateModule2PortfolioV6(migrateModule2PortfolioV3ToCurrent(validated.value))
   }
   if (schemaVersion === MODULE2_SCHEMA_VERSION_V4) {
     const validated = validateModule2PortfolioV4(input)
     if (!validated.ok) return validated
-    return { ok: true, value: migrateModule2PortfolioV4ToV5(validated.value) }
+    return validateModule2PortfolioV6(migrateModule2PortfolioV5ToV6(migrateModule2PortfolioV4ToV5(validated.value)))
   }
-  if (schemaVersion === MODULE2_SCHEMA_VERSION) {
-    return validateModule2PortfolioV5(input)
+  if (schemaVersion === MODULE2_SCHEMA_VERSION_V5) {
+    const validated = validateModule2PortfolioV5(input)
+    if (!validated.ok) return validated
+    return validateModule2PortfolioV6(migrateModule2PortfolioV5ToV6(validated.value))
   }
-  return invalid(["portfolio.schemaVersion：须为 1、2、3、4 或 5"])
+  if (schemaVersion === MODULE2_SCHEMA_VERSION) return validateModule2PortfolioV6(input)
+  return invalid(["portfolio.schemaVersion：须为 1、2、3、4、5 或 6"])
 }
 
 /** 本机读回和学习包读取使用的结构解码。派生完成标记由 readModule2Portfolio 再重算。 */

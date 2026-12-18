@@ -4,6 +4,7 @@
  * 更新触发：module2-save-coordinator.ts 或 module2-teacher-mode.ts 的队列、状态机、替换、清除或教师旁路语义变化时，需要同步更新本文件。
  */
 
+import { Module2PersistenceError } from "@/modules/module-2-ai-comic/infra/persistence/indexeddb/transaction"
 import { describe, expect, it } from "vitest"
 import { Module2SaveCoordinator, type Module2SaveStatus } from "./module2-save-coordinator"
 import { createModule2MemoryPersistence, runModule2StudentArchiveMutation } from "./module2-teacher-mode"
@@ -154,6 +155,44 @@ describe("Module2SaveCoordinator", () => {
     coordinator.hydrate(createNewModule2Portfolio({ clazz: "", studentName: "原", classSeatCode: "" }))
     await expect(coordinator.clear()).rejects.toThrow("模拟清除失败")
     expect(coordinator.getCurrent()?.student.studentName).toBe("原")
+  })
+
+  it("同页连续输入后立即确认沿用队列新号，不发布重复确认", async () => {
+    const writes: number[] = []
+    const coordinator = new Module2SaveCoordinator({
+      ...createModule2MemoryPersistence(),
+      save: async p => {
+        expect(p.revision).toBe(writes.length)
+        writes.push(p.revision)
+        return { revision: p.revision + 1 }
+      },
+    })
+    coordinator.hydrate(createNewModule2Portfolio())
+    coordinator.update(p => observe(p, "第"))
+    await Promise.resolve()
+    coordinator.update(p => observe(p, "第三格"))
+    const confirmed = coordinator.commitWhenSaved(p => observe(p, p.lesson1.sampleObservation + "已确认"))
+    await expect(coordinator.commitWhenSaved(p => p)).rejects.toThrow()
+    expect((await confirmed).lesson1.sampleObservation).toBe("第三格已确认")
+    expect(writes).toEqual([0, 1, 2])
+  })
+
+  it("跨页冲突保留本页输入，禁自动重试与确认，显式再次导入方可解除", async () => {
+    let attempts = 0
+    const coordinator = new Module2SaveCoordinator({
+      ...createModule2MemoryPersistence(),
+      save: async () => { attempts++; throw new Module2PersistenceError("stale", "另一页已更新") },
+    })
+    coordinator.hydrate(createNewModule2Portfolio())
+    coordinator.update(p => observe(p, "先写"))
+    await expect(coordinator.commitWhenSaved(p => observe(p, "确认"))).rejects.toMatchObject({ kind: "stale" })
+    coordinator.update(p => observe(p, "留在本页"))
+    await coordinator.retry()
+    await expect(coordinator.flush()).rejects.toMatchObject({ kind: "stale" })
+    expect(coordinator.getCurrent()?.lesson1.sampleObservation).toBe("留在本页")
+    expect(attempts).toBe(1)
+    const imported = await coordinator.replace(createNewModule2Portfolio())
+    expect(await coordinator.flush()).toEqual(imported)
   })
 
   it("没有档案时更新报错，不静默丢弃", () => {

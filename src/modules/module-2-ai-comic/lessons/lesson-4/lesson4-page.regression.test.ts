@@ -1,6 +1,6 @@
 /**
  * 文件说明：模块 2 课时 4 学生四关页面、单格四子步工作台、四格连读 Check 1 与模块入口回归测试。
- * 职责：覆盖 B2 阶段全部验收契约——第 1 关结构化共同设定微调（Lesson4SharedSettingsCard）与转/合短句微调、同源角色参考图切换均不回写前课；第 2/3 关参考来源上限（转最多 3 项、合最多 4 项）、单张下载、重进子步 2 不覆盖未完成轮次、附图与「本次未附图」互斥、轮次差异提示（A03）双操作按钮、上传不自动选定、legacy-v1 三态提示词补核对；第 4 关四格同屏与「短句先藏后显」开关不影响完成、单版免对比与多版必对比（含同 mainAssetId 多版本计数）、Check 1 四条观察线索与支持有依据的「暂未发现明显问题」、损坏图片拦截与恢复指引；模块入口、顶栏进度、首页续学、学习包导入预览自然中文状态，以及课时 5 已开放、课时 6 和 /module/2/comic 仍锁定。
+ * 职责：覆盖 B2 阶段全部验收契约——第 1 关结构化共同设定微调（Lesson4SharedSettingsCard）与转/合短句微调、同源角色参考图切换均不回写前课；第 2/3 关参考来源上限（转最多 3 项、合最多 4 项）、单张下载、重进子步 2 不覆盖未完成轮次、附图与「本次未附图」互斥、轮次差异提示（A03）双操作按钮、上传不自动选定、legacy-v1 三态提示词补核对；第 4 关四格同屏与「短句先藏后显」开关不影响完成、单版免对比与多版必对比（含同 mainAssetId 多版本计数）、Check 1 四条观察线索与支持有依据的「暂未发现明显问题」、损坏图片拦截与恢复指引；模块入口、顶栏进度、首页续学、学习包导入预览自然中文状态，以及课时 5、6 已开放，学生直达仍需通过前课核对。
  * 更新触发：当课时 4 四关页面组件、单格工作台、门禁选择器、更新函数、入口衔接、学习包预览字段，或课时 5 开放后的完成面板入口变化时，需要同步更新本文件。
  */
 
@@ -669,20 +669,23 @@ describe("课时 4 第 4 关：四格同屏、短句先藏后显、单版/多版
 })
 
 describe("模块入口、顶栏进度、首页续学与学习包导入预览衔接", () => {
-  it("课时 4、5 入口已开放，课时 6 和漫画页仍锁定，首页与完成弹窗挂阶段快照，学习包预览自然展示课时 4 状态", () => {
+  it("课时 4—6 入口已开放，漫画页仅限学生，首页与完成弹窗挂阶段快照，学习包预览自然展示课时 4 状态", () => {
     expect(MODULE2_LESSON_REGISTRY.find(lesson => lesson.id === 4)?.available).toBe(true)
     expect(MODULE2_LESSON_REGISTRY.find(lesson => lesson.id === 5)?.available).toBe(true)
-    expect(MODULE2_LESSON_REGISTRY.find(lesson => lesson.id === 6)?.available).toBe(false)
+    expect(MODULE2_LESSON_REGISTRY.find(lesson => lesson.id === 6)?.available).toBe(true)
 
     const routes = source("src/modules/module-2-ai-comic/routes.tsx")
     expect(routes).toContain('path="lesson/4/*"')
     expect(routes).toContain('path="lesson/5/*"')
     expect(routes).toContain('path="*"')
-    expect(routes).not.toContain('path="comic"')
+    expect(routes).toContain('const Lesson6StudentPreview = lazy(() => import("./lessons/lesson-6/Lesson6StudentPreview"))')
+    expect(routes).toMatch(/!isTeacherMode && [^]*?path="comic" element=\{<Lesson6StudentPreview/)
 
     const home = source("src/modules/module-2-ai-comic/pages/Module2HomePage.tsx")
-    expect(home).toContain("课时 1—4")
-    expect(home).toContain("课时 6 还没开放")
+    expect(home).toContain("确认第四课初版、四格图片齐全后，可以先进入课时 6")
+    expect(home).not.toContain("课时 6 还没开放")
+    expect(home).toContain("课时 6 定稿后")
+    expect(home).toContain("Lesson6Downloads")
     expect(home).not.toContain("课时 5—6 还没开放")
     expect(home).toContain("Lesson4StageSnapshotButton")
     expect(home).toContain("getModule2Lesson4CardSnapshotButton")
@@ -699,12 +702,13 @@ describe("模块入口、顶栏进度、首页续学与学习包导入预览衔�
     expect(complete).not.toContain("课时 5 还没开放")
     expect(complete).toContain("snapshotSlot")
 
-    // 验证课时 3 完成 -> 首页提示「开始课时 4」；进入课时 4 -> 提示「继续学习」；课时 5 因前课未完成而锁定，课时 6 仍待开发
+    // 验证课时 3 完成 -> 首页提示「开始课时 4」；进入课时 4 -> 提示「继续学习」；学生课时 5、6 因前课未完成而锁定，教师可进入讲解
     const l3Done = buildLesson3CompletedPortfolio()
     expect(canAccessModule2Lesson(l3Done, 4, false)).toBe(true)
     expect(canAccessModule2Lesson(l3Done, 5, false)).toBe(false)
     expect(canAccessModule2Lesson(l3Done, 5, true)).toBe(true)
-    expect(canAccessModule2Lesson(l3Done, 6, true)).toBe(false)
+    expect(canAccessModule2Lesson(l3Done, 6, false)).toBe(false)
+    expect(canAccessModule2Lesson(l3Done, 6, true)).toBe(true)
     expect(resolveModule2HomeContinue(l3Done)).toEqual({
       label: "开始课时 4",
       path: "/module/2/lesson/4",
@@ -723,7 +727,7 @@ describe("模块入口、顶栏进度、首页续学与学习包导入预览衔�
     const topItems = buildModule2TopProgressItems(l4InProgress, 4, false)
     expect(topItems.find(i => i.id === 4)?.status).toBe("current")
     expect(topItems.find(i => i.id === 5)?.status).toBe("locked")
-    expect(topItems.find(i => i.id === 6)?.status).toBe("upcoming")
+    expect(topItems.find(i => i.id === 6)?.status).toBe("locked")
 
     const preview = describeLearningPackage(l4InProgress)
     expect(preview.lesson4Started).toBe(true)

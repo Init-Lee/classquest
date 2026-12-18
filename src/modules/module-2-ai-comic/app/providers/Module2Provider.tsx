@@ -6,7 +6,9 @@
  */
 /* eslint-disable react-refresh/only-export-components */
 
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
+import { resolveLesson6Navigation, type Lesson6Navigation } from "@/modules/module-2-ai-comic/domains/portfolio/lesson6-navigation"
+import { useLesson6Assets } from "@/modules/module-2-ai-comic/features/assets/lesson6-asset-check"
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import {
   captureModule2Lesson2UploadContext,
   validateAndFreezeModule2Lesson3UploadInput,
@@ -57,6 +59,9 @@ export type Module2Lesson3PanelCaptureInput = Omit<Module2Lesson3UploadInput, "p
 }
 
 interface Module2ContextValue {
+  /** 替换或清空后即使档案 ID 相同，也要清除上一次试读的临时状态。 */
+  archiveSession: number
+  lesson6Nav?: Lesson6Navigation
   /** 当前生效档案：教师模式下为内存演示档案，学生模式为本机活动档案（尚未建档时为 null）。 */
   portfolio: Module2Portfolio | null
   loading: boolean
@@ -121,7 +126,7 @@ const IDLE_STATUS: Module2SaveStatus = { state: "idle", error: null }
 const studentPersistence: Module2PersistenceBoundary = {
   save: portfolio => module2PortfolioRepository.savePortfolio(portfolio),
   replace: (portfolio, assets) => module2PortfolioRepository.replaceAtomically(portfolio, assets),
-  clear: () => module2PortfolioRepository.clearActivePortfolio(),
+  clear: expected => module2PortfolioRepository.clearActivePortfolio(expected),
   commitImage: (portfolio, assets, options) => module2PortfolioRepository.saveImageVersion(portfolio, assets, { activate: options?.activate ?? true }),
   assets: {
     getAsset: assetId => module2AssetRepository.getAsset(assetId),
@@ -145,6 +150,7 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
   const [portfolio, setPortfolio] = useState<Module2Portfolio | null>(null)
   const [demoPortfolio, setDemoPortfolio] = useState<Module2Portfolio | null>(null)
   const [isTeacherMode, setIsTeacherMode] = useState(false)
+  const [archiveSession, setArchiveSession] = useState(0)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saveStatus, setSaveStatus] = useState<Module2SaveStatus>(IDLE_STATUS)
@@ -228,7 +234,7 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
     const existing = coordinator.getCurrent()
     if (existing) return existing
     if (!creatingRef.current) {
-      creatingRef.current = coordinator.replace(createNewModule2Portfolio())
+      creatingRef.current = coordinator.replace(createNewModule2Portfolio(), [], "initialize")
         .then((created) => {
           setPortfolio(created)
           return created
@@ -245,6 +251,7 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
   const replaceStudentPortfolio = useCallback(async (next: Module2Portfolio, assets: Module2StoredAsset[]) => {
     return runModule2StudentArchiveMutation(isTeacherMode, async () => {
       const replaced = await coordinator.replace(next, assets)
+      setArchiveSession(n => n + 1)
       setPortfolio(hydrateFlags(replaced))
       setLoadError(null)
       setSaveStatus(IDLE_STATUS)
@@ -253,12 +260,13 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
 
   const clearStudentPortfolio = useCallback(async () => {
     return runModule2StudentArchiveMutation(isTeacherMode, async () => {
-      await coordinator.clear()
+      await coordinator.clear(Boolean(loadError))
+      setArchiveSession(n => n + 1)
       setPortfolio(null)
       setLoadError(null)
       setSaveStatus(IDLE_STATUS)
     })
-  }, [coordinator, isTeacherMode])
+  }, [coordinator, isTeacherMode, loadError])
 
   const activeCoordinator = useCallback(() => {
     return isTeacherMode ? getTeacherCoordinator() : coordinator
@@ -416,8 +424,15 @@ export function Module2Provider({ children }: { children: React.ReactNode }) {
     })
   }, [getTeacherCoordinator])
 
+  const lesson6Assets = useLesson6Assets(portfolio, readReferenceAsset, !loading && !loadError && !isTeacherMode, archiveSession)
+  const lesson6Nav = useMemo(() => !isTeacherMode
+    ? resolveLesson6Navigation(portfolio, lesson6Assets)
+    : undefined, [portfolio, lesson6Assets, isTeacherMode])
+
   return (
     <Module2Context.Provider value={{
+      lesson6Nav,
+      archiveSession,
       portfolio: isTeacherMode ? demoPortfolio : portfolio,
       loading,
       loadError: isTeacherMode ? null : loadError,

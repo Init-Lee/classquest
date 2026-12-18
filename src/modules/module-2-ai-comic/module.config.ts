@@ -10,7 +10,7 @@ export const MODULE2_CONFIG = {
   title: "AI 四格漫画",
   subtitle: "图像生成：把我的小说改编成四格漫画",
   basePath: "/module/2",
-  /** 门户已可进入。课时 1 和课时 2 已开放，课时 3—6 仍未开放。 */
+  /** 门户与六课时已开放，学生按本机档案和当前四图进入。 */
   status: "active",
   lessonCount: 6,
 } as const

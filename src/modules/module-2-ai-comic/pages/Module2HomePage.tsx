@@ -1,12 +1,12 @@
 /**
  * 文件说明：模块 2 首页。
- * 职责：介绍模块目标、按有无本机档案展示六课时课卡，并按课时 1—5 真实进度显示中间续学主按钮（不要求先登记身份）。课时 4 完成后提示开始课时 5；课时 5 进行中进入当前可访问关卡，完成后进入第 5 关连读。课时 6 不能从这里跳入。另提供教师讲解口令入口。课时 1—3 课卡在有档案且课时已开放时提供阶段快照；课时 4 和课时 5 课卡只在本课完成后提供阶段快照。
+ * 职责：介绍模块目标，按实际完成情况展示六课时进度、续学入口和阶段快照。课时 5 待补时另列课时 6 入口。教师按口令进入独立演示，课时 6 从第 1 关起讲。
  * 更新触发：课时开放状态、课卡徽章与标题、首页续学入口、课卡按钮文案、课卡阶段快照、教师入口或身份登记策略变化时，需要同步更新本文件。
  */
 
-import { useState } from "react"
-import { ArrowRight, CheckCircle2, Construction, Eye, GraduationCap, Images, Lock } from "lucide-react"
-import { useNavigate } from "react-router-dom"
+import { lazy, Suspense, useState } from "react"
+import { ArrowRight, CheckCircle2, Eye, GraduationCap, Images, Info, Lock } from "lucide-react"
+import { Link, useNavigate } from "react-router-dom"
 import { Badge } from "@/shared/ui/badge"
 import { Button } from "@/shared/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card"
@@ -31,6 +31,7 @@ import { getModule2Lesson5CardSnapshotButton } from "@/modules/module-2-ai-comic
 import { MODULE2_CONFIG } from "@/modules/module-2-ai-comic/module.config"
 import { resolveModule2HomeContinue } from "@/modules/module-2-ai-comic/pages/module2-home-continue"
 
+const Lesson6Downloads = lazy(() => import("../lessons/lesson-6/Lesson6Downloads"))
 const LESSON1_ENTRY = "/module/2/lesson/1"
 
 /** 没有本机档案时课卡只写课时号；有档案后与模块一相同：已完成、进行中、未解锁、待开发。 */
@@ -85,7 +86,7 @@ function TeacherModeEntry() {
           教师讲解模式
         </CardTitle>
         <CardDescription className="text-amber-700/80">
-          可浏览课时 1—5 做课堂演示，不写入学生本机档案。课时 6 还没开放。
+          可浏览课时 1—6。进入课时 6 第 1 关可打开投影演示。演示不写入学生本机档案。
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -138,14 +139,18 @@ function TeacherModeEntry() {
 }
 
 export default function Module2HomePage() {
-  const { portfolio, isTeacherMode, loading, loadError } = useModule2State()
+  const { portfolio, isTeacherMode, loading, loadError, lesson6Nav, archiveSession } = useModule2State()
   const navigate = useNavigate()
-  const homeContinue = resolveModule2HomeContinue(isTeacherMode ? null : portfolio)
-  const hasArchive = Boolean(portfolio)
+  const homeContinue = resolveModule2HomeContinue(isTeacherMode ? null : portfolio, lesson6Nav)
+  const hasArchive = Boolean(portfolio) || isTeacherMode
 
   if (loading && !isTeacherMode) {
     return <div className="py-24 text-center text-sm text-muted-foreground">正在读取本机学习档案...</div>
   }
+
+  const completedLessons = new Set(MODULE2_LESSON_REGISTRY
+    .filter(lesson => lesson.isComplete(portfolio, lesson6Nav))
+    .map(lesson => lesson.id))
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-10 px-4 py-8">
@@ -159,12 +164,25 @@ export default function Module2HomePage() {
           从模块一完成的小说出发，选出起、承、转、合四个关键画面，确定角色与视觉风格，
           再借助外部 AI 绘图工具生成、比较和修改，完成一部属于自己的四格漫画。
         </p>
-        <Button size="lg" onClick={() => navigate(isTeacherMode ? LESSON1_ENTRY : homeContinue.path)}>
-          {isTeacherMode ? "浏览课时 1" : homeContinue.label}
-          <ArrowRight className="ml-1 h-4 w-4" />
-        </Button>
+        <div className="flex flex-wrap justify-center gap-3">
+          <Button size="lg" onClick={() => navigate(isTeacherMode ? LESSON1_ENTRY : homeContinue.path)}>
+            {isTeacherMode ? "浏览课时 1" : homeContinue.label}
+            <ArrowRight className="ml-1 h-4 w-4" />
+          </Button>
+          {lesson6Nav?.canEnter && !lesson6Nav.lesson5Completed && (
+            <Button variant="outline" size="lg" className="border-blue-300 text-primary" onClick={() => navigate(lesson6Nav.path)}>
+              {lesson6Nav.completed ? "我的漫画" : "先把四格排成漫画"}
+              <ArrowRight className="size-4" />
+            </Button>
+          )}
+        </div>
         {!isTeacherMode && homeContinue.hint && (
           <p className="text-xs text-muted-foreground">{homeContinue.hint}</p>
+        )}
+        {lesson6Nav?.slot && lesson6Nav.repairPath && (
+          <p role="status" className="text-sm text-amber-900">
+            {lesson6Nav.reason} <Link className="font-semibold underline underline-offset-4" to={lesson6Nav.repairPath}>{lesson6Nav.repairLabel}</Link>
+          </p>
         )}
         {!isTeacherMode && !portfolio && !loadError && (
           <p className="text-xs text-muted-foreground">已有学习包请用右上角的「导入学习包」。</p>
@@ -172,26 +190,36 @@ export default function Module2HomePage() {
         {!isTeacherMode && loadError && (
           <p className="text-xs text-destructive">{loadError}</p>
         )}
-        <p className="text-xs text-muted-foreground">首次进入不需要先登记身份；第 1 关会根据你的小说文件核对班级与姓名。</p>
+        {!portfolio && <p className="text-xs text-muted-foreground">首次进入不需要先登记身份。第 1 关会根据你的小说文件核对班级与姓名。</p>}
       </section>
 
       <Card className="mx-auto max-w-3xl border-dashed bg-muted/30">
         <CardContent className="flex gap-3 pt-6 text-sm text-muted-foreground">
-          <Construction className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>
-            课时 1—5 已经可以在这台电脑上完成。完成课时 1—4 后可以下载阶段快照交作业。课时 5 完成后，也可以在本课卡片或完成弹窗下载。快照不能恢复进度，系统初看不是成绩。课时 6 还没开放。
-            学习记录保存在这台电脑上。右上角可以保存或导入本模块学习包，也可以重置这台电脑上的模块二档案。
-          </p>
+          <Info className="mt-0.5 h-4 w-4 shrink-0" />
+          {isTeacherMode ? (
+            <p>点击「浏览本课」选择课时。进入课时 6 后，先在第 1 关看《关灯这件事》，也可以打开投影演示。点击关卡编号可直接示范排版、试读和定稿。</p>
+          ) : <p>
+            学习记录保存在这台电脑上。换电脑或下次上课前，请用右上角的「保存学习包」备份，回来后用「导入学习包」接着做。
+            课时 6 定稿后，下载 JPG 发到班级展示墙，下载 HTML 阶段快照交作业。
+          </p>}
         </CardContent>
       </Card>
 
       <section>
-        <h2 className="mb-4 text-lg font-semibold">本模块包含 6 个课时</h2>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">本模块包含 6 个课时</h2>
+          {!isTeacherMode && portfolio && (
+            <span className="text-sm font-medium text-muted-foreground" role="status">
+              已完成 {completedLessons.size}/{MODULE2_LESSON_REGISTRY.length} 个课时
+            </span>
+          )}
+        </div>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {MODULE2_LESSON_REGISTRY.map((lesson) => {
+            const sixth = lesson.id === 6 ? lesson6Nav : undefined
             const available = isModule2LessonAvailable(lesson.id)
-            const accessible = canAccessModule2Lesson(portfolio, lesson.id, isTeacherMode)
-            const complete = lesson.isComplete(portfolio)
+            const accessible = canAccessModule2Lesson(portfolio, lesson.id, isTeacherMode, sixth)
+            const complete = completedLessons.has(lesson.id)
             const snapshotButton = lesson.id === 5
               ? getModule2Lesson5CardSnapshotButton(lesson.id, { available, completed: complete })
               : lesson.id === 4
@@ -201,13 +229,23 @@ export default function Module2HomePage() {
                 : lesson.id === 2
                   ? getModule2Lesson2CardSnapshotButton(lesson.id, { available, completed: complete })
                   : getModule2LessonCardSnapshotButton(lesson.id, { available, completed: complete })
+            const badge = isTeacherMode && accessible ? "可讲解"
+              : lesson.id === 5 && lesson6Nav?.canEnter && !lesson6Nav.lesson5Completed ? "待补"
+              : sixth?.loading ? "验图中"
+              : sixth?.canEnter && !sixth.started ? "可进入"
+              : module2LessonCardBadge(hasArchive, lesson.id, available, complete, accessible)
             const showActions = hasArchive && accessible
+            const title = (
+              <CardTitle className={hasArchive ? "text-base" : "mt-2 text-base"}>
+                {hasArchive ? `课时 ${lesson.id}：${lesson.title}` : lesson.title}
+              </CardTitle>
+            )
             return (
               <Card key={lesson.id} className={!available ? "opacity-65" : ""}>
                 <CardHeader className={hasArchive ? undefined : "pb-3"}>
                   <div className="flex items-center justify-between">
                     <Badge variant={module2LessonCardBadgeVariant(hasArchive, available, complete, accessible)}>
-                      {module2LessonCardBadge(hasArchive, lesson.id, available, complete, accessible)}
+                      {badge}
                     </Badge>
                     {!hasArchive
                       ? !available && <Lock className="h-4 w-4 text-muted-foreground" />
@@ -215,17 +253,37 @@ export default function Module2HomePage() {
                         ? <CheckCircle2 className="h-4 w-4 text-green-600" />
                         : !accessible && <Lock className="h-4 w-4 text-muted-foreground" />}
                   </div>
-                  <CardTitle className={hasArchive ? "text-base" : "mt-2 text-base"}>
-                    {hasArchive ? `课时 ${lesson.id}：${lesson.title}` : lesson.title}
-                  </CardTitle>
+                  {sixth && showActions ? (
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:gap-x-3 max-[350px]:[&>h3]:text-sm">
+                      {title}
+                      <span role="status" className="text-xs leading-5 text-primary">{sixth.previewLabel}</span>
+                    </div>
+                  ) : title}
                   <CardDescription className={hasArchive ? undefined : "text-xs"}>{lesson.subtitle}</CardDescription>
+                  {sixth && hasArchive && !accessible && (
+                    <p className="pt-1 text-xs leading-5 text-amber-800" role="status">
+                      {sixth.previewLabel}
+                    </p>
+                  )}
                 </CardHeader>
+                {sixth && hasArchive && !accessible && sixth.repairPath && (
+                  <CardContent>
+                    <Button asChild variant="outline" className="w-full">
+                      <Link to={sixth.repairPath}>{sixth.repairLabel}</Link>
+                    </Button>
+                  </CardContent>
+                )}
                 {showActions && (
                   <CardContent className="space-y-2">
-                    <Button variant="outline" className="w-full" onClick={() => navigate(lesson.id === 1 ? LESSON1_ENTRY : lesson.path)}>
-                      {isTeacherMode ? "浏览本课" : complete ? "查看本课" : "进入课时"}
+                    <Button variant="outline" className="w-full" onClick={() => navigate(lesson.id === 1 ? LESSON1_ENTRY : (sixth?.path ?? lesson.path))}>
+                      {sixth ? sixth.label : isTeacherMode ? "浏览本课" : complete ? "查看本课" : "进入课时"}
                     </Button>
-                    {snapshotButton.visible && portfolio && (
+                    {sixth?.completed && !isTeacherMode && (
+                      <Suspense fallback={<p className="text-xs text-slate-500">正在准备下载入口…</p>}>
+                        <Lesson6Downloads key={archiveSession} cardOnly />
+                      </Suspense>
+                    )}
+                    {lesson.id !== 6 && snapshotButton.visible && portfolio && (
                       <div>
                         {lesson.id === 5 ? (
                           <Lesson5StageSnapshotButton
@@ -283,8 +341,8 @@ export default function Module2HomePage() {
             <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />请先在模块一「我的小说」下载自己的小说，课时 1 第 1 关会用到它。</li>
             <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />图片在课堂指定的外部 AI 工具中生成；本模块负责规划画面、记录提示词与版本、比较修改。</li>
             <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />每关完成后才会解锁下一关；完成按钮只代表信息填写齐全，作品质量由老师和你一起检查。</li>
-            <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />完成课时 1、课时 2、课时 3、课时 4 或课时 5 后，可以在本课卡片或完成弹窗下载阶段快照交作业。阶段快照不能恢复进度，换设备请用学习包。系统初看不是成绩。</li>
-            <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />当前开放课时 1—5。课时 6 还没开放。</li>
+            <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />每课完成后，可以在本课卡片下载阶段快照交作业。快照不能恢复进度，系统初看不是成绩。</li>
+            <li className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />{isTeacherMode ? "教师可任选课时和关卡，学生按自己的作品进度进入。课时 6 示范文件不含学生身份。" : "确认第四课初版、四格图片齐全后，可以先进入课时 6。课时 5 剩余的任务仍要完成。"}</li>
           </ul>
         </CardContent>
       </Card>

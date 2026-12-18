@@ -105,7 +105,7 @@ async function readyLesson5(): Promise<{ coordinator: Module2SaveCoordinator; po
     commitImage: (portfolio, nextAssets, options) => repo.saveImageVersion(portfolio, nextAssets, options),
     assets,
   })
-  coordinator.hydrate(unpacked.portfolio)
+  coordinator.hydrate(await repo.getActivePortfolio())
   const sharedAsset = unpacked.portfolio.imageVersions.find(version => version.id === "open-1")?.mainAssetId
   if (!sharedAsset) throw new Error("夹具缺少起图")
   let portfolio = must(initializeModule2Lesson4(coordinator.getCurrent()!, NOW))

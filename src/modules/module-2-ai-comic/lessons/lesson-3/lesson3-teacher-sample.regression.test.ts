@@ -471,9 +471,10 @@ describe("课时 3 第 4 批：教师完整样例、6 图 4 对照、演示上�
     const { portfolio: initialStudentPortfolio, studentRefAsset } = await buildStudentArchiveFixture()
 
     // 先将学生档案与学生参考图真实存入 IndexedDB
-    await db.repo.replaceAtomically(initialStudentPortfolio, [studentRefAsset])
+    const importedStudent = await db.repo.replaceAtomically(initialStudentPortfolio, [studentRefAsset])
     const savedStudent = await db.repo.savePortfolio({
       ...initialStudentPortfolio,
+      revision: importedStudent.revision,
       updatedAt: NOW,
     })
 

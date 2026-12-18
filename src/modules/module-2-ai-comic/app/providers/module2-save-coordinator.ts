@@ -5,6 +5,7 @@
  * 更新触发：模块 2 保存队列、课时 2/3/4/5 图片捕获与分发、教师内存图片暂存、最终确认发布时机、导出等待、代次失效或错误恢复语义变化时，需要同步更新本文件与协调器回归测试。
  */
 
+import { isModule2StaleWrite } from "@/modules/module-2-ai-comic/infra/persistence/indexeddb/transaction"
 import { IMAGE_PRESETS } from "@/modules/module-2-ai-comic/constants/resource-limits"
 import {
   addModule2ImageVersion,
@@ -60,7 +61,7 @@ export interface Module2PersistenceBoundary {
   /** 原子替换活动档案（导入 / 新建），资产与档案同事务提交；resolve 代表事务已完成。 */
   replace: (portfolio: Module2Portfolio, assets: Module2StoredAsset[]) => Promise<{ revision: number }>
   /** 删除模块二数据库里的当前活动档案。失败时不得把内存档案清空。 */
-  clear: () => Promise<void>
+  clear: (expected?: Module2Portfolio | null) => Promise<void>
   /** 原图、主图、版本和库存在同一事务提交。activate 为 false 时不改活动档案指针。 */
   commitImage: (
     portfolio: Module2Portfolio,
@@ -281,9 +282,7 @@ export class Module2SaveCoordinator {
     if (this.mutationLocked) throw new Error("学习记录正在替换，请稍后重试。")
     if (!this.current) throw new Error("当前没有可更新的模块二学习记录。")
     const base = this.current
-    const drafted = updater(base)
-    if (drafted === base) return base
-    const snapshot: Module2Portfolio = { ...drafted, updatedAt: new Date().toISOString() }
+    if (isModule2StaleWrite(this.lastError)) throw this.lastError
     this.mutationLocked = true
     const generation = this.generation
     try {
@@ -291,6 +290,14 @@ export class Module2SaveCoordinator {
         if (generation !== this.generation || !this.current || this.current.id !== base.id) {
           throw new Error("作品已切换，这次确认没有保存。")
         }
+        // 之前排队的文字或图片可能刚刚成功。只用此页队列确认的修订号，不能去库里借另一页的新号。
+        if (isModule2StaleWrite(this.lastError)) throw this.lastError
+        const drafted = updater(this.current)
+        if (drafted === this.current) {
+          if (this.lastError) throw this.lastError
+          return
+        }
+        const snapshot = { ...drafted, revision: this.current.revision, updatedAt: new Date().toISOString() }
         const result = await this.persistence.save(snapshot)
         if (generation !== this.generation || !this.current || this.current.id !== snapshot.id) {
           throw new Error("作品已切换，这次确认没有保存。")
@@ -310,7 +317,7 @@ export class Module2SaveCoordinator {
     if (!this.current) throw new Error("当前没有可更新的模块二学习记录。")
     const updated = updater(this.current)
     if (updated === this.current) return this.current
-    const next = { ...updated, updatedAt: new Date().toISOString() }
+    const next = { ...updated, revision: this.current.revision, updatedAt: new Date().toISOString() }
     if ((next.sourceSnapshot?.id ?? null) !== (this.current.sourceSnapshot?.id ?? null)) {
       this.bumpContext()
       this.saveQueued = false
@@ -332,14 +339,18 @@ export class Module2SaveCoordinator {
     while (this.imageWork.length > 0) {
       await Promise.allSettled([...this.imageWork])
     }
-    await this.queue
+    let pending: Promise<void>
+    do {
+      pending = this.queue
+      await pending
+    } while (pending !== this.queue)
     if (this.lastError) throw this.lastError
     if (!this.current) throw new Error("当前没有可保存的模块二学习记录。")
     return this.current
   }
 
   /** 原子替换（新建空草稿或导入）：使旧排队保存失效，事务成功后才切换内存态；失败保持原档案。 */
-  async replace(portfolio: Module2Portfolio, assets: Module2StoredAsset[] = []): Promise<Module2Portfolio> {
+  async replace(portfolio: Module2Portfolio, assets: Module2StoredAsset[] = [], intent: "import" | "initialize" = "import"): Promise<Module2Portfolio> {
     if (this.mutationLocked) throw new Error("学习记录操作正在进行，请稍后重试。")
     this.mutationLocked = true
     this.bumpContext()
@@ -348,7 +359,9 @@ export class Module2SaveCoordinator {
     try {
       let saved = portfolio
       await this.enqueue(async () => {
-        const result = await this.persistence.replace(portfolio, assets)
+        const result = intent === "initialize"
+          ? await this.persistence.save(portfolio)
+          : await this.persistence.replace(portfolio, assets)
         saved = { ...portfolio, revision: result.revision }
       })
       if (generation === this.generation) this.current = saved
@@ -362,7 +375,7 @@ export class Module2SaveCoordinator {
    * 清除当前档案：先让尚未落盘的旧保存失效，再删库中的活动档案。
    * 事务成功后内存才变为空；失败则保留内存档案，也不把顶栏标成保存失败。
    */
-  async clear(): Promise<void> {
+  async clear(recoverCorrupt = false): Promise<void> {
     if (this.mutationLocked) throw new Error("学习记录操作正在进行，请稍后重试。")
     this.mutationLocked = true
     this.bumpContext()
@@ -370,7 +383,7 @@ export class Module2SaveCoordinator {
     const generation = this.generation
     try {
       await this.enqueue(async () => {
-        await this.persistence.clear()
+        await this.persistence.clear(recoverCorrupt ? undefined : this.current)
       }, false)
       if (generation === this.generation) {
         this.current = null
@@ -550,6 +563,7 @@ export class Module2SaveCoordinator {
   ): Promise<Module2ImageSubmitResult> {
     const cancelled = module2ImageResult("cancelled", capture.operationId, MODULE2_IMAGE_STUDENT_MESSAGES.contextSwitched)
     if (!this.contextStillMatches(capture)) return cancelled
+    if (isModule2StaleWrite(this.lastError)) return module2ImageResult("failed", capture.operationId, this.lastError.message, this.current)
     const replay = this.replaySucceeded(capture)
     if (replay) return replay
     const latest = this.current
@@ -636,7 +650,8 @@ export class Module2SaveCoordinator {
       await this.cacheThumbnail(prepared)
       return module2ImageResult("saved", capture.operationId, "", this.current, version.id)
     } catch (error) {
-      console.error("[module2 persistence] image commit failed", error)
+      if (isModule2StaleWrite(error)) this.recordConflict(error)
+      else console.error("[module2 persistence] image commit failed", error)
       if (this.current?.id === snapshot.id) {
         this.current = {
           ...this.current,
@@ -690,19 +705,25 @@ export class Module2SaveCoordinator {
   }
 
   private scheduleSave(): Promise<void> {
-    if (this.saveQueued) return this.queue
+    if (this.saveQueued || isModule2StaleWrite(this.lastError)) return this.queue
     this.saveQueued = true
     const generation = this.generation
     return this.enqueue(async () => {
       this.saveQueued = false
+      if (isModule2StaleWrite(this.lastError)) throw this.lastError
       if (generation !== this.generation || !this.current) return
       const snapshot = this.current
       const result = await this.persistence.save(snapshot)
       // 写入期间若有新编辑，只同步 revision，不回退内存中的新内容
-      if (generation === this.generation && this.current && this.current.id === snapshot.id) {
+      if (this.current?.id === snapshot.id && this.current.revision === snapshot.revision) {
         this.current = { ...this.current, revision: result.revision }
       }
     }).catch(() => undefined)
+  }
+
+  private recordConflict(error: Error): void {
+    this.lastError = error
+    this.onStatus({ state: "error", error })
   }
 
   private enqueue(task: () => Promise<void>, reportStatus = true): Promise<void> {
@@ -716,7 +737,8 @@ export class Module2SaveCoordinator {
         if (reportStatus) this.lastError = null
       } catch (cause) {
         const error = cause instanceof Error ? cause : new Error(String(cause))
-        if (reportStatus) this.lastError = error
+        if (!reportStatus && isModule2StaleWrite(error)) this.recordConflict(error)
+        else if (reportStatus && !isModule2StaleWrite(this.lastError)) this.lastError = error
         throw error
       } finally {
         if (reportStatus) {

@@ -93,11 +93,48 @@ describe("档案保存与活动指针", () => {
     const p = createNewModule2Portfolio(undefined, NOW)
     expect(await repo.getActivePortfolio()).toBeNull()
     expect((await repo.savePortfolio(p)).revision).toBe(1)
-    expect((await repo.savePortfolio(p)).revision).toBe(2)
-    expect((await repo.savePortfolio({ ...p, revision: 0 })).revision).toBe(3)
+    expect((await repo.savePortfolio({ ...p, revision: 1 })).revision).toBe(2)
+    expect((await repo.savePortfolio({ ...p, revision: 2 })).revision).toBe(3)
     const loaded = await repo.getActivePortfolio()
     expect(loaded?.id).toBe(p.id)
     expect(loaded?.revision).toBe(3)
+  })
+
+  it("两个标签同时保存相同修订号只有一个成功，迟到的图片、清除、换档后旧写均被拦截", async () => {
+    const { repo, getDb } = setup()
+    const other = new Module2PortfolioRepository(getDb)
+    const p = portfolioWithSource()
+    await repo.savePortfolio(p)
+    const [a, b] = await Promise.all([repo.getActivePortfolio(), other.getActivePortfolio()])
+    const writes = await Promise.allSettled([repo.savePortfolio(a!), other.savePortfolio(b!)])
+    expect(writes.filter(x => x.status === "fulfilled")).toHaveLength(1)
+    expect(writes.find(x => x.status === "rejected")).toMatchObject({ reason: { kind: "stale" } })
+    const asset = await makeAsset(27)
+    await expect(other.saveImageVersion(withVersion(b!, "late", asset), [asset])).rejects.toMatchObject({ kind: "stale" })
+    expect(await countAssets(getDb)).toBe(0)
+    await expect(other.clearActivePortfolio(b)).rejects.toMatchObject({ kind: "stale" })
+    const current = await repo.getActivePortfolio()
+    expect(current?.revision).toBe(2)
+    const another = createNewModule2Portfolio()
+    await expect(repo.savePortfolio(another)).rejects.toMatchObject({ kind: "stale" })
+    await repo.replaceAtomically(another, [])
+    await expect(other.savePortfolio(current!)).rejects.toMatchObject({ kind: "stale" })
+    await expect(other.saveImageVersion(withVersion(current!, "inactive", asset), [asset], { activate: false }))
+      .rejects.toMatchObject({ kind: "stale" })
+    expect(await countAssets(getDb)).toBe(0)
+    expect(await repo.getActivePortfolioId()).toBe(another.id)
+    expect((await repo.replaceAtomically(p, [])).revision).toBe(3)
+  })
+
+  it("清除及重新导入同一作品不能让旧标签复活", async () => {
+    const { repo } = setup()
+    const p = createNewModule2Portfolio()
+    await repo.savePortfolio(p)
+    const stale = (await repo.getActivePortfolio())!
+    await repo.clearActivePortfolio(stale)
+    await expect(repo.savePortfolio(stale)).rejects.toMatchObject({ kind: "stale" })
+    await repo.replaceAtomically(p, [])
+    await expect(repo.savePortfolio(stale)).rejects.toMatchObject({ kind: "stale" })
   })
 
   it("activate:false 不改变活动指针", async () => {
@@ -113,7 +150,7 @@ describe("档案保存与活动指针", () => {
     const { repo } = setup()
     const p = createNewModule2Portfolio(undefined, NOW)
     await repo.savePortfolio(p)
-    const broken = { ...p, schemaVersion: 6 } as unknown as Module2Portfolio
+    const broken = { ...p, schemaVersion: 7 } as unknown as Module2Portfolio
     await expect(repo.savePortfolio(broken)).rejects.toMatchObject({ kind: "invalid" })
     expect((await repo.getActivePortfolio())?.revision).toBe(1)
   })
@@ -138,7 +175,7 @@ describe("saveImageVersion 跨 store 事务", () => {
     const base = portfolioWithSource()
     await repo.savePortfolio(base)
     const asset = await makeAsset(1)
-    const next = withVersion(base, "v1", asset)
+    const next = withVersion({ ...base, revision: 1 }, "v1", asset)
     const result = await repo.saveImageVersion(next, [asset, asset])
     expect(result).toMatchObject({ revision: 2, writtenAssetIds: [asset.assetId], reusedAssetIds: [] })
     expect(await countAssets(getDb)).toBe(1)
@@ -173,7 +210,7 @@ describe("saveImageVersion 跨 store 事务", () => {
       if (this.name === MODULE2_STORES.portfolios) this.transaction.abort()
       return request
     })
-    await expect(repo.saveImageVersion(withVersion(base, "v1", asset), [asset])).rejects.toBeInstanceOf(Module2PersistenceError)
+    await expect(repo.saveImageVersion(withVersion({ ...base, revision: 1 }, "v1", asset), [asset])).rejects.toBeInstanceOf(Module2PersistenceError)
     vi.restoreAllMocks()
     expect(await assets.getAsset(asset.assetId)).toBeNull()
     const loaded = await repo.getActivePortfolio()
@@ -309,7 +346,7 @@ describe("一致快照", () => {
     const p = createNewModule2Portfolio(undefined, NOW)
     await repo.savePortfolio(p)
     const [, snapshot] = await Promise.all([
-      repo.savePortfolio({ ...p, lesson1: { ...p.lesson1, sampleObservation: "并发编辑" } }),
+      repo.savePortfolio({ ...p, revision: 1, lesson1: { ...p.lesson1, sampleObservation: "并发编辑" } }),
       repo.readExportSnapshot(),
     ])
     const expectedObservation = snapshot!.revision === 2 ? "并发编辑" : ""
@@ -350,8 +387,8 @@ describe("清除当前活动档案", () => {
     const olderShared = withVersion(portfolioWithSource("丙"), "shared-old", shared)
     const current = withVersion(withVersion(portfolioWithSource("乙"), "current", currentAsset), "shared-new", shared)
     await repo.saveImageVersion(kept, [keptAsset])
-    await repo.saveImageVersion(olderShared, [shared])
-    await repo.saveImageVersion(current, [currentAsset, shared])
+    await repo.replaceAtomically(olderShared, [shared])
+    await repo.replaceAtomically(current, [currentAsset, shared])
     await assets.putThumbnail({
       assetId: currentAsset.assetId,
       presetVersion: 1,
@@ -420,7 +457,7 @@ describe("IndexedDB 存量 v3 / 早期 v4 读取升级与损坏自救恢复", ()
 
     const loaded = await repo.getActivePortfolio()
     expect(loaded).not.toBeNull()
-    expect(loaded?.schemaVersion).toBe(5)
+    expect(loaded?.schemaVersion).toBe(6)
     expect(loaded?.lesson1.completed).toBe(true)
     expect(loaded?.lesson2?.completed).toBe(true)
     expect(loaded?.lesson3?.completed).toBe(true)
@@ -432,17 +469,21 @@ describe("IndexedDB 存量 v3 / 早期 v4 读取升级与损坏自救恢复", ()
       development: "dev-1",
     })
 
-    // 继续编辑保存后落盘为正式 v4 且 revision 递增
+    // 继续编辑保存后落盘为正式 v6 且 revision 递增
     const saved = await repo.savePortfolio(loaded!)
     expect(saved.revision).toBeGreaterThan(Number(rawV3Portfolio.revision ?? 0))
-    expect((await repo.getActivePortfolio())?.schemaVersion).toBe(5)
+    expect((await repo.getActivePortfolio())?.schemaVersion).toBe(6)
   })
 
   it("直接从 IndexedDB 读取早期 v4 开发态残留档案（lesson4 缺 boundSourceSnapshotId / versionPromptReviews、旧图片缺 lesson4Context）不报错且保留前三课", async () => {
     const { repo, getDb } = setup()
     const unpacked = await readCqpackArchive(readFileSync(LESSON3_COMPLETE_V3_CQPACK), NOW)
     const legacyV4Record = JSON.parse(JSON.stringify(unpacked.portfolio)) as Record<string, unknown>
+    legacyV4Record.schemaVersion = 4
+    delete legacyV4Record.lesson5
+    delete legacyV4Record.lesson6
     for (const img of legacyV4Record.imageVersions as Record<string, unknown>[]) {
+      delete img.lesson5Context
       delete img.lesson4Context
     }
     legacyV4Record.lesson4 = {
@@ -507,7 +548,7 @@ describe("IndexedDB 存量 v3 / 早期 v4 读取升级与损坏自救恢复", ()
 
     const loaded = await repo.getActivePortfolio()
     expect(loaded).not.toBeNull()
-    expect(loaded?.schemaVersion).toBe(5)
+    expect(loaded?.schemaVersion).toBe(6)
     expect(loaded?.lesson1.completed).toBe(true)
     expect(loaded?.lesson2?.completed).toBe(true)
     expect(loaded?.lesson3?.completed).toBe(true)

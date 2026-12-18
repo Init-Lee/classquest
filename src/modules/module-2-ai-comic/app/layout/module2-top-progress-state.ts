@@ -6,11 +6,13 @@
 
 import {
   canAccessModule2Lesson,
+  isModule2LessonAvailable,
   MODULE2_LESSON_REGISTRY,
 } from "@/modules/module-2-ai-comic/app/lesson-registry"
+import type { Lesson6Navigation } from "@/modules/module-2-ai-comic/domains/portfolio/lesson6-navigation"
 import type { Module2Portfolio } from "@/modules/module-2-ai-comic/domains/portfolio/types"
 
-/** upcoming = 本站尚未开放（显示「待开发」，与课卡一致）；locked = 已开放但前一课未完成。 */
+/** upcoming = 本站尚未开放（显示「待开发」，与课卡一致）；locked = 已开放但尚未通过前置核对。 */
 export type Module2TopLessonStatus = "completed" | "current" | "available" | "locked" | "upcoming"
 
 export interface Module2TopProgressItem {
@@ -36,12 +38,18 @@ export function buildModule2TopProgressItems(
   portfolio: Module2Portfolio | null,
   currentLessonId: number,
   isTeacherMode = false,
+  lesson6Nav?: Lesson6Navigation,
 ): Module2TopProgressItem[] {
+  // 学生进入第六课后只展示前课进度，避免从排版、试读或定稿页跳回去改图。
+  const inStudentComic = currentLessonId === 6 && !isTeacherMode && lesson6Nav?.canEnter
   return MODULE2_LESSON_REGISTRY.map((lesson) => {
-    const accessible = canAccessModule2Lesson(portfolio, lesson.id, isTeacherMode)
-    const completed = accessible && lesson.isComplete(portfolio)
+    const sixth = lesson.id === 6 && !isTeacherMode ? lesson6Nav : undefined
+    const accessible = canAccessModule2Lesson(portfolio, lesson.id, isTeacherMode, sixth)
+    const progressOnly = inStudentComic && lesson.id < 6
+    const clickable = accessible && !progressOnly
+    const completed = accessible && lesson.isComplete(portfolio, sixth)
     const current = accessible && lesson.id === currentLessonId
-    const status: Module2TopLessonStatus = !lesson.available
+    const status: Module2TopLessonStatus = !isModule2LessonAvailable(lesson.id)
       ? "upcoming"
       : completed
         ? "completed"
@@ -56,9 +64,9 @@ export function buildModule2TopProgressItems(
       title: lesson.title,
       subtitle: lesson.subtitle,
       status,
-      statusLabel: STATUS_LABELS[status],
-      target: accessible ? lesson.path : null,
-      clickable: accessible,
+      statusLabel: progressOnly && status === "available" ? "待完成" : sixth && !accessible ? sixth.previewLabel : STATUS_LABELS[status],
+      target: clickable ? (sixth?.path ?? lesson.path) : null,
+      clickable,
     }
   })
 }

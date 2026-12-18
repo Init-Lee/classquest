@@ -75,6 +75,13 @@ function startedFromLegacy(): Module2Portfolio {
   return mustPortfolio(initializeModule2Lesson2(mustRead(legacyRaw()), NOW))
 }
 
+/** 旧档已有修订号，先确认导入，再用本机返回的修订号继续第二课。 */
+async function restoreLegacy(repo: Module2PortfolioRepository): Promise<Module2Portfolio> {
+  const previous = mustRead(legacyRaw())
+  const { revision } = await repo.replaceAtomically(previous, [])
+  return mustPortfolio(initializeModule2Lesson2({ ...previous, revision }, NOW))
+}
+
 function draftFrom(portfolio: Module2Portfolio, storyTitle: string): SourceImportDraft {
   const source = portfolio.sourceSnapshot
   if (!source) throw new Error("没有来源")
@@ -177,7 +184,7 @@ describe("A01 合法 v1 升级", () => {
     const before = JSON.stringify(raw)
     const decoded = mustDecoded(raw)
     expect(JSON.stringify(raw)).toBe(before)
-    expect(decoded.schemaVersion).toBe(5)
+    expect(decoded.schemaVersion).toBe(6)
     expect(decoded.id).toBe(raw.id)
     expect(decoded.revision).toBe(12)
     expect(decoded.lesson2).toBeNull()
@@ -244,7 +251,7 @@ describe("A02 损坏、未来版本和坏引用", () => {
     expect(brokenResult.ok).toBe(false)
     expect(JSON.stringify(broken)).toBe(brokenBefore)
 
-    const future = { ...legacyRaw(), schemaVersion: 6, extra: { keep: true } }
+    const future = { ...legacyRaw(), schemaVersion: 7, extra: { keep: true } }
     const futureBefore = JSON.stringify(future)
     const futureResult = decodeModule2Portfolio(future)
     expect(futureResult.ok).toBe(false)
@@ -301,10 +308,10 @@ describe("A02 损坏、未来版本和坏引用", () => {
   it("拒绝写入后，库里的旧档案保持原 revision", async () => {
     const factory = new IDBFactory()
     const repo = new Module2PortfolioRepository(createModule2DbProvider(factory))
-    const portfolio = startedFromLegacy()
+    const portfolio = await restoreLegacy(repo)
     await repo.savePortfolio(portfolio)
     const saved = await repo.getActivePortfolio()
-    await expect(repo.savePortfolio({ ...portfolio, schemaVersion: 6 } as unknown as Module2Portfolio)).rejects.toMatchObject({ kind: "invalid" })
+    await expect(repo.savePortfolio({ ...saved, schemaVersion: 7 } as unknown as Module2Portfolio)).rejects.toMatchObject({ kind: "invalid" })
     const loaded = await repo.getActivePortfolio()
     expect(loaded?.revision).toBe(saved?.revision)
     expect(loaded?.lesson2?.startedAt).toBe(NOW)
@@ -317,10 +324,10 @@ describe("A03 保存、读取、导出、导入", () => {
     const factory = new IDBFactory()
     const repo = new Module2PortfolioRepository(createModule2DbProvider(factory))
     const asset = await referenceAsset()
-    const portfolio = completedLesson2(startedFromLegacy(), asset.assetId)
+    const portfolio = completedLesson2(await restoreLegacy(repo), asset.assetId)
     await repo.saveImageVersion(portfolio, [asset])
     const loaded = await repo.getActivePortfolio()
-    expect(loaded?.schemaVersion).toBe(5)
+    expect(loaded?.schemaVersion).toBe(6)
     expect(loaded?.lesson2?.character.label).toBe("小禾")
     expect(loaded?.lesson2?.appearance.palette.map(color => color.hex)).toEqual(["#34495E", "#F2E8D5", "#D8A66A"])
     expect(loaded?.lesson2?.completed).toBe(true)
@@ -340,7 +347,7 @@ describe("A03 保存、读取、导出、导入", () => {
     const manifest = JSON.parse(new TextDecoder().decode(entries.find(entry => entry.path === "manifest.json")!.bytes)) as { version: number }
     const packed = JSON.parse(new TextDecoder().decode(entries.find(entry => entry.path === "portfolio.json")!.bytes)) as Module2Portfolio
     expect(manifest.version).toBe(1)
-    expect(packed.schemaVersion).toBe(5)
+    expect(packed.schemaVersion).toBe(6)
     expect(packed.lesson2?.sharedConfirmation?.selectedVersionId).toBe("ref-1")
     const imported = await readCqpackArchive(prepared.bytes, LATER)
     expect(imported.preview.lesson2Started).toBe(true)
@@ -554,7 +561,9 @@ describe("文本与颜色规范化", () => {
 
 describe("A09 草稿、数量和伪造完成", () => {
   it("未完成草稿可以保存，门禁按真实字段重算", async () => {
-    const started = startedFromLegacy()
+    const factory = new IDBFactory()
+    const repo = new Module2PortfolioRepository(createModule2DbProvider(factory))
+    const started = await restoreLegacy(repo)
     expect(decodeModule2Portfolio(started).ok).toBe(true)
     expect(computeModule2Lesson2Gates(started).completed).toBe(false)
     const forged = {
@@ -588,13 +597,11 @@ describe("A09 草稿、数量和伪造完成", () => {
       { hex: "#666666", label: "" },
     ]).ok).toBe(false)
 
-    const factory = new IDBFactory()
-    const repo = new Module2PortfolioRepository(createModule2DbProvider(factory))
     await repo.savePortfolio(started)
     const loaded = await repo.getActivePortfolio()
     expect(loaded?.lesson2?.character.label).toBe("")
     expect(loaded?.lesson2?.completed).toBe(false)
-    expect(loaded?.schemaVersion).toBe(5)
+    expect(loaded?.schemaVersion).toBe(6)
   })
 })
 
@@ -655,8 +662,9 @@ describe("A10 选图槽位、缺版本和不匹配的核对", () => {
 
     const factory = new IDBFactory()
     const repo = new Module2PortfolioRepository(createModule2DbProvider(factory))
-    await repo.savePortfolio(startedFromLegacy())
-    const forged = startedFromLegacy()
+    const started = await restoreLegacy(repo)
+    const { revision } = await repo.savePortfolio(started)
+    const forged = { ...started, revision }
     forged.lesson2 = forged.lesson2 ? { ...forged.lesson2, completed: true, completedAt: NOW } : null
     await repo.savePortfolio(forged)
     const prepared = await prepareModule2LearningPackage({

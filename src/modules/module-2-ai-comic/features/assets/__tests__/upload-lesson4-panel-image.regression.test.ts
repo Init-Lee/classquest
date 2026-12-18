@@ -60,7 +60,7 @@ describe("课时 4 上传协调", () => {
       commitImage: (portfolio, nextAssets, options) => repo.saveImageVersion(portfolio, nextAssets, options),
       assets,
     })
-    coordinator.hydrate(unpacked.portfolio)
+    coordinator.hydrate(await repo.getActivePortfolio())
     const started = must(initializeModule2Lesson4(coordinator.getCurrent()!, NOW))
     const described = must(confirmModule2Lesson4PanelDescription(started, "turn", NOW))
     const confirmed = must(confirmModule2Lesson4Context(described, NOW))
